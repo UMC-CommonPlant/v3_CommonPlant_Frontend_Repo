@@ -41,6 +41,7 @@ PlaceDetailPlantItem _mapPlant(PlacePlant plant) {
         _nonBlank(plant.description) ?? _nonBlank(plant.memo) ?? '등록된 설명이 없어요',
     dDayLabel: dateTypeLabel,
     dateLabel: dateLabel,
+    canWater: true,
     imageUrl: _nonBlank(plant.imageUrl),
   );
 }

@@ -93,7 +93,7 @@ P1은 Home 화면이 실제 로그인 직후 첫 진입점이라는 점을 기�
 | Place | 주소 검색 | #253 / PR #263 typed 결과 반환·취소 보존, 로컬 fixture 검색·empty, API 모드 미연결 안내 | 외부 검색 서비스·키·과금·adapter | `AddressSearchResult` 출처와 세션·화면 수명 검증 | 결과 전달 수정, 실서비스 검색은 미연결 |
 | Place | 장소 등록 중 친구 추가 | User 검색, 생성된 place code, 선택 사용자 요청 submit 연결 | 고유 사용자 식별자와 대상별 결과 검증 | `GET /users/{keyword}`, `POST /friends/request`; 동명이인 위험은 별도 등록 | #243 위험 수용 연결 |
 | Place | 장소 수정 | #248 사진 수정 차단·#250 잠금·#253 / PR #263 주소 결과 연결 병합, 취소 시 서버 주소 보존 | key 계약 후 제한 해제, 실제 주소 검색 | imageKey 생략은 삭제 의미, 상세에는 key 미제공 | 기존 주소 수정 유지, 새 주소 검색·사진 있는 장소 수정은 제한 |
-| Place | 장소 상세 | API 장소·owner·멤버·식물 연결, 날씨 API·상태 UI 구현, #309 좌표 없으면 조회 불가 | 실제 장소 좌표 연결·기기 QA와 물주기 액션 | PLACE-07 최종 좌표 계약 필요, 주소 문자열만으로 조회하지 않음 | 날씨 계층·UI 구현 및 공공데이터 실제 응답 검증 완료, 장소 좌표 연결 대기 |
+| Place | 장소 상세 | API 장소·owner·멤버·식물 연결, 날씨 API·상태 UI 구현, #309 좌표 없으면 조회 불가, #354 물주기 기록 연결 | 실제 장소 좌표 연결·기기 QA, dev API 물주기 저장 확인 | PLACE-07 최종 좌표 계약 필요, 물주기 기록은 식물 수정 API 사용 | 날씨 계층·UI 구현 및 공공데이터 실제 응답 검증 완료, 장소 좌표 연결 대기 |
 | Place | 친구 관리 | 실제 멤버 ID·팀짱 조회, 검색·상태 UI, 팀짱 위임 확인·제출·재조회 | 멤버 추가·삭제 | `GET /place/{code}/members`, `PUT /place/{code}/owner/{targetNanoId}` | #277 연결, 실제 서버 쓰기 QA 별도 |
 | Place | 장소 나가기·삭제 | 일반 멤버·팀짱 나가기와 owner 전체 삭제 분리, 확인·제출·재시도·홈 이동 | 실제 서버 쓰기·재조회 QA | `DELETE /place/leave/{code}`, owner 전용 `DELETE /place/delete/{code}` | #277 탈퇴 연결, 서버 자동 위임·마지막 멤버 삭제 안내 |
 | Plant | 식물 등록 검색 | #273에서 API mode fixture 차단·미연결 안내, API 비사용 검색·empty·선택 유지 | 실제 검색 모델과 loading/empty/error/success | 백엔드 #92의 식물 종 검색 endpoint·DTO 필요 | Blocked |
@@ -190,7 +190,7 @@ Controller의 조회 재시도는 원본 하나만 무효화합니다. 원본 Pr
 - 장소 상세는 `GET /place/{code}`를 별도 `PlaceDetail` 도메인 모델로 변환하고 owner, 멤버, 식물을 화면 ViewData로 연결합니다.
 - API 모드에서는 서버가 제공하지 않는 햇빛·습도, 물주기 예정값, fixture 멤버·식물을 표시하지 않습니다.
 - 날씨는 #302의 프런트 직접 조회 결정에 따라 #304 API 계층과 #306 상태 화면을 구현했습니다. #307에서 검증용 격자의 실제 공공데이터 응답을 확인했고, #309에서 좌표 없으면 조회 불가로 정리했습니다. 실제 장소 좌표 연결·기기 QA는 PLACE-07 확정 후 진행합니다.
-- 마지막 물주기 날짜가 있으면 확인 가능한 이력으로 표시하고, 물주기 action은 endpoint가 없어 활성화하지 않습니다.
+- 물주기 버튼은 `GET /plants/{id}/edit`에서 대표 사진 키를 확인하고, `PUT /plants/{id}?placeCode=...`로 기기의 오늘 날짜를 기록합니다. 저장 후 장소 상세와 식물 조회를 갱신합니다. 사진 보존 조건과 실제 서버 QA는 [#354 작업 기록](work-history/place-watering-354.md)에 정리했습니다.
 - `DELETE /place/delete/{code}`는 owner 전용 전체 삭제이므로 owner에게만 삭제 문구와 영향 범위 경고를 표시합니다.
 - #277은 새 `DELETE /place/leave/{code}`를 일반 멤버와 팀짱의 나가기에 연결합니다. 팀짱은 기존 전체 삭제와 나가기 중 선택하며 자동 위임·마지막 멤버 삭제를 안내합니다([검증 범위](archive/work-history/place-leave-api-277.md)).
 - API 비사용 모드는 Android smoke와 화면 개발을 위해 기존 fixture 흐름을 유지합니다.
