@@ -118,7 +118,9 @@ class HomeBody extends ConsumerWidget {
             for (final place in places) ...[
               CommonPlaceCard(
                 title: place.name,
-                imageProvider: place.imageUrl == null
+                imageProvider: place.localImageBytes != null
+                    ? MemoryImage(place.localImageBytes!)
+                    : place.imageUrl == null
                     ? null
                     : NetworkImage(place.imageUrl!),
                 onTap: () =>

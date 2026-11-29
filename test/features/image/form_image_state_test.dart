@@ -116,13 +116,13 @@ void main() {
     final selection = controller.selectImage();
     expect(container.read(provider).canSubmit, isFalse);
     await controller.selectImage();
-    controller.clearSelectedImage();
+    controller.selectDefaultImage();
     expect(gateway.calls, 5);
     expect(container.read(provider).selectedImage, same(second));
     pending.complete(null);
     await selection;
     expect(container.read(provider).isPickingImage, isFalse);
-    controller.clearSelectedImage();
+    controller.selectDefaultImage();
     expect(container.read(provider).selectedImage, isNull);
   });
   for (final dispose in [false, true]) {

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:commonplant_frontend/features/image/data/models/selected_image.dart';
 import 'package:commonplant_frontend/shared/forms/form_submit_state.dart';
 
@@ -16,6 +18,8 @@ class PlaceFormState {
     required this.loadStatus,
     required this.submitState,
     this.selectedImage,
+    this.useDefaultImage = false,
+    this.initialImageBytes,
     this.isPickingImage = false,
     this.initialImageUrl,
     this.loadErrorMessage,
@@ -50,6 +54,7 @@ class PlaceFormState {
     required String name,
     required String? address,
     String? imageUrl,
+    Uint8List? localImageBytes,
   }) : this(
          placeId: placeId,
          mode: PlaceFormMode.edit,
@@ -58,6 +63,7 @@ class PlaceFormState {
          initialAddress: address,
          currentAddress: address,
          initialImageUrl: imageUrl,
+         initialImageBytes: localImageBytes,
          loadStatus: PlaceFormLoadStatus.ready,
          submitState: const FormSubmitState.idle(),
        );
@@ -88,6 +94,7 @@ class PlaceFormState {
       );
 
   final SelectedImage? selectedImage;
+  final bool useDefaultImage;
   final bool isPickingImage;
 
   final String? placeId;
@@ -97,6 +104,7 @@ class PlaceFormState {
   final String? initialAddress;
   final String? currentAddress;
   final String? initialImageUrl;
+  final Uint8List? initialImageBytes;
   final PlaceFormLoadStatus loadStatus;
   final FormSubmitState submitState;
   final String? loadErrorMessage;
@@ -109,10 +117,14 @@ class PlaceFormState {
 
   String? get addressErrorMessage => submitState.fieldError('address');
 
-  bool get hasExistingImage => initialImageUrl?.trim().isNotEmpty ?? false;
+  bool get hasExistingImage =>
+      initialImageBytes != null ||
+      (initialImageUrl?.trim().isNotEmpty ?? false);
+
+  bool get hasImageChange => selectedImage != null || useDefaultImage;
 
   bool get hasChanges =>
-      selectedImage != null ||
+      hasImageChange ||
       currentName.trim() != initialName ||
       currentAddress != initialAddress;
 
@@ -129,6 +141,7 @@ class PlaceFormState {
   PlaceFormState copyWith({
     SelectedImage? selectedImage,
     bool clearSelectedImage = false,
+    bool? useDefaultImage,
     bool? isPickingImage,
     String? currentName,
     Object? currentAddress = _unset,
@@ -138,6 +151,7 @@ class PlaceFormState {
       selectedImage: clearSelectedImage
           ? null
           : selectedImage ?? this.selectedImage,
+      useDefaultImage: useDefaultImage ?? this.useDefaultImage,
       isPickingImage: isPickingImage ?? this.isPickingImage,
       placeId: placeId,
       mode: mode,
@@ -145,6 +159,7 @@ class PlaceFormState {
       currentName: currentName ?? this.currentName,
       initialAddress: initialAddress,
       initialImageUrl: initialImageUrl,
+      initialImageBytes: initialImageBytes,
       currentAddress: identical(currentAddress, _unset)
           ? this.currentAddress
           : currentAddress as String?,

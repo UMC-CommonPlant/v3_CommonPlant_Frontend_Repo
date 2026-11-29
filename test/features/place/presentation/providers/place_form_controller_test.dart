@@ -20,6 +20,90 @@ import '../../../../helpers/image_selection.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
+  test('로컬 장소 사진은 등록 후 수정에서 기본 이미지와 새 사진을 저장한다', () async {
+    final image = testSelectedImage();
+    final container = ProviderContainer.test(
+      overrides: [
+        useRemoteApiProvider.overrideWithValue(false),
+        imageSelectionGatewayProvider.overrideWithValue(
+          FakeImageSelectionGateway(() async => image),
+        ),
+      ],
+    );
+
+    final createProvider = placeFormControllerProvider(null);
+    final createSubscription = container.listen(createProvider, (_, _) {});
+    addTearDown(createSubscription.close);
+    final create = container.read(createProvider.notifier);
+    create.updateName('거실');
+
+    await create.selectImage();
+    create.selectDefaultImage();
+    expect(container.read(createProvider).selectedImage, isNull);
+
+    await create.selectImage();
+    final placeId = (await create.submit())!.placeCode;
+    expect(
+      container.read(placeListProvider).single.localImageBytes,
+      image.bytes,
+    );
+
+    final editProvider = placeFormControllerProvider(placeId);
+    final editSubscription = container.listen(editProvider, (_, _) {});
+    addTearDown(editSubscription.close);
+    final edit = container.read(editProvider.notifier);
+    expect(container.read(editProvider).initialImageBytes, image.bytes);
+
+    edit.selectDefaultImage();
+    expect(container.read(editProvider).canSubmit, isTrue);
+    expect(await edit.submit(), isNotNull);
+    await container.pump();
+    expect(container.read(placeListProvider).single.localImageBytes, isNull);
+    expect(container.read(editProvider).initialImageBytes, isNull);
+
+    await edit.selectImage();
+    expect(await edit.submit(), isNotNull);
+    expect(
+      container.read(placeListProvider).single.localImageBytes,
+      image.bytes,
+    );
+  });
+
+  test('원격 장소는 기본 이미지 선택을 유지한 제출에만 사진 삭제를 요청한다', () async {
+    final repository = _RecordingPlaceRepository(
+      imageUrl: 'https://example.com/place.png',
+    );
+    final container = ProviderContainer.test(
+      overrides: [
+        authenticatedUserDataSession,
+        useRemoteApiProvider.overrideWithValue(true),
+        placeRepositoryProvider.overrideWithValue(repository),
+        imageSelectionGatewayProvider.overrideWithValue(
+          FakeImageSelectionGateway(() async => null),
+        ),
+      ],
+    );
+    final provider = placeFormControllerProvider('place-1');
+    final subscription = container.listen(provider, (_, _) {});
+    addTearDown(subscription.close);
+    await container.read(placeSummaryProvider('place-1').future);
+    await container.pump();
+    final controller = container.read(provider.notifier);
+
+    await controller.selectImage();
+    expect(container.read(provider).canSubmit, isFalse);
+    expect(await controller.submit(), isNull);
+    expect(repository.updateCalls, 0);
+
+    controller.selectDefaultImage();
+    await controller.selectImage();
+    expect(container.read(provider).useDefaultImage, isTrue);
+    expect(await controller.submit(), isNotNull);
+    expect(repository.updateCalls, 1);
+    expect(repository.latestUpdateImageKey, isNull);
+    expect(repository.images.single, isNull);
+  });
+
   for (final edit in [false, true]) {
     test('장소 ${edit ? '사진 교체' : '등록'} 실패 후 새 multipart로 재시도한다', () async {
       final repository = _RecordingPlaceRepository(
@@ -297,7 +381,8 @@ void main() {
       );
 
       expect(initialState.loadStatus, PlaceFormLoadStatus.ready);
-      expect(initialState.currentName, '스윗 홈_ 거실');
+      expect(initialState.currentName, '거실');
+      expect(initialState.currentAddress, '서울시 성북구');
 
       controller.updateName('루프탑');
       controller.updateAddress('서울시 강남구');
