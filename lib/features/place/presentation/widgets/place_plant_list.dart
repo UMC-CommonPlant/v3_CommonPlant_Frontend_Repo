@@ -1,11 +1,15 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_view_data.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
 import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
+import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
 import 'package:commonplant_frontend/shared/widgets/common_watering_button.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 class PlacePlantList extends StatelessWidget {
@@ -40,27 +44,71 @@ class PlacePlantList extends StatelessWidget {
               ),
             ),
           for (final plant in plants) ...[
-            CommonPlacePlantCard(
-              width: double.infinity,
-              name: plant.name,
-              species: plant.species,
-              description: plant.description,
-              imageProvider: _imageProvider(plant),
-              action: plant.canWater
-                  ? CommonWateringButton(onPressed: () {})
-                  : null,
-              trailing: _PlantDueInfo(
-                dDayLabel: plant.dDayLabel,
-                dateLabel: plant.dateLabel,
-                isPrimary: plant.canWater,
-              ),
-              onTap: () => context.push(
-                AppRoutePaths.plantDetailLocation(plant.id, placeId: placeId),
-              ),
+            _PlacePlantTile(
+              key: ValueKey(plant.id),
+              placeId: placeId,
+              plant: plant,
             ),
             if (plant != plants.last) const SizedBox(height: AppSpacing.x16),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _PlacePlantTile extends ConsumerWidget {
+  const _PlacePlantTile({
+    super.key,
+    required this.placeId,
+    required this.plant,
+  });
+
+  final String placeId;
+  final PlaceDetailPlantItem plant;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = placePlantWateringControllerProvider((
+      placeId: placeId,
+      plantId: plant.id,
+    ));
+    final watering = plant.canWater ? ref.watch(provider) : null;
+    final localDate = watering?.localDate;
+
+    return CommonPlacePlantCard(
+      width: double.infinity,
+      name: plant.name,
+      species: plant.species,
+      description: plant.description,
+      imageProvider: _imageProvider(plant),
+      action: watering == null
+          ? null
+          : CommonWateringButton(
+              onPressed: watering.isSaving
+                  ? null
+                  : () async {
+                      final session = ref.read(userDataSessionProvider);
+                      final message = await ref
+                          .read(provider.notifier)
+                          .recordWatering(displayedImageUrl: plant.imageUrl);
+                      if (message != null &&
+                          context.mounted &&
+                          identical(
+                            session,
+                            ref.read(userDataSessionProvider),
+                          )) {
+                        showCommonSnackBar(context, message);
+                      }
+                    },
+            ),
+      trailing: _PlantDueInfo(
+        dDayLabel: localDate == null ? plant.dDayLabel : '마지막 물주기',
+        dateLabel: localDate?.replaceAll('-', '.') ?? plant.dateLabel,
+        isPrimary: plant.canWater,
+      ),
+      onTap: () => context.push(
+        AppRoutePaths.plantDetailLocation(plant.id, placeId: placeId),
       ),
     );
   }
@@ -98,19 +146,25 @@ class _PlantDueInfo extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         if (dDayLabel case final label?)
-          Text(
-            label,
-            style: AppTextStyles.size16Bold.copyWith(
-              color: isPrimary
-                  ? AppColors.brandPrimary
-                  : AppColors.iconInactive,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: AppTextStyles.size16Bold.copyWith(
+                color: isPrimary
+                    ? AppColors.brandPrimary
+                    : AppColors.iconInactive,
+              ),
             ),
           ),
         if (dateLabel case final label?)
-          Text(
-            label,
-            style: AppTextStyles.size12Medium.copyWith(
-              color: AppColors.textBody,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: AppTextStyles.size12Medium.copyWith(
+                color: AppColors.textBody,
+              ),
             ),
           ),
       ],

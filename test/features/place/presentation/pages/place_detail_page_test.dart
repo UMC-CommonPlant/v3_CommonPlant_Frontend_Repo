@@ -8,6 +8,12 @@ import 'package:commonplant_frontend/features/place/domain/repositories/place_re
 import 'package:commonplant_frontend/features/place/place_repository_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_role.dart';
 import 'package:commonplant_frontend/features/place/presentation/pages/place_detail_page.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
+import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
+import 'package:commonplant_frontend/features/plant/domain/repositories/plant_repository.dart';
+import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
+import 'package:commonplant_frontend/shared/widgets/common_watering_button.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -232,6 +238,48 @@ void main() {
     expect(find.text('장소 삭제하기'), findsNothing);
   });
 
+  testWidgets('장소에서 물주기를 저장하면 조회를 갱신하고 카드에 오늘 날짜를 표시한다', (tester) async {
+    configureTestViewport(tester, TestViewports.compactWidth);
+    final repository = _WateringPlaceRepository();
+    final target = (placeId: 'water-place', plantId: '1');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          placeRepositoryProvider.overrideWithValue(repository),
+          plantRepositoryProvider.overrideWithValue(repository),
+          placePlantWateringControllerProvider(target).overrideWith(
+            () => PlacePlantWateringController(
+              target,
+              now: () => DateTime(2026, 11, 29),
+            ),
+          ),
+        ],
+        child: MaterialApp(home: PlaceDetailPage(placeId: target.placeId)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('2026.11.28'), findsOneWidget);
+    final button = find.byType(CommonWateringButton);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+
+    expect(tester.widget<CommonWateringButton>(button).onPressed, isNull);
+    expect(find.text('2026.11.28'), findsOneWidget);
+    expect(repository.fetchCalls, 1);
+
+    repository.pendingSave.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.text('2026.11.29'), findsOneWidget);
+    expect(find.text('오늘 물주기를 기록했어요.'), findsOneWidget);
+    expect(repository.fetchCalls, 2);
+    expect(tester.widget<CommonWateringButton>(button).onPressed, isNotNull);
+  });
+
   testWidgets('remote 식물 목록이 비어 있으면 empty 안내를 표시한다', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -434,6 +482,60 @@ Widget _remotePlaceDetailApp(PlaceRepository repository) {
     ],
     child: MaterialApp.router(routerConfig: router),
   );
+}
+
+class _WateringPlaceRepository extends Fake
+    implements PlaceRepository, PlantRepository {
+  final pendingSave = Completer<void>();
+  int fetchCalls = 0;
+  String? lastWateredDate = '2026-11-28';
+
+  @override
+  Future<PlaceDetail> fetchPlaceDetail(String code) async {
+    fetchCalls++;
+
+    return PlaceDetail(
+      code: code,
+      name: '옥상 정원',
+      address: '서울시 성북구',
+      isOwner: true,
+      members: const [],
+      plants: [
+        PlacePlant(
+          id: '1',
+          scientificNameKo: '몬스테라',
+          lastWateredDate: lastWateredDate,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<PlantEditInfo> fetchPlantEditInfo({required String plantId}) async {
+    return PlantEditInfo(
+      name: '몬스테라',
+      imageKey: 'images/monstera.png',
+      lastWateredDate: lastWateredDate,
+    );
+  }
+
+  @override
+  Future<void> updatePlant({
+    MultipartFile? image,
+    required String plantId,
+    required String placeCode,
+    String? imageKey,
+    String? nickname,
+    String? lastWateredDate,
+  }) async {
+    expect(plantId, '1');
+    expect(placeCode, 'water-place');
+    expect(imageKey, 'images/monstera.png');
+    expect(image, isNull);
+    expect(lastWateredDate, '2026-11-29');
+    await pendingSave.future;
+    this.lastWateredDate = lastWateredDate;
+  }
 }
 
 class _PendingPlaceRepository extends Fake implements PlaceRepository {
