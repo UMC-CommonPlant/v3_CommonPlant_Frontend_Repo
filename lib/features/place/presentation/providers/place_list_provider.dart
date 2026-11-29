@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_summary.dart';
@@ -34,11 +36,16 @@ class PlaceListNotifier extends Notifier<List<PlaceSummary>> {
     return const [];
   }
 
-  PlaceSummary addPlace({required String name, String? address}) {
+  PlaceSummary addPlace({
+    required String name,
+    String? address,
+    Uint8List? localImageBytes,
+  }) {
     final place = PlaceSummary(
       id: 'place-${_nextId++}',
       name: name,
       address: address,
+      localImageBytes: localImageBytes,
     );
     state = [...state, place];
     return place;
@@ -48,11 +55,18 @@ class PlaceListNotifier extends Notifier<List<PlaceSummary>> {
     required String id,
     required String name,
     String? address,
+    Uint8List? localImageBytes,
+    bool clearLocalImage = false,
   }) {
     state = [
       for (final place in state)
         if (place.id == id)
-          place.copyWith(name: name, address: address)
+          place.copyWith(
+            name: name,
+            address: address,
+            localImageBytes: localImageBytes,
+            clearLocalImage: clearLocalImage,
+          )
         else
           place,
     ];

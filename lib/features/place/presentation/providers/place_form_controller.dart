@@ -67,6 +67,7 @@ class PlaceFormController extends Notifier<PlaceFormState> {
               name: info.name,
               address: info.address,
               imageUrl: info.imageUrl,
+              localImageBytes: info.localImageBytes,
             );
           },
           error: (error, stackTrace) =>
@@ -119,7 +120,7 @@ class PlaceFormController extends Notifier<PlaceFormState> {
     try {
       final image = await ref.read(imageSelectionGatewayProvider).pickImage();
       if (isCurrent() && image != null) {
-        state = state.copyWith(selectedImage: image);
+        state = state.copyWith(selectedImage: image, useDefaultImage: false);
       }
     } catch (error) {
       if (!isCurrent()) return null;
@@ -134,10 +135,16 @@ class PlaceFormController extends Notifier<PlaceFormState> {
     return null;
   }
 
-  void clearSelectedImage() {
+  void clearSelectedImage() => _changeImageDraft(useDefaultImage: false);
+
+  void selectDefaultImage() =>
+      _changeImageDraft(useDefaultImage: state.hasExistingImage);
+
+  void _changeImageDraft({required bool useDefaultImage}) {
     if (state.isSubmitting || state.isPickingImage) return;
     state = state.copyWith(
       clearSelectedImage: true,
+      useDefaultImage: useDefaultImage,
       submitState: const FormSubmitState.idle(),
     );
   }
@@ -237,7 +244,11 @@ class PlaceFormController extends Notifier<PlaceFormState> {
     } else {
       placeCode = ref
           .read(placeListProvider.notifier)
-          .addPlace(name: name, address: address)
+          .addPlace(
+            name: name,
+            address: address,
+            localImageBytes: state.selectedImage?.bytes,
+          )
           .id;
     }
 
@@ -251,8 +262,8 @@ class PlaceFormController extends Notifier<PlaceFormState> {
     var resultPlaceCode = placeId;
 
     if (ref.read(useRemoteApiProvider)) {
-      // Place 조회는 URL만 제공하므로 유지에 필요한 key를 추측하지 않는다.
-      if (state.hasExistingImage && state.selectedImage == null) {
+      // 새 파일과 key가 모두 없으면 서버에서 기존 사진을 삭제한다.
+      if (state.hasExistingImage && !state.hasImageChange) {
         throw const _PlaceFormValidationException(
           placeFormImagePreservationMessage,
         );
@@ -272,7 +283,13 @@ class PlaceFormController extends Notifier<PlaceFormState> {
     } else {
       ref
           .read(placeListProvider.notifier)
-          .updatePlace(id: placeId, name: name, address: address);
+          .updatePlace(
+            id: placeId,
+            name: name,
+            address: address,
+            localImageBytes: state.selectedImage?.bytes,
+            clearLocalImage: state.useDefaultImage,
+          );
     }
 
     return PlaceFormSubmitResult.home(resultPlaceCode);

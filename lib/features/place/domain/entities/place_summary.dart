@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+
 class PlaceSummary {
   const PlaceSummary({
     required this.id,
     required this.name,
     this.address,
     this.imageUrl,
+    this.localImageBytes,
     this.memberCount,
     this.plantCount,
   });
@@ -12,6 +15,7 @@ class PlaceSummary {
   final String name;
   final String? address;
   final String? imageUrl;
+  final Uint8List? localImageBytes;
   final int? memberCount;
   final int? plantCount;
 
@@ -20,6 +24,8 @@ class PlaceSummary {
     String? name,
     String? address,
     String? imageUrl,
+    Uint8List? localImageBytes,
+    bool clearLocalImage = false,
     int? memberCount,
     int? plantCount,
   }) {
@@ -28,6 +34,9 @@ class PlaceSummary {
       name: name ?? this.name,
       address: address ?? this.address,
       imageUrl: imageUrl ?? this.imageUrl,
+      localImageBytes: clearLocalImage
+          ? null
+          : localImageBytes ?? this.localImageBytes,
       memberCount: memberCount ?? this.memberCount,
       plantCount: plantCount ?? this.plantCount,
     );
