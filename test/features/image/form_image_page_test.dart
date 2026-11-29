@@ -92,7 +92,19 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('사진 교체'));
     await tester.pumpAndSettle();
-    expect(find.text('장소 사진 설정'), findsOneWidget);
+    final sheet = find.byType(BottomSheet);
+    expect(sheet, findsOneWidget);
+    expect(
+      find.descendant(of: sheet, matching: find.text('장소 사진 설정')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getBottomLeft(sheet).dy,
+      closeTo(
+        tester.view.physicalSize.height / tester.view.devicePixelRatio,
+        1,
+      ),
+    );
     expect(find.text('앨범에서 사진 선택').hitTestable(), findsOneWidget);
     await tester.tap(find.text('취소'));
     await tester.pumpAndSettle();

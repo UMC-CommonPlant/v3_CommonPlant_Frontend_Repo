@@ -17,6 +17,8 @@
 | 사진 유지 상태의 장소 이름·주소 수정 | 장소 조회 DTO·mapper, PlaceFormEditInfo, PlaceFormController | 조회에서 기존 imageKey를 반환하는 계약이 확정되면 유지 요청에 해당 값을 전달하고 사진이 그대로 표시되는지 재조회한다. |
 | dev API·기기 QA | PlaceFormPage, PlaceFormController, PlaceRepository | 처분 가능한 장소에서 사진 업로드 → 기본 이미지 저장 → 상세 재조회 → 새 사진 저장 → 재조회 순서로 확인한다. |
 
+사진 설정은 화면 하단에서 올라오는 모달 시트로 연다. 시트 내부는 CommonPlant 버튼과 표면 색상으로 구성한다.
+
 ## 검증 기록
 
 - FVM 포맷과 정적 분석, Git diff 검사 통과

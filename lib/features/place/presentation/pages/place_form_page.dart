@@ -1,4 +1,6 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/core/theme/app_radius.dart';
+import 'package:commonplant_frontend/core/theme/app_theme_tokens.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/address_search_result.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_form_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_form_state.dart';
@@ -114,9 +116,17 @@ class PlaceFormPage extends ConsumerWidget {
 
   Future<void> _chooseImage(BuildContext context, WidgetRef ref) async {
     FocusManager.instance.primaryFocus?.unfocus();
+    final tokens =
+        Theme.of(context).extension<AppThemeTokens>() ?? AppThemeTokens.light;
     final action = await showModalBottomSheet<CommonImageSheetAction>(
       context: context,
-      backgroundColor: Colors.transparent,
+      backgroundColor: tokens.surfaceBase,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.large),
+        ),
+      ),
+      showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (context) => const CommonImageActionSheet(title: '장소 사진 설정'),
