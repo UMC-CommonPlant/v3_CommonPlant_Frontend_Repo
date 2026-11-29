@@ -56,12 +56,6 @@ class PlaceFormPage extends ConsumerWidget {
       onPick: formState.isSubmitting || formState.isPickingImage
           ? null
           : () => _chooseImage(context, ref),
-      onReset:
-          formState.hasImageChange &&
-              !formState.isSubmitting &&
-              !formState.isPickingImage
-          ? controller.clearSelectedImage
-          : null,
     );
 
     if (!formState.isEdit) {

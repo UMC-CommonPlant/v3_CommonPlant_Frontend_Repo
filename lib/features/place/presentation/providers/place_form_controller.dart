@@ -135,16 +135,11 @@ class PlaceFormController extends Notifier<PlaceFormState> {
     return null;
   }
 
-  void clearSelectedImage() => _changeImageDraft(useDefaultImage: false);
-
-  void selectDefaultImage() =>
-      _changeImageDraft(useDefaultImage: state.hasExistingImage);
-
-  void _changeImageDraft({required bool useDefaultImage}) {
+  void selectDefaultImage() {
     if (state.isSubmitting || state.isPickingImage) return;
     state = state.copyWith(
       clearSelectedImage: true,
-      useDefaultImage: useDefaultImage,
+      useDefaultImage: state.hasExistingImage,
       submitState: const FormSubmitState.idle(),
     );
   }

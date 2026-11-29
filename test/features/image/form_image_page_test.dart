@@ -19,7 +19,7 @@ void main() {
     const PlantFormPage(initialPlantName: '몬스테라'),
     const UserProfileEditPage(),
   ]) {
-    testWidgets('${page.runtimeType}: 선택·교체·오류·초안 취소를 모바일 폼에 반영한다', (
+    testWidgets('${page.runtimeType}: 모바일 폼의 사진 미리보기와 변경 동선을 검증한다', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 1;
@@ -59,14 +59,19 @@ void main() {
       fail = false;
       await _selectPhoto(tester, '사진 교체', hasSheet: page is PlaceFormPage);
       expect(gateway.calls, 3);
-      await tester.tap(find.text('선택 취소'));
-      await tester.pumpAndSettle();
-      expect(find.byType(Image), findsNothing);
+      if (page is PlaceFormPage) {
+        expect(find.text('선택 취소'), findsNothing);
+        expect(find.byType(Image), findsOneWidget);
+      } else {
+        await tester.tap(find.text('선택 취소'));
+        await tester.pumpAndSettle();
+        expect(find.byType(Image), findsNothing);
+      }
       expect(tester.takeException(), isNull);
     });
   }
 
-  testWidgets('장소 수정에서 시트 취소, 기본 이미지 미리보기와 선택 취소가 동작한다', (tester) async {
+  testWidgets('장소 수정의 사진 변경은 바텀 시트에서 진행한다', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 640);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -118,11 +123,12 @@ void main() {
     final submit = find.widgetWithText(CommonButton, '완료');
     expect(tester.widget<CommonButton>(submit).onPressed, isNotNull);
 
-    await tester.tap(find.text('선택 취소'));
-    await tester.pumpAndSettle();
+    expect(find.text('선택 취소'), findsNothing);
+    await _selectPhoto(tester, '사진 선택', hasSheet: true);
     expect(find.byType(Image), findsOneWidget);
-    expect(tester.widget<CommonButton>(submit).onPressed, isNull);
-    expect(gateway.calls, 0);
+    expect(find.text('선택 취소'), findsNothing);
+    expect(tester.widget<CommonButton>(submit).onPressed, isNotNull);
+    expect(gateway.calls, 1);
     expect(tester.takeException(), isNull);
   });
 }

@@ -90,15 +90,14 @@ void main() {
     await container.pump();
     final controller = container.read(provider.notifier);
 
-    controller.selectDefaultImage();
     await controller.selectImage();
-    expect(container.read(provider).useDefaultImage, isTrue);
-    controller.clearSelectedImage();
     expect(container.read(provider).canSubmit, isFalse);
     expect(await controller.submit(), isNull);
     expect(repository.updateCalls, 0);
 
     controller.selectDefaultImage();
+    await controller.selectImage();
+    expect(container.read(provider).useDefaultImage, isTrue);
     expect(await controller.submit(), isNotNull);
     expect(repository.updateCalls, 1);
     expect(repository.latestUpdateImageKey, isNull);
