@@ -16,3 +16,9 @@
 | --- | --- | --- |
 | 사진 유지 상태의 장소 이름·주소 수정 | 장소 조회 DTO·mapper, PlaceFormEditInfo, PlaceFormController | 조회에서 기존 imageKey를 반환하는 계약이 확정되면 유지 요청에 해당 값을 전달하고 사진이 그대로 표시되는지 재조회한다. |
 | dev API·기기 QA | PlaceFormPage, PlaceFormController, PlaceRepository | 처분 가능한 장소에서 사진 업로드 → 기본 이미지 저장 → 상세 재조회 → 새 사진 저장 → 재조회 순서로 확인한다. |
+
+## 검증 기록
+
+- FVM 포맷과 정적 분석, Git diff 검사 통과
+- 장소 폼 테스트는 로컬 실행 환경의 loopback 소켓 제한으로 시작하지 못했다. PR의 Flutter CI에서 전체 테스트를 실행한다.
+- 실제 서버 저장과 Android·iOS 앨범은 기기 QA 범위로 남긴다.

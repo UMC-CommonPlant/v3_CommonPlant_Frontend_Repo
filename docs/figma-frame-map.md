@@ -39,6 +39,7 @@
 | Place | 장소 친구 요청 | `/places/invitations` | `#2-2 Main / 장소 친구 요청` | `1:4853` | 기본 | #21 |  |
 | Place | 장소 친구 요청 | `/places/invitations` | `#2-2 Main / 장소 친구 요청 (BTN 결과값)` | `1:4914` | 버튼 처리 후 | #21 | route가 아닌 상태 |
 | Place | 장소 등록 | `/places/new` | `#2-2-2 장소 등록` | `1:4132` | 기본 | #23 |  |
+| Place | 장소 사진 설정 | `/places/new`, `/places/:placeId/edit` | `#2-2-2 장소 등록` | `1:4341` | 이미지 액션 시트 | #352 | 앨범·기본 이미지·취소 |
 | Place | 주소 검색 | `/places/new/address-search` | `#2-2-2-2 장소 등록 / 주소 검색` | `1:4183` | 검색 전 | #24 | 결과 없는 기본 상태 |
 | Place | 주소 검색 | `/places/new/address-search` | `#2-2-2-2 장소 등록 / 주소 검색` | `1:4201` | 키보드 표시 | #24 | route가 아닌 입력 상태 |
 | Place | 주소 검색 | `/places/new/address-search` | `#2-2-2-2 장소 등록 / 주소 검색` | `1:4151` | 검색 결과 | #24 | 결과 리스트 기준 구현 |

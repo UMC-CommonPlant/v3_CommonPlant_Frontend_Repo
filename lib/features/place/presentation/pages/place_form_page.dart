@@ -5,6 +5,7 @@ import 'package:commonplant_frontend/features/place/presentation/providers/place
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_form_scaffold.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_form_status_scaffold.dart';
 import 'package:commonplant_frontend/shared/widgets/common_form_image_field.dart';
+import 'package:commonplant_frontend/shared/widgets/common_image_action_sheet.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -47,26 +48,23 @@ class PlaceFormPage extends ConsumerWidget {
   ) {
     final controller = ref.read(placeFormControllerProvider(placeId).notifier);
 
+    final imageField = CommonFormImageField(
+      imageProvider: _imagePreview(formState),
+      isPicking: formState.isPickingImage,
+      onPick: formState.isSubmitting || formState.isPickingImage
+          ? null
+          : () => _chooseImage(context, ref),
+      onReset:
+          formState.hasImageChange &&
+              !formState.isSubmitting &&
+              !formState.isPickingImage
+          ? controller.clearSelectedImage
+          : null,
+    );
+
     if (!formState.isEdit) {
       return PlaceCreateScaffold(
-        imageField: CommonFormImageField(
-          isCircular: false,
-          imageProvider: formState.selectedImage != null
-              ? MemoryImage(formState.selectedImage!.bytes)
-              : (formState.initialImageUrl?.trim().isNotEmpty ?? false)
-              ? NetworkImage(formState.initialImageUrl!)
-              : null,
-          isPicking: formState.isPickingImage,
-          onPick: formState.isSubmitting || formState.isPickingImage
-              ? null
-              : () => _pickImage(context, ref),
-          onReset:
-              formState.selectedImage != null &&
-                  !formState.isSubmitting &&
-                  !formState.isPickingImage
-              ? controller.clearSelectedImage
-              : null,
-        ),
+        imageField: imageField,
         name: formState.currentName,
         address: formState.currentAddress,
         nameErrorMessage: formState.nameErrorMessage,
@@ -83,24 +81,7 @@ class PlaceFormPage extends ConsumerWidget {
     }
 
     return PlaceEditScaffold(
-      imageField: CommonFormImageField(
-        isCircular: false,
-        imageProvider: formState.selectedImage != null
-            ? MemoryImage(formState.selectedImage!.bytes)
-            : (formState.initialImageUrl?.trim().isNotEmpty ?? false)
-            ? NetworkImage(formState.initialImageUrl!)
-            : null,
-        isPicking: formState.isPickingImage,
-        onPick: formState.isSubmitting || formState.isPickingImage
-            ? null
-            : () => _pickImage(context, ref),
-        onReset:
-            formState.selectedImage != null &&
-                !formState.isSubmitting &&
-                !formState.isPickingImage
-            ? controller.clearSelectedImage
-            : null,
-      ),
+      imageField: imageField,
       name: formState.currentName,
       address: formState.currentAddress,
       nameErrorMessage: formState.nameErrorMessage,
@@ -123,8 +104,38 @@ class PlaceFormPage extends ConsumerWidget {
     return context.mounted ? result : null;
   }
 
-  Future<void> _pickImage(BuildContext context, WidgetRef ref) async {
+  ImageProvider<Object>? _imagePreview(PlaceFormState state) {
+    if (state.useDefaultImage) return null;
+    final bytes = state.selectedImage?.bytes ?? state.initialImageBytes;
+    if (bytes != null) return MemoryImage(bytes);
+    final url = state.initialImageUrl?.trim();
+    return url == null || url.isEmpty ? null : NetworkImage(url);
+  }
+
+  Future<void> _chooseImage(BuildContext context, WidgetRef ref) async {
     FocusManager.instance.primaryFocus?.unfocus();
+    final action = await showModalBottomSheet<CommonImageSheetAction>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => const CommonImageActionSheet(title: '장소 사진 설정'),
+    );
+    if (!context.mounted) return;
+
+    switch (action) {
+      case CommonImageSheetAction.selectFromAlbum:
+        await _pickImage(context, ref);
+      case CommonImageSheetAction.resetToDefault:
+        ref
+            .read(placeFormControllerProvider(placeId).notifier)
+            .selectDefaultImage();
+      case null:
+        return;
+    }
+  }
+
+  Future<void> _pickImage(BuildContext context, WidgetRef ref) async {
     final message = await ref
         .read(placeFormControllerProvider(placeId).notifier)
         .selectImage();

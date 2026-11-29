@@ -1,46 +1,44 @@
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
+import 'package:commonplant_frontend/core/theme/app_radius.dart';
+import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:flutter/material.dart';
 
-const double _profileActionSheetButtonHeight = 56;
-const double _profileActionSheetHorizontalInset = 8;
-const double _profileActionSheetRadius = 14;
+enum CommonImageSheetAction { selectFromAlbum, resetToDefault }
 
-enum ProfileImageSheetAction { selectFromAlbum, resetToDefault }
+class CommonImageActionSheet extends StatelessWidget {
+  const CommonImageActionSheet({super.key, required this.title});
 
-class ProfileImageActionSheet extends StatelessWidget {
-  const ProfileImageActionSheet({super.key});
+  final String title;
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: _profileActionSheetHorizontalInset,
-        ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(_profileActionSheetRadius),
+              borderRadius: BorderRadius.circular(AppRadius.dialog),
               child: ColoredBox(
                 color: AppColors.white,
                 child: Column(
                   children: [
-                    _ProfileActionSheetTitle(label: '프로필 사진 설정'),
-                    _ProfileActionSheetButton(
+                    _ImageActionSheetTitle(label: title),
+                    _ImageActionSheetButton(
                       label: '앨범에서 사진 선택',
                       onTap: () => Navigator.of(
                         context,
-                      ).pop(ProfileImageSheetAction.selectFromAlbum),
+                      ).pop(CommonImageSheetAction.selectFromAlbum),
                     ),
-                    _ProfileActionSheetButton(
+                    _ImageActionSheetButton(
                       label: '기본 이미지로 변경',
                       onTap: () => Navigator.of(
                         context,
-                      ).pop(ProfileImageSheetAction.resetToDefault),
+                      ).pop(CommonImageSheetAction.resetToDefault),
                     ),
                   ],
                 ),
@@ -48,10 +46,10 @@ class ProfileImageActionSheet extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.x12),
             ClipRRect(
-              borderRadius: BorderRadius.circular(_profileActionSheetRadius),
+              borderRadius: BorderRadius.circular(AppRadius.dialog),
               child: ColoredBox(
                 color: AppColors.white,
-                child: _ProfileActionSheetButton(
+                child: _ImageActionSheetButton(
                   label: '취소',
                   isEmphasized: true,
                   onTap: () => Navigator.of(context).pop(),
@@ -66,15 +64,15 @@ class ProfileImageActionSheet extends StatelessWidget {
   }
 }
 
-class _ProfileActionSheetTitle extends StatelessWidget {
-  const _ProfileActionSheetTitle({required this.label});
+class _ImageActionSheetTitle extends StatelessWidget {
+  const _ImageActionSheetTitle({required this.label});
 
   final String label;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: _profileActionSheetButtonHeight,
+      height: AppSizes.buttonHeight,
       child: Column(
         children: [
           Expanded(
@@ -89,15 +87,15 @@ class _ProfileActionSheetTitle extends StatelessWidget {
               ),
             ),
           ),
-          const _ProfileSheetDivider(),
+          const _ImageSheetDivider(),
         ],
       ),
     );
   }
 }
 
-class _ProfileActionSheetButton extends StatelessWidget {
-  const _ProfileActionSheetButton({
+class _ImageActionSheetButton extends StatelessWidget {
+  const _ImageActionSheetButton({
     required this.label,
     required this.onTap,
     this.isEmphasized = false,
@@ -111,17 +109,17 @@ class _ProfileActionSheetButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = isEmphasized
         ? AppTextStyles.size18Medium.copyWith(
-            color: AppColors.actionBlue,
+            color: AppColors.brandStrong,
             fontWeight: FontWeight.w700,
           )
-        : AppTextStyles.size18Medium.copyWith(color: AppColors.actionBlue);
+        : AppTextStyles.size18Medium.copyWith(color: AppColors.brandStrong);
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
         child: SizedBox(
-          height: _profileActionSheetButtonHeight,
+          height: AppSizes.buttonHeight,
           width: double.infinity,
           child: Column(
             children: [
@@ -135,7 +133,7 @@ class _ProfileActionSheetButton extends StatelessWidget {
                   ),
                 ),
               ),
-              if (!isEmphasized) const _ProfileSheetDivider(),
+              if (!isEmphasized) const _ImageSheetDivider(),
             ],
           ),
         ),
@@ -144,8 +142,8 @@ class _ProfileActionSheetButton extends StatelessWidget {
   }
 }
 
-class _ProfileSheetDivider extends StatelessWidget {
-  const _ProfileSheetDivider();
+class _ImageSheetDivider extends StatelessWidget {
+  const _ImageSheetDivider();
 
   @override
   Widget build(BuildContext context) {
