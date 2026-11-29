@@ -382,7 +382,8 @@ void main() {
       );
 
       expect(initialState.loadStatus, PlaceFormLoadStatus.ready);
-      expect(initialState.currentName, '스윗 홈_ 거실');
+      expect(initialState.currentName, '거실');
+      expect(initialState.currentAddress, '서울시 성북구');
 
       controller.updateName('루프탑');
       controller.updateAddress('서울시 강남구');
