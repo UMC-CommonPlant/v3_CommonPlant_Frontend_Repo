@@ -101,4 +101,9 @@ class PlaceRepositoryImpl implements PlaceRepository {
   Future<void> leavePlace(String code) {
     return _remoteDataSource.leavePlace(code);
   }
+
+  @override
+  Future<void> leaveAllPlaces() {
+    return _remoteDataSource.leaveAllPlaces();
+  }
 }

@@ -235,6 +235,7 @@ void main() {
         .read(userAccountControllerProvider.notifier)
         .deleteAccount();
 
+    await repository.deleteMeStarted.future;
     await _switchToB(container, repository);
     repository.deleteMeResult.complete();
 
@@ -316,6 +317,7 @@ class _PendingRepositories extends Fake
   final createPlantResult = Completer<void>();
   final deletePlaceResult = Completer<void>();
   final deletePlantResult = Completer<void>();
+  final deleteMeStarted = Completer<void>();
   final deleteMeResult = Completer<void>();
   final friendDecision = Completer<void>();
   final sendFriendResult = Completer<void>();
@@ -369,13 +371,19 @@ class _PendingRepositories extends Fake
   Future<void> deletePlace(String code) => deletePlaceResult.future;
 
   @override
+  Future<void> leaveAllPlaces() async {}
+
+  @override
   Future<void> deletePlant({
     required String plantId,
     required String placeCode,
   }) => deletePlantResult.future;
 
   @override
-  Future<void> deleteMe() => deleteMeResult.future;
+  Future<void> deleteMe() {
+    deleteMeStarted.complete();
+    return deleteMeResult.future;
+  }
 
   @override
   Future<void> acceptRequest(FriendDecisionRequest request) =>

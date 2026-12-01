@@ -343,12 +343,30 @@ void main() {
     );
   }
 
-  testWidgets('회원탈퇴는 확인 후 요청하며 실패 후 재시도해 로그인으로 이동한다', (tester) async {
+  testWidgets('회원탈퇴의 자동 시도 3회 후 계정 단계만 수동으로 재시도한다', (tester) async {
     final store = _TokenStore()
       ..accessToken = 'active-access'
       ..refreshToken = 'active-refresh';
-    final pending = Completer<ResponseBody>();
-    final server = _AuthAdapter()..accountDeletionResponse = pending.future;
+    final deletionResponses = List.generate(
+      4,
+      (_) => Completer<ResponseBody>(),
+    );
+    final server = _AuthAdapter()
+      ..accountDeletionResponse = (attempt) =>
+          deletionResponses[attempt - 1].future;
+
+    void failAttempt(int attempt) {
+      deletionResponses[attempt - 1].complete(
+        ResponseBody.fromString(
+          '{}',
+          503,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        ),
+      );
+    }
+
     final container = _container(store, server);
     addTearDown(container.dispose);
     await _pumpApp(tester, container);
@@ -359,8 +377,10 @@ void main() {
     await tester.pumpAndSettle();
 
     final deleteButton = find.widgetWithText(CommonButton, '계정 삭제하기');
+    await tester.ensureVisible(deleteButton);
+    await tester.pumpAndSettle();
     expect(tester.widget<CommonButton>(deleteButton).onPressed, isNull);
-    expect(server.accountDeletionCalls, 0);
+    expect(server.withdrawalRequests, isEmpty);
 
     await tester.tap(find.text('유의사항을 모두 확인하였습니다.'));
     await tester.pump();
@@ -370,24 +390,68 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(tester.widget<CommonButton>(deleteButton).isLoading, isTrue);
-    expect(server.accountDeletionCalls, 1);
+    expect(server.withdrawalRequests, ['leave', 'delete']);
     await tester.tap(deleteButton);
     await tester.pump();
     expect(server.accountDeletionCalls, 1);
 
-    pending.complete(ResponseBody.fromString('{}', 503));
-    await tester.pumpAndSettle();
-    expect(find.text('서버에 문제가 발생했어요. 잠시 후 다시 시도해 주세요.'), findsOneWidget);
-    expect(store.accessToken, 'active-access');
-    expect(tester.widget<CommonButton>(deleteButton).onPressed, isNotNull);
+    for (final (attempt, delay) in [
+      (1, const Duration(milliseconds: 500)),
+      (2, const Duration(seconds: 1)),
+    ]) {
+      failAttempt(attempt);
+      await tester.pump();
+      const tick = Duration(milliseconds: 1);
+      await tester.pump(delay - tick);
+      expect(server.accountDeletionCalls, attempt);
+      expect(tester.widget<CommonButton>(deleteButton).onPressed, isNull);
 
-    server.accountDeletionResponse = Future.value(
-      ResponseBody.fromString('', 204),
+      await tester.pump(tick);
+      expect(server.accountDeletionCalls, attempt + 1);
+    }
+
+    failAttempt(3);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(server.accountDeletionCalls, 3);
+    expect(
+      find.text('모든 장소에서 나갔어요. 계정 탈퇴 결과를 확인하지 못했어요. 다시 시도해 주세요.'),
+      findsOneWidget,
     );
-    await tester.tap(deleteButton);
+    expect(server.withdrawalRequests, [
+      'leave',
+      'delete',
+      'get',
+      'delete',
+      'get',
+      'delete',
+    ]);
+    expect(store.accessToken, 'active-access');
+    final retryButton = find.widgetWithText(CommonButton, '다시 시도');
+    await tester.ensureVisible(retryButton);
     await tester.pumpAndSettle();
+    expect(tester.widget<CommonButton>(retryButton).onPressed, isNotNull);
 
-    expect(server.accountDeletionCalls, 2);
+    tester.semantics.tap(find.semantics.byLabel('다시 시도'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(tester.widget<CommonButton>(deleteButton).isLoading, isTrue);
+    expect(server.withdrawalRequests, [
+      'leave',
+      'delete',
+      'get',
+      'delete',
+      'get',
+      'delete',
+      'get',
+      'delete',
+    ]);
+    expect(store.accessToken, 'active-access');
+    deletionResponses[3].complete(
+      ResponseBody.fromString('{"success":true,"result":null}', 200),
+    );
+    await tester.pumpAndSettle();
     expect(router.routeInformationProvider.value.uri.path, AppRoutePaths.login);
     expect(store.accessToken, isNull);
     expect(store.refreshToken, isNull);
@@ -529,7 +593,8 @@ class _AuthAdapter implements HttpClientAdapter {
   ResponseBody? registrationFailure;
   int refreshCalls = 0;
   int accountDeletionCalls = 0;
-  Future<ResponseBody>? accountDeletionResponse;
+  final withdrawalRequests = <String>[];
+  Future<ResponseBody> Function(int attempt)? accountDeletionResponse;
   Completer<ResponseBody>? refreshResponse;
 
   @override
@@ -539,9 +604,14 @@ class _AuthAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     await requestStream?.drain<void>();
+    if (options.path == '/place/leave' && options.method == 'DELETE') {
+      withdrawalRequests.add('leave');
+      return ResponseBody.fromString('{"success":true,"result":null}', 200);
+    }
     if (options.path == '/users' && options.method == 'DELETE') {
       accountDeletionCalls++;
-      return accountDeletionResponse!;
+      withdrawalRequests.add('delete');
+      return accountDeletionResponse!(accountDeletionCalls);
     }
     if (options.path == '/auth/refresh') {
       refreshCalls++;
@@ -550,7 +620,12 @@ class _AuthAdapter implements HttpClientAdapter {
     }
     Object? body;
     var status = 200;
-    if (options.path == '/auth/login') {
+    if (options.path == '/users' && withdrawalRequests.isNotEmpty) {
+      withdrawalRequests.add('get');
+      body = {
+        'result': {'id': 'active-user', 'name': '사용자'},
+      };
+    } else if (options.path == '/auth/login') {
       logins.add(options.data);
       body = {
         'result': registered

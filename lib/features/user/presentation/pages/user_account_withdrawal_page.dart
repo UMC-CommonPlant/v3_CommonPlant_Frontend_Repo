@@ -129,7 +129,7 @@ class _WithdrawalNotices extends StatelessWidget {
   const _WithdrawalNotices();
 
   static const _notices = [
-    '회원 탈퇴 시 이 계정으로 이용하던 장소와 메모에 접근할 수 없습니다.',
+    '모든 장소에서 나갑니다. 팀짱은 가장 먼저 가입한 다른 멤버에게 위임되며, 남은 멤버가 없으면 장소와 식물이 삭제됩니다.',
     '탈퇴가 완료되면 앱에서 탈퇴를 취소하거나 계정을 복구할 수 없습니다.',
     '탈퇴한 계정으로 다시 로그인할 수 없습니다.',
   ];
@@ -271,7 +271,7 @@ class _WithdrawalActions extends StatelessWidget {
               ),
             ),
           CommonButton(
-            label: '계정 삭제하기',
+            label: errorMessage == null ? '계정 삭제하기' : '다시 시도',
             onPressed: acknowledged && !isSubmitting ? onDelete : null,
             backgroundColor: acknowledged && !isSubmitting
                 ? AppColors.danger
