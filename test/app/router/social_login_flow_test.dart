@@ -344,6 +344,8 @@ void main() {
   }
 
   testWidgets('회원탈퇴의 자동 시도 3회 후 계정 단계만 수동으로 재시도한다', (tester) async {
+    final semantics = tester.ensureSemantics();
+    addTearDown(semantics.dispose);
     final store = _TokenStore()
       ..accessToken = 'active-access'
       ..refreshToken = 'active-refresh';
@@ -432,9 +434,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<CommonButton>(retryButton).onPressed, isNotNull);
 
-    await tester.tap(retryButton);
+    tester.semantics.tap(find.semantics.byLabel('다시 시도'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
+    expect(tester.widget<CommonButton>(deleteButton).isLoading, isTrue);
     expect(server.withdrawalRequests, [
       'leave',
       'delete',
