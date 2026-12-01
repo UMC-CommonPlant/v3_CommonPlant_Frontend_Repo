@@ -344,8 +344,6 @@ void main() {
   }
 
   testWidgets('회원탈퇴의 자동 시도 3회 후 계정 단계만 수동으로 재시도한다', (tester) async {
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     final store = _TokenStore()
       ..accessToken = 'active-access'
       ..refreshToken = 'active-refresh';
