@@ -1,9 +1,13 @@
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/auth_token_store.dart';
 import 'package:commonplant_frontend/features/login/data/gateways/social_auth_credential_gateway.dart';
 import 'package:commonplant_frontend/features/login/presentation/providers/auth_session_controller.dart';
 import 'package:commonplant_frontend/features/login/presentation/providers/auth_session_state.dart';
+import 'package:commonplant_frontend/features/place/domain/repositories/place_repository.dart';
+import 'package:commonplant_frontend/features/place/place_repository_provider.dart';
 import 'package:commonplant_frontend/features/user/data/repositories/user_repository.dart';
+import 'package:commonplant_frontend/features/user/domain/entities/user_profile.dart';
 import 'package:commonplant_frontend/features/user/presentation/providers/user_account_controller.dart';
 import 'package:commonplant_frontend/features/user/presentation/providers/user_settings_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,7 +36,7 @@ void main() {
         .logout();
 
     expect(succeeded, isTrue);
-    expect(repository.deleteCalls, 0);
+    expect(repository.requests, isEmpty);
     expect(tokenStore.clearCalls, 1);
     expect(socialCleanupCalls, 1);
     expect(
@@ -58,7 +62,7 @@ void main() {
         .deleteAccount();
 
     expect(succeeded, isTrue);
-    expect(repository.deleteCalls, 1);
+    expect(repository.requests, ['delete']);
     expect(tokenStore.clearCalls, 1);
   });
 
@@ -84,12 +88,62 @@ void main() {
     expect(tokenStore.clearCalls, 0);
     expect(
       container.read(userAccountControllerProvider).errorMessage,
-      '회원 탈퇴를 완료하지 못했어요',
+      '모든 장소에서 나갔어요. 계정 탈퇴를 완료하지 못했어요.',
     );
+    expect(repository.requests, ['delete']);
     expect(
       container.read(authSessionControllerProvider).requireValue.status,
       AuthSessionStatus.authenticated,
     );
+  });
+
+  test('장소 탈퇴가 실패하면 계정 탈퇴와 세션 정리를 시작하지 않는다', () async {
+    final tokenStore = _MemoryAuthTokenStore();
+    final repository = _RecordingUserRepository();
+    final places = _WithdrawalPlaceRepository(leaveError: StateError('장소 오류'));
+    final container = _container(tokenStore, repository, places: places);
+    addTearDown(container.dispose);
+    container.listen(userAccountControllerProvider, (_, _) {});
+    await container.read(authSessionControllerProvider.future);
+
+    expect(
+      await container
+          .read(userAccountControllerProvider.notifier)
+          .deleteAccount(),
+      isFalse,
+    );
+    expect(places.leaveCalls, 1);
+    expect(repository.requests, isEmpty);
+    expect(tokenStore.clearCalls, 0);
+  });
+
+  test('응답이 끊긴 뒤 활성 계정이 없으면 DELETE 없이 세션을 정리한다', () async {
+    final tokenStore = _MemoryAuthTokenStore();
+    final repository = _RecordingUserRepository(
+      deleteError: const ApiException(
+        message: '응답 없음',
+        kind: ApiFailureKind.timeout,
+      ),
+      fetchError: const ApiException(
+        message: '활성 계정 없음',
+        kind: ApiFailureKind.notFound,
+        statusCode: 404,
+        code: 'U101',
+      ),
+    );
+    final container = _container(tokenStore, repository);
+    addTearDown(container.dispose);
+    container.listen(userAccountControllerProvider, (_, _) {});
+    await container.read(authSessionControllerProvider.future);
+
+    expect(
+      await container
+          .read(userAccountControllerProvider.notifier)
+          .deleteAccount(),
+      isTrue,
+    );
+    expect(repository.requests, ['delete', 'get']);
+    expect(tokenStore.clearCalls, 1);
   });
 
   test('알림 설정은 화면 세션의 로컬 상태로 전환한다', () {
@@ -110,6 +164,7 @@ void main() {
 ProviderContainer _container(
   AuthTokenStore tokenStore,
   UserRepository repository, {
+  PlaceRepository? places,
   Future<void> Function()? cleanupSocialSession,
 }) {
   return ProviderContainer(
@@ -117,6 +172,9 @@ ProviderContainer _container(
       useRemoteApiProvider.overrideWithValue(true),
       authTokenStoreProvider.overrideWithValue(tokenStore),
       userRepositoryProvider.overrideWithValue(repository),
+      placeRepositoryProvider.overrideWithValue(
+        places ?? _WithdrawalPlaceRepository(),
+      ),
       if (cleanupSocialSession != null)
         socialAuthSessionCleanupProvider.overrideWithValue(
           cleanupSocialSession,
@@ -126,17 +184,36 @@ ProviderContainer _container(
 }
 
 class _RecordingUserRepository extends Fake implements UserRepository {
-  _RecordingUserRepository({this.deleteError});
+  _RecordingUserRepository({this.deleteError, this.fetchError});
 
   final Object? deleteError;
-  int deleteCalls = 0;
+  final Object? fetchError;
+  final requests = <String>[];
 
   @override
   Future<void> deleteMe() async {
-    deleteCalls++;
-    if (deleteError != null) {
-      return Future<void>.error(deleteError!);
-    }
+    requests.add('delete');
+    if (deleteError case final error?) throw error;
+  }
+
+  @override
+  Future<UserProfile> fetchMe() async {
+    requests.add('get');
+    if (fetchError case final error?) throw error;
+    return const UserProfile(id: 'same-user', name: '사용자');
+  }
+}
+
+class _WithdrawalPlaceRepository extends Fake implements PlaceRepository {
+  _WithdrawalPlaceRepository({this.leaveError});
+
+  final Object? leaveError;
+  int leaveCalls = 0;
+
+  @override
+  Future<void> leaveAllPlaces() async {
+    leaveCalls++;
+    if (leaveError case final error?) throw error;
   }
 }
 
