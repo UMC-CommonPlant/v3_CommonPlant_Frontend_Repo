@@ -65,8 +65,15 @@ feature branch의 단순 push에서는 기본 CI를 별도로 실행하지 않�
 - 이슈, PR, 코멘트, Project 생성 및 수정은 인증된 `gh` CLI를 기본으로 사용합니다.
 - 이슈와 PR 생성은 각각 `gh issue create`, `gh pr create`를 우선합니다.
 - assignee와 milestone은 `gh issue edit`, `gh pr edit`로 설정하고, Project 필드와 Issue Type, parent issue는 `gh project`, `gh api`로 갱신합니다.
-- GitHub 앱이나 connector는 기본 생성 경로로 사용하지 않습니다. `gh`가 해당 작업을 지원하지 않거나 사용자가 명시적으로 요청한 경우에만 대체 도구로 검토합니다.
-- GitHub 쓰기 작업 전에는 `gh auth status`와 저장소 권한을 확인합니다. 권한 오류가 발생하면 다른 인증 수단이나 GitHub 앱으로 우회하지 않고 필요한 권한을 보고합니다.
+- GitHub 앱이나 커넥터는 `gh`로 해당 작업을 수행할 수 없거나 사용자가 명시적으로 요청한 경우에 검토합니다. 이 프로젝트의 Codex 작업에는 아래 접근 기준을 적용합니다.
+- 네트워크가 가능한 환경에서 CLI로 GitHub에 쓰기 전에 `gh auth status`와 저장소 권한을 확인합니다. 권한 오류가 발생하면 필요한 권한을 보고합니다.
+
+#### Codex의 GitHub 접근 기준
+
+- 이 프로젝트의 Codex 실행 환경에서는 GitHub DNS 오류가 확인됐습니다. 사용자가 CLI 연결 확인을 명시적으로 요청하기 전까지 `gh auth status`, `gh issue/pr/project`, 원격 `git fetch/pull/push/ls-remote` 같은 네트워크 명령과 별도 DNS 진단을 실행하지 않습니다.
+- GitHub 최신 상태는 저장소 접근이 확인된 GitHub 커넥터에서 조회합니다. 이슈·PR·브랜치 변경도 작업 범위와 저장소 권한에 맞고 커넥터가 지원하는 경우 같은 경로를 사용합니다. 커넥터에서 지원하지 않는 작업은 어떤 작업이 제한되는지 기록합니다.
+- 로컬 `git status/log/show/diff`는 계속 사용할 수 있습니다. 로컬의 `origin/develop`은 마지막 fetch 시점의 원격 추적 브랜치이므로 현재 GitHub 상태는 커넥터에서 확인합니다.
+- ChatGPT Library는 문서와 파일을 저장하고 조회합니다. 저장소·이슈·PR은 GitHub 커넥터에서 조회합니다.
 
 작업 전 이슈 생성 기준:
 
