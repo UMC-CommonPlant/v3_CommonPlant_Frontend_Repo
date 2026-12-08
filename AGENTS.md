@@ -11,6 +11,7 @@
 - 운영 긴급 수정이 아닌 경우 `main`에서 브랜치를 파생하지 않는다.
 - 코드, 문서, 설정 등 저장소 변경이 필요한 요구사항을 받으면 먼저 요구사항을 분석하고 GitHub 이슈를 생성한 뒤 작업을 진행한다.
 - GitHub 이슈, PR, 코멘트, Project 생성 및 수정은 인증된 `gh` CLI를 기본으로 사용한다. `gh`가 지원하지 않거나 사용자가 명시적으로 요청한 경우에만 GitHub 앱 등 대체 도구를 사용한다.
+- 이 프로젝트의 Codex 실행에서는 GitHub에 접속하는 로컬 CLI 명령이나 DNS 진단을 재시도하지 않는다. 원격 접근은 [Codex의 GitHub 접근 기준](docs/git-workflow.md#codex의-github-접근-기준)에 따라 GitHub 커넥터를 사용한다. CLI 연결 확인은 사용자가 명시적으로 요청한 경우에 재개한다.
 - 작업 완료 후에는 검증 결과와 관련 커밋을 이슈에 남기고 완료 처리한다.
 - PR 생성 후에는 CommonPlant GitHub Project 10에 PR을 연결한다.
 - 이슈와 PR을 Project 10에 올린 뒤 제목 타입, Issue Type, assignees, milestone, category, status, parent issue를 최신화한다.
