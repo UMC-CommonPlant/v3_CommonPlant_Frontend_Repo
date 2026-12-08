@@ -28,3 +28,4 @@ android_*.png
 # Local API / social provider configuration
 /env/*.json
 !/env/*.example.json
+/android/app/google-services.json

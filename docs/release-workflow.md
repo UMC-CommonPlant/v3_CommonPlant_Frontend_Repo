@@ -268,7 +268,7 @@ RELEASE-01은 #209에서 확정했으며, iOS Bundle ID는 #295 실기기 검증
 | iOS Runner bundle identifier | `com.commonplant.umc` |
 | iOS RunnerTests bundle identifier | `com.commonplant.umc.RunnerTests` |
 | 앱 아이콘 | 집·새싹 브랜드 아이콘 |
-| Firebase | 현재 패키지와 설정 파일이 없고 MVP 요구 기능도 없어 `Not needed` |
+| Firebase | #358에서 Android 테스트 푸시 준비. iOS 연동은 출시 준비 재개 시 진행. [설정과 검증 기록](work-history/android-watering-push-358.md) |
 
 Android 런처는 #345에 제공된 3174×3174 검은색 집·새싹 로고를 흰색 정사각형 배경에 배치한 이미지로 표시합니다. 첨부 원본의 SHA-256은 `36283d2dd50752b0b40bbf93f6e0c2d45a214051a8a88e169a688b9aaa4ab5dc`입니다. Play 스토어 앱 아이콘은 같은 구도의 512×512 RGBA PNG를 사용합니다.
 
