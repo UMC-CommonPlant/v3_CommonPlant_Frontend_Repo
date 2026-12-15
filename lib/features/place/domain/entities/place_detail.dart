@@ -35,7 +35,8 @@ class PlaceMember {
 class PlacePlant {
   const PlacePlant({
     required this.id,
-    required this.scientificNameKo,
+    this.nickname,
+    this.scientificNameKo,
     this.scientificNameEn,
     this.registeredAt,
     this.lastWateredDate,
@@ -46,7 +47,8 @@ class PlacePlant {
   });
 
   final String id;
-  final String scientificNameKo;
+  final String? nickname;
+  final String? scientificNameKo;
   final String? scientificNameEn;
   final String? registeredAt;
   final String? lastWateredDate;
@@ -54,4 +56,6 @@ class PlacePlant {
   final String? memo;
   final String? placeName;
   final String? description;
+
+  String? get displayName => nickname ?? scientificNameKo ?? scientificNameEn;
 }

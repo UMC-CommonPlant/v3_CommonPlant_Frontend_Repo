@@ -134,13 +134,12 @@ List<PlaceMember> placeMembersFromResponse(Object? data) {
 
 PlacePlant placePlantFromJson(JsonMap json) {
   return PlacePlant(
-    id: readRequiredString(json, const ['plantId', 'id'], '장소 식물 ID'),
-    scientificNameKo: readRequiredString(json, const [
-      'scientificNameKo',
-      'nickname',
-      'name',
-    ], '장소 식물 이름'),
-    scientificNameEn: readOptionalString(json, const ['scientificNameEn']),
+    id:
+        readConsistentId(json, const ['plantId', 'id']) ??
+        (throw const ApiException(message: '장소 식물 ID가 없습니다.')),
+    nickname: readNonBlankString(json, const ['nickname', 'name']),
+    scientificNameKo: readNonBlankString(json, const ['scientificNameKo']),
+    scientificNameEn: readNonBlankString(json, const ['scientificNameEn']),
     registeredAt: readOptionalString(json, const ['registeredAt']),
     lastWateredDate: readOptionalString(json, const ['lastWateredDate']),
     imageUrl: readOptionalString(json, const ['imageUrl', 'imgUrl']),
