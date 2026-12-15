@@ -1,3 +1,4 @@
+import 'package:commonplant_frontend/core/network/api_response_parser.dart';
 import 'package:commonplant_frontend/features/plant/data/datasources/plant_remote_data_source.dart';
 import 'package:commonplant_frontend/features/plant/data/dtos/plant_requests.dart';
 import 'package:commonplant_frontend/features/plant/data/mappers/plant_mapper.dart';
@@ -44,7 +45,18 @@ class PlantRepositoryImpl implements PlantRepository {
   Future<PlantDetail> fetchPlant({required String plantId}) async {
     final data = await _remoteDataSource.getPlant(plantId: plantId);
 
-    return plantDetailFromResponse(data, fallbackId: plantId);
+    final json = unwrapJsonObject(data, context: '식물 상세 조회');
+    // 상세 응답은 애칭을 생략할 수 있다. 같은 식물로 확인될 때만 보충한다.
+    String? nickname;
+    if (plantDisplayNameFromJson(json) == null &&
+        readConsistentId(json, const ['plantId', 'id']) == plantId) {
+      nickname = (await fetchPlantEditInfo(plantId: plantId)).name;
+    }
+    return plantDetailFromJson(
+      json,
+      fallbackId: plantId,
+      fallbackName: nickname,
+    );
   }
 
   @override

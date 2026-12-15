@@ -1,4 +1,6 @@
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_remote_provider.dart';
 import 'package:commonplant_frontend/features/plant/domain/repositories/plant_repository.dart';
 import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_delete_controller.dart';
@@ -12,15 +14,29 @@ void main() {
   group('PlantDeleteController', () {
     test('remote 식물 삭제는 repository를 호출하고 홈 이동 결과를 반환한다', () async {
       final repository = _RecordingPlantRepository();
+      var detailReads = 0;
+      final cachedPlace = placeDetailProvider('place-1');
       final container = ProviderContainer(
         overrides: [
           authenticatedUserDataSession,
+          cachedPlace.overrideWith((ref) async {
+            detailReads++;
+            return const PlaceDetail(
+              code: 'place-1',
+              name: '거실',
+              address: '주소',
+              isOwner: true,
+              members: [],
+              plants: [],
+            );
+          }),
           useRemoteApiProvider.overrideWithValue(true),
           plantRepositoryProvider.overrideWithValue(repository),
         ],
       );
 
       addTearDown(container.dispose);
+      await container.read(cachedPlace.future);
 
       final result = await container
           .read(plantDeleteControllerProvider.notifier)
@@ -28,6 +44,8 @@ void main() {
 
       expect(result, isTrue);
       expect(repository.deleteCalls, 1);
+      await container.read(cachedPlace.future);
+      expect(detailReads, 2);
       expect(repository.latestDeletedPlantId, 'plant-1');
       expect(repository.latestDeletedPlaceCode, 'place-1');
       expect(
