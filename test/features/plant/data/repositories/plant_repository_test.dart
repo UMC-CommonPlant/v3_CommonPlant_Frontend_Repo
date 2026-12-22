@@ -5,6 +5,7 @@ import 'package:commonplant_frontend/features/plant/data/dtos/plant_requests.dar
 import 'package:commonplant_frontend/features/plant/data/repositories/plant_repository.dart';
 import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_detail_view_provider.dart';
+import 'package:commonplant_frontend/features/plant/presentation/providers/plant_place_code_provider.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,41 @@ import '../../../../helpers/user_data_session.dart';
 
 void main() {
   group('PlantRepository', () {
+    test(
+      'detail remains visible when both enrichment and place lookup fail',
+      () async {
+        final source = _FailingEditSource({
+          'plantId': 19,
+          'lastWateredDate': '2026-12-15',
+        }, const ApiException(message: 'server', kind: ApiFailureKind.server));
+        final container = ProviderContainer(
+          overrides: [
+            authenticatedUserDataSession,
+            useRemoteApiProvider.overrideWithValue(true),
+            plantRepositoryProvider.overrideWithValue(
+              PlantRepositoryImpl(source),
+            ),
+            remotePlantPlaceCodeProvider('19').overrideWith(
+              (ref) async => throw const ApiException(
+                message: 'server',
+                kind: ApiFailureKind.server,
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        final view = await container.read(
+          plantRemoteDetailViewProvider((
+            plantId: '19',
+            placeCode: null,
+          )).future,
+        );
+        expect(view?.name, '이름을 불러오지 못한 식물');
+        expect(view?.lastWateredDate, '2026.12.15');
+        expect(view?.placeCode, isNull);
+      },
+    );
+
     test('이름 보충 실패에도 상세는 표시한다', () async {
       final source = _FailingEditSource({
         'plantId': 19,

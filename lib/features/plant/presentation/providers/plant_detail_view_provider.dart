@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/features/plant/presentation/fixtures/plant_detail_fixture.dart';
 import 'package:commonplant_frontend/features/plant/presentation/mappers/plant_detail_view_mapper.dart';
 import 'package:commonplant_frontend/features/plant/presentation/models/plant_detail_view_data.dart';
@@ -52,9 +53,19 @@ final plantRemoteDetailViewProvider =
       var placeCode = _nonBlank(request.placeCode) ?? _nonBlank(detail.placeId);
 
       if (placeCode == null && detail.name.trim().isNotEmpty) {
-        placeCode = await ref.watch(
-          remotePlantPlaceCodeProvider(request.plantId).future,
-        );
+        try {
+          placeCode = await ref.watch(
+            remotePlantPlaceCodeProvider(request.plantId).future,
+          );
+        } on ApiException catch (error) {
+          if (error.requiresReauthentication ||
+              error.kind == ApiFailureKind.unauthenticated ||
+              error.kind == ApiFailureKind.cancelled ||
+              error.kind == ApiFailureKind.certificate) {
+            rethrow;
+          }
+          // Keep the detail visible; actions requiring a place code still refuse to proceed.
+        }
       }
 
       return mapPlantDetailToViewData(
