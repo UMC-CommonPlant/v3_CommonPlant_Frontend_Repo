@@ -6,6 +6,7 @@ import 'package:commonplant_frontend/features/login/data/dtos/auth_result.dart';
 import 'package:commonplant_frontend/features/login/presentation/providers/auth_session_controller.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
 import 'package:commonplant_frontend/features/place/domain/repositories/place_repository.dart';
+import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
 import 'package:commonplant_frontend/features/place/place_repository_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_remote_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_list_provider.dart';
@@ -69,7 +70,7 @@ void main() {
     );
 
     container.invalidate(placeDetailProvider('place-a'));
-    container.invalidate(remotePlaceListProvider);
+    container.invalidate(userPlaceSummariesProvider);
     container.invalidate(remotePlantPlaceCodeProvider('target-plant'));
 
     expect(
@@ -174,7 +175,7 @@ class _StaticPlaceRepository extends Fake implements PlaceRepository {
   final List<String> detailCodes = [];
 
   @override
-  Future<List<PlaceSummary>> fetchMyGardenPlaces() async => places;
+  Future<List<PlaceSummary>> fetchUserPlaces() async => places;
 
   @override
   Future<PlaceDetail> fetchPlaceDetail(String code) async {
@@ -187,7 +188,7 @@ class _RetryPlaceRepository extends Fake implements PlaceRepository {
   int detailCalls = 0;
 
   @override
-  Future<List<PlaceSummary>> fetchMyGardenPlaces() async {
+  Future<List<PlaceSummary>> fetchUserPlaces() async {
     return const [PlaceSummary(id: 'place-a', name: '장소')];
   }
 
@@ -206,7 +207,7 @@ class _DelayedAccountPlaceRepository extends Fake implements PlaceRepository {
   final Map<String, Completer<PlaceDetail>> requests = {};
 
   @override
-  Future<List<PlaceSummary>> fetchMyGardenPlaces() async {
+  Future<List<PlaceSummary>> fetchUserPlaces() async {
     return [PlaceSummary(id: '$account-place', name: account)];
   }
 

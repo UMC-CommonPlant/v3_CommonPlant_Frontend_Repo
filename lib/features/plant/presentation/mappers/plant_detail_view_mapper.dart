@@ -31,7 +31,7 @@ PlantDetailViewData? mapPlantDetailToViewData({
     representativeMemo: _nonBlank(detail.memo),
     plantInfo: _nonBlank(detail.description),
     memos: const [],
-    supportsMemoActions: false,
+    supportsMemoActions: true,
   );
 }
 

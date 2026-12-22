@@ -3,6 +3,7 @@ import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
+import 'package:commonplant_frontend/features/memo/presentation/providers/memo_delete_controller.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_list_provider.dart';
 import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_delete_dialog.dart';
 import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_empty_view.dart';
@@ -10,6 +11,7 @@ import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_lis
 import 'package:commonplant_frontend/shared/widgets/common_dialog.dart';
 import 'package:commonplant_frontend/shared/widgets/common_edit_delete_popup.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
+import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -22,8 +24,8 @@ class MemoListPage extends ConsumerWidget {
   static const double _writeActionWidth = AppSpacing.x20 * 4;
   static const double _actionPopupTopAdjustment = 50;
 
-  void _openWritePage(BuildContext context) {
-    context.push(AppRoutePaths.memoWriteLocation(plantId));
+  void _openWritePage(BuildContext context, {String? memoId}) {
+    context.push(AppRoutePaths.memoWriteLocation(plantId, memoId: memoId));
   }
 
   void _showActionPopup({
@@ -54,7 +56,7 @@ class MemoListPage extends ConsumerWidget {
         void closePopup() => Navigator.of(dialogContext).pop();
 
         return LayoutBuilder(
-          builder: (context, constraints) {
+          builder: (layoutContext, constraints) {
             final popupLeft =
                 (anchorOffset.dx +
                         anchorSize.width -
@@ -85,7 +87,10 @@ class MemoListPage extends ConsumerWidget {
                   top: popupTop,
                   left: popupLeft,
                   child: CommonEditDeletePopup(
-                    onEdit: closePopup,
+                    onEdit: () {
+                      closePopup();
+                      _openWritePage(context, memoId: memo.id);
+                    },
                     onDelete: () {
                       closePopup();
                       _showDeleteDialog(context: context, ref: ref, memo: memo);
@@ -114,8 +119,8 @@ class MemoListPage extends ConsumerWidget {
         onDelete: () {
           navigator.pop();
           ref
-              .read(memoListProvider.notifier)
-              .deleteMemo(plantId: plantId, memoId: memo.id);
+              .read(memoDeleteControllerProvider(plantId).notifier)
+              .remove(memo.id);
         },
       ),
     );
@@ -144,7 +149,16 @@ class MemoListPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final memos = ref.watch(memoItemsProvider(plantId));
+    final provider = memoFeedProvider(plantId);
+    final feed = ref.watch(provider).unwrapPrevious();
+    final deleting = ref
+        .watch(memoDeleteControllerProvider(plantId))
+        .isSubmitting;
+    ref.listen(memoDeleteControllerProvider(plantId), (_, next) {
+      if (next.errorMessage case final message?) {
+        showCommonSnackBar(context, message);
+      }
+    });
 
     return CommonScaffold(
       title: 'Memo',
@@ -160,19 +174,36 @@ class MemoListPage extends ConsumerWidget {
         shape: const CircleBorder(),
         child: const Icon(Icons.add, size: AppSizes.iconLarge),
       ),
-      child: memos.isEmpty
-          ? const MemoEmptyView()
-          : MemoListContent(
-              memos: memos,
-              onOpenMenu: (memo, anchorContext) {
-                _showActionPopup(
-                  context: context,
-                  ref: ref,
-                  memo: memo,
-                  anchorContext: anchorContext,
-                );
-              },
-            ),
+      child: feed.when(
+        loading: () => const Center(
+          child: CircularProgressIndicator(semanticsLabel: '메모 목록 불러오는 중'),
+        ),
+        error: (_, _) => Center(
+          child: Column(
+            children: [
+              const Text('메모를 불러오지 못했어요.'),
+              TextButton(
+                onPressed: () => ref.invalidate(provider),
+                child: const Text('다시 시도'),
+              ),
+            ],
+          ),
+        ),
+        data: (memos) => memos.isEmpty
+            ? const MemoEmptyView()
+            : MemoListContent(
+                memos: memos,
+                onOpenMenu: (memo, anchorContext) {
+                  if (deleting || !memo.mine) return;
+                  _showActionPopup(
+                    context: context,
+                    ref: ref,
+                    memo: memo,
+                    anchorContext: anchorContext,
+                  );
+                },
+              ),
+      ),
     );
   }
 }

@@ -22,7 +22,10 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             child: MaterialApp(
-              home: PlantFormPage(plantId: isEdit ? 'p' : null),
+              home: PlantFormPage(
+                plantId: isEdit ? 'p' : null,
+                initialPlantName: '테스트 식물',
+              ),
             ),
           ),
         );

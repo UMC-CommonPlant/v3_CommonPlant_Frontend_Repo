@@ -1,4 +1,3 @@
-import 'package:commonplant_frontend/core/assets/app_image_assets.dart';
 import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/models/plant_registration_place.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,7 +11,7 @@ final plantRegistrationPlaceProvider =
           PlantRegistrationPlace(
             id: place.id,
             name: place.name,
-            imageAsset: AppImageAssets.placeEditLivingRoom,
+            imageUrl: place.imageUrl?.trim(),
           ),
       ]);
     }, retry: (retryCount, error) => null);

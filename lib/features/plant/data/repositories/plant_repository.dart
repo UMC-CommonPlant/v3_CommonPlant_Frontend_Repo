@@ -13,10 +13,12 @@ class PlantRepositoryImpl implements PlantRepository {
   final PlantRemoteDataSource _remoteDataSource;
 
   @override
-  Future<List<PlantSummary>> fetchPlants({int page = 0, int size = 20}) async {
-    final data = await _remoteDataSource.getPlants(page: page, size: size);
-
-    return plantSummariesFromResponse(data);
+  Future<List<PlantSummary>> fetchPlants({int page = 0, int size = 20}) {
+    return plantSummariesFromPages(
+      startPage: page,
+      size: size,
+      fetch: (index) => _remoteDataSource.getPlants(page: index, size: size),
+    );
   }
 
   @override

@@ -34,7 +34,7 @@ class PlaceExitController extends Notifier<FormSubmitState> {
     }
 
     if (!ref.read(useRemoteApiProvider)) {
-      state = const FormSubmitState.idle();
+      state = const FormSubmitState.failure('연습 모드에서는 장소를 변경할 수 없어요.');
       return false;
     }
 

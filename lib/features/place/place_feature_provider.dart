@@ -12,3 +12,11 @@ final userPlaceSummariesProvider = FutureProvider<List<PlaceSummary>>((ref) {
 
   return ref.watch(placeListProvider);
 }, retry: (retryCount, error) => null);
+
+final placeSummariesProvider = Provider<AsyncValue<List<PlaceSummary>>>((ref) {
+  if (ref.watch(useRemoteApiProvider)) {
+    return ref.watch(userPlaceSummariesProvider).unwrapPrevious();
+  }
+
+  return AsyncData(ref.watch(placeListProvider));
+});

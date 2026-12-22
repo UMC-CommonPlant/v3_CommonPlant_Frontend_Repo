@@ -25,6 +25,7 @@
 
 ## 현행 기준과 다음 작업
 
+- [Android P2 통합 점검 #364](android-p2-364.md)에서 등록·공유·메모의 서버·기기 검증과 미확정 계약을 확인합니다.
 - [현행 문서 인덱스](../README.md): 작업별 가이드 진입점
 - [화면·모델·API 실연동 전환 계획](../screen-api-integration-plan.md): 화면 연결 상태와 다음 실행 순서
 - [API Swagger 연계 참고 문서](../api-swagger-reference.md): 확인된 endpoint·request·response 근거

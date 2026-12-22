@@ -38,6 +38,10 @@ void main() {
     addTearDown(container.dispose);
 
     await expectLater(
+      container.read(userPlaceSummariesProvider.future),
+      throwsStateError,
+    );
+    await expectLater(
       container.read(remotePlaceListProvider.future),
       throwsStateError,
     );
@@ -53,7 +57,7 @@ void main() {
     await container.read(authSessionControllerProvider.future);
     container.listen(placeSummariesProvider, (_, _) {});
 
-    final first = container.read(remotePlaceListProvider.future);
+    final first = container.read(userPlaceSummariesProvider.future);
     repository.requests.single.complete(_places('A'));
     await first;
     expect(
@@ -68,7 +72,7 @@ void main() {
     expect(container.read(placeSummariesProvider).isLoading, isTrue);
     expect(container.read(placeSummariesProvider).value, isNull);
     repository.requests.last.complete(_places('B'));
-    await container.read(remotePlaceListProvider.future);
+    await container.read(userPlaceSummariesProvider.future);
     expect(
       container.read(placeSummariesProvider).requireValue.single.name,
       'B',
@@ -83,7 +87,7 @@ void main() {
     addTearDown(repository.completeRemaining);
     await container.read(authSessionControllerProvider.future);
     container.listen(placeSummariesProvider, (_, _) {});
-    container.read(remotePlaceListProvider.future).ignore();
+    container.read(userPlaceSummariesProvider.future).ignore();
     final oldRequest = repository.requests.single;
 
     await container.read(authSessionControllerProvider.notifier).clearSession();
@@ -92,7 +96,7 @@ void main() {
 
     expect(repository.requests, hasLength(2));
     repository.requests.last.complete(_places('B'));
-    await container.read(remotePlaceListProvider.future);
+    await container.read(userPlaceSummariesProvider.future);
     oldRequest.complete(_places('A'));
     await container.pump();
 
@@ -225,7 +229,12 @@ class _DelayedPlaceRepository extends Fake implements PlaceRepository {
   final requests = <Completer<List<PlaceSummary>>>[];
 
   @override
-  Future<List<PlaceSummary>> fetchMyGardenPlaces() {
+  Future<List<PlaceSummary>> fetchMyGardenPlaces() => _delay();
+
+  @override
+  Future<List<PlaceSummary>> fetchUserPlaces() => _delay();
+
+  Future<List<PlaceSummary>> _delay() {
     final request = Completer<List<PlaceSummary>>();
     requests.add(request);
     return request.future;

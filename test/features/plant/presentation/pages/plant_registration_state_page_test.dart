@@ -76,6 +76,9 @@ void main() {
       );
 
       await tester.tap(find.widgetWithText(FilledButton, '등록'));
+      await tester.pump();
+      expect(places.requests, hasLength(3));
+      places.requests.last.complete(_places);
       await tester.pumpAndSettle();
       expect(plants.codes, ['API-B']);
       expect(plants.names, ['선택한 식물']);
@@ -160,6 +163,10 @@ void main() {
     expect(find.text('실제 온실'), findsNothing);
     expect(find.text('실제 정원'), findsNothing);
     await tester.tap(find.widgetWithText(FilledButton, '등록'));
+    await tester.pump();
+    places.requests.last.complete([
+      const PlaceSummary(id: 'B-ONLY', name: 'B 장소'),
+    ]);
     await tester.pumpAndSettle();
     expect(plants.codes, ['B-ONLY']);
     expect(tester.takeException(), isNull);

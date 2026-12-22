@@ -102,7 +102,7 @@ void main() {
       );
     });
 
-    test('local 식물 삭제는 원격 요청 없이 idle 상태를 유지한다', () async {
+    test('local 식물 삭제는 원격 요청 없이 안내한다', () async {
       final repository = _RecordingPlantRepository();
       final container = ProviderContainer(
         overrides: [
@@ -122,7 +122,7 @@ void main() {
       expect(repository.deleteCalls, 0);
       expect(
         container.read(plantDeleteControllerProvider),
-        const FormSubmitState.idle(),
+        const FormSubmitState.failure('연습 모드에서는 식물을 삭제할 수 없어요.'),
       );
     });
   });

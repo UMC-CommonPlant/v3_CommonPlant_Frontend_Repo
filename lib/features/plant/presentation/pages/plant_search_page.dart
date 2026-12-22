@@ -5,6 +5,7 @@ import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/features/plant/presentation/models/plant_candidate.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_search_controller.dart';
+import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
 import 'package:commonplant_frontend/shared/widgets/common_search_text_field.dart';
 import 'package:flutter/material.dart';
@@ -12,7 +13,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 class PlantSearchPage extends ConsumerWidget {
-  const PlantSearchPage({super.key});
+  const PlantSearchPage({super.key, this.placeId});
+
+  final String? placeId;
+
+  void _openForm(BuildContext context, {String? name}) {
+    context.push(
+      Uri(
+        path: AppRoutePaths.plantCreateDetails,
+        queryParameters: {
+          if (name != null) 'name': name,
+          if (placeId != null) 'placeId': placeId!,
+        },
+      ).toString(),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -21,9 +36,18 @@ class PlantSearchPage extends ConsumerWidget {
     if (!searchState.isAvailable) {
       return CommonScaffold(
         title: '식물 등록  (1/2)',
-        child: Text(
-          '식물 검색 서비스가 아직 연결되지 않았어요.\n연결 전에는 새 식물을 선택할 수 없어요.',
-          style: AppTextStyles.size16Medium.copyWith(color: AppColors.textBody),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '식물 검색 서비스가 아직 연결되지 않았어요. 애칭과 장소를 입력해 직접 등록할 수 있어요.',
+              style: AppTextStyles.size16Medium.copyWith(
+                color: AppColors.textBody,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.x24),
+            CommonButton(label: '직접 등록하기', onPressed: () => _openForm(context)),
+          ],
         ),
       );
     }
@@ -52,12 +76,7 @@ class PlantSearchPage extends ConsumerWidget {
               const SizedBox(height: AppSpacing.x8),
               _PlantSearchResultList(
                 plants: searchState.results,
-                onSelected: (plant) => context.push(
-                  Uri(
-                    path: AppRoutePaths.plantCreateDetails,
-                    queryParameters: {'name': plant.name},
-                  ).toString(),
-                ),
+                onSelected: (plant) => _openForm(context, name: plant.name),
               ),
             ] else if (searchState.hasQuery)
               const _PlantSearchEmptyState(),

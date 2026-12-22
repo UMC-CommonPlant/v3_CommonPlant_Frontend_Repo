@@ -193,10 +193,10 @@ class PlaceFormController extends Notifier<PlaceFormState> {
       state = state.copyWith(submitState: const FormSubmitState.idle());
       if (isRemote) {
         ref.invalidate(remotePlaceListProvider);
+        ref.invalidate(userPlaceSummariesProvider);
         if (isEdit) {
           ref.invalidate(placeDetailProvider(placeId!));
           ref.invalidate(placeSummaryProvider(placeId!));
-          ref.invalidate(userPlaceSummariesProvider);
         }
       }
 

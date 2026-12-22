@@ -160,7 +160,10 @@ class PlaceFormPage extends ConsumerWidget {
       case PlaceFormSubmitDestination.home:
         context.go(AppRoutePaths.home);
       case PlaceFormSubmitDestination.friendAdd:
-        context.push(AppRoutePaths.placeFriendAddLocation(result!.placeCode));
+        // 생성이 끝난 폼으로 돌아가 같은 장소를 다시 만들지 않는다.
+        context.pushReplacement(
+          AppRoutePaths.placeFriendAddLocation(result!.placeCode),
+        );
       case null:
         final errorMessage = ref.read(provider).submitState.errorMessage;
 

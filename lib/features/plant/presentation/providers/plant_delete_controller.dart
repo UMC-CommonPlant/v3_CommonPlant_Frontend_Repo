@@ -29,7 +29,7 @@ class PlantDeleteController extends Notifier<FormSubmitState> {
     }
 
     if (!ref.read(useRemoteApiProvider)) {
-      state = const FormSubmitState.idle();
+      state = const FormSubmitState.failure('연습 모드에서는 식물을 삭제할 수 없어요.');
       return false;
     }
 

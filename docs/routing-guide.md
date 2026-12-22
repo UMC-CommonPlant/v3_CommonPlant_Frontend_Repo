@@ -53,22 +53,24 @@ Figma 파일 `Common Plant 복제`의 `phase 0` 페이지를 기준으로 프레
 | Place | `placeEdit` | `/places/:placeId/edit` | `#2-2-2 장소 수정` | 장소 수정 |
 | Place | `placeDetail` | `/places/:placeId` | `#2-3 My place 리더화면`, `팀원화면` | 장소 상세 |
 | Place | `friendManagement` | `/places/:placeId/friends` | `#2-3-2 친구 관리` | 장소 친구 관리 |
-| Plant | `plantSearch` | `/plants/new/search` | `#2-2-3 식물 등록` | 식물 등록 1단계, 식물 검색 |
+| Plant | `plantSearch` | `/plants/new/search` | `#2-2-3 식물 등록` | 식물 등록 1단계, 직접 등록 또는 검색 |
 | Plant | `plantCreateDetails` | `/plants/new/details` | `#2-2-3-2 식물 등록` | 식물 등록 2단계, 상세 정보 입력 |
 | Plant | `plantEdit` | `/plants/:plantId/edit` | `#2-2-3-3 식물 수정` | 식물 수정 |
 | Plant | `plantDetail` | `/plants/:plantId` | `#2-4 My plants` | 식물 상세 |
-| Memo | `memoWrite` | `/plants/:plantId/memos/new` | `#2-4-2 메모 작성` | 식물 메모 작성 |
+| Memo | `memoWrite` | `/plants/:plantId/memos/new` | `#2-4-2 메모 작성` | 식물 메모 작성·수정 |
 | Memo | `memoList` | `/plants/:plantId/memos` | `#2-4-3 메모` | 식물 메모 목록 |
 | User | `userProfile` | `/me` | `04 마이페이지 - 메인` | 현재 사용자 정보와 My 탭 |
 | User | `userSettings` | `/me/settings` | `#4-3설정` | 알림 설정, 로그아웃, 회원 탈퇴 |
 | User | `userAccountWithdrawal` | `/me/settings/withdrawal` | `#4-3-2 회원탈퇴` | 유의사항 확인 후 계정 탈퇴 요청 |
 | User | `userProfileEdit` | `/me/edit` | `#4 -2 수정` | 이름과 프로필 이미지 수정 진입 |
 
-Place 상세/수정/친구 관리는 `placeId`를 path에 포함합니다. Plant 상세/수정/Memo 플로우는 `plantId` 중심으로 둡니다. 식물 등록은 Figma상 먼저 식물을 검색하고 다음 단계에서 장소를 고르는 흐름이므로 `/plants/new/*` 아래에 둡니다.
+Place 상세/수정/친구 관리는 `placeId`를 path에 포함합니다. Plant 상세/수정/Memo 플로우는 `plantId` 중심으로 둡니다. 식물 등록은 `/plants/new/*` 아래에 둡니다. API 모드에서 종 검색이 준비되기 전에는 직접 등록으로 이동합니다. 장소 상세에서 시작하면 검색과 입력 경로의 `placeId` query로 장소 코드를 전달합니다. 제출 직전에 소속 여부를 다시 확인하며, 사라진 장소를 임의로 대체하지 않습니다.
+
+메모 목록의 수정 메뉴는 작성 경로에 `?memoId={메모 번호}`를 붙입니다. API 모드에서 수정 화면은 서버 상세와 작성 권한을 확인한 뒤 열립니다. 메모 번호가 없으면 새 메모를 작성합니다.
 
 Plant 상세·수정의 optional query `placeId`는 장소 상세에서 전달받은 실제 장소 code입니다. route 이름은 유지하며, 원격 수정 Controller는 공백을 제거한 code를 필수로 확인해 API의 `placeCode` query로 전송합니다. #252에서 null·빈 값·공백은 기존 상태 화면과 홈→장소→식물 재진입 안내로 처리합니다. 현재 Plant 조회 응답에는 code가 없어 장소명이나 fixture로 복원하지 않습니다. API 비사용 모드의 code 없는 로컬 수정은 유지합니다([검증·제한](archive/work-history/plant-edit-place-code-252.md)).
 
-장소 생성 뒤 친구 추가 화면으로 이동할 때는
+장소 생성 성공 시 등록 폼을 친구 추가 화면으로 교체합니다. 취소해도 제출한 폼으로 돌아가지 않습니다. 이동에는
 `/places/new/friends?placeCode={생성된 code}`를 사용합니다. `placeCode`는 route
 path를 늘리지 않고 생성 직후의 후속 요청 문맥을 보존하는 optional query이며,
 직접 route 진입과 API 비사용 화면 테스트에서는 없을 수 있습니다. 친구 요청

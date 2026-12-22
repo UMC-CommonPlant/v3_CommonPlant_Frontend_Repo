@@ -36,7 +36,12 @@ class PlaceDetailFab extends StatelessWidget {
             color: AppColors.textStrong,
             semanticsLabel: '식물 추가',
           ),
-          onPressed: () => context.push(AppRoutePaths.plantSearch),
+          onPressed: () => context.push(
+            Uri(
+              path: AppRoutePaths.plantSearch,
+              queryParameters: {'placeId': placeId},
+            ).toString(),
+          ),
         ),
         if (canEditPlace)
           CommonFabDialAction(

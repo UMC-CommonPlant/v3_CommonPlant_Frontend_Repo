@@ -5,6 +5,7 @@ import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/features/home/presentation/widgets/home_sections.dart';
+import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_invitation_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_list_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_list_provider.dart';
@@ -74,7 +75,7 @@ class HomeBody extends ConsumerWidget {
               error: (_, _) => _HomeListError(
                 height: AppSizes.placeAddTileHeight,
                 message: '장소 목록을 불러오지 못했어요.',
-                onRetry: () => ref.invalidate(remotePlaceListProvider),
+                onRetry: () => ref.invalidate(userPlaceSummariesProvider),
               ),
               data: (places) => _buildPlaces(context, places),
             ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/features/plant/presentation/models/plant_detail_view_data.dart';
@@ -152,12 +153,18 @@ class PlantDetailPage extends ConsumerWidget {
               startDate: detail.startDate,
               lastWateredDate: detail.lastWateredDate,
             ),
-            MemoPreviewSection(
-              plantId: plantId,
-              memos: detail.memos,
-              representativeMemo: detail.representativeMemo,
-              supportsActions: detail.supportsMemoActions,
-            ),
+            if (ref.watch(useRemoteApiProvider))
+              RemoteMemoPreviewSection(
+                plantId: plantId,
+                representativeMemo: detail.representativeMemo,
+              )
+            else
+              MemoPreviewSection(
+                plantId: plantId,
+                memos: detail.memos,
+                representativeMemo: detail.representativeMemo,
+                supportsActions: detail.supportsMemoActions,
+              ),
             PlantInfoSection(
               wateringCycleLabel: detail.wateringCycleLabel,
               plantInfo: detail.plantInfo,

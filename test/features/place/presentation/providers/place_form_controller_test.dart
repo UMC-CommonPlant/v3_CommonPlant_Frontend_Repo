@@ -4,6 +4,7 @@ import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:commonplant_frontend/features/place/domain/repositories/place_repository.dart';
+import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
 import 'package:commonplant_frontend/features/place/place_repository_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/fixtures/address_search_fixture.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/address_search_result.dart';
@@ -447,6 +448,7 @@ void main() {
       final controller = container.read(
         placeFormControllerProvider(null).notifier,
       );
+      expect(await container.read(userPlaceSummariesProvider.future), isEmpty);
       controller.updateName('거실');
       controller.updateAddress('서울시 성북구');
 
@@ -454,6 +456,10 @@ void main() {
 
       expect(result?.destination, PlaceFormSubmitDestination.friendAdd);
       expect(result?.placeCode, 'created-place');
+      expect(
+        (await container.read(userPlaceSummariesProvider.future)).single.id,
+        'created-place',
+      );
       expect(repository.createCalls, 1);
     });
 
@@ -612,6 +618,10 @@ class _RecordingPlaceRepository extends Fake implements PlaceRepository {
   Completer<void>? writeBarrier;
   Object? writeError;
   final images = <MultipartFile?>[];
+  @override
+  Future<List<PlaceSummary>> fetchUserPlaces() async => [
+    if (createCalls > 0) const PlaceSummary(id: 'created-place', name: '거실'),
+  ];
   int createCalls = 0;
   int updateCalls = 0;
   String? latestUpdateCode;

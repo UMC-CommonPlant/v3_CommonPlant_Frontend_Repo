@@ -5,6 +5,7 @@ import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/core/theme/app_theme_tokens.dart';
+import 'package:commonplant_frontend/shared/widgets/common_card_image.dart';
 import 'package:commonplant_frontend/shared/widgets/common_svg_icon.dart';
 import 'package:flutter/material.dart';
 
@@ -40,27 +41,24 @@ class CommonPlaceCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: tokens.surfaceMuted,
-                image: imageProvider != null
-                    ? DecorationImage(image: imageProvider!, fit: BoxFit.cover)
-                    : null,
+            ColoredBox(
+              color: tokens.surfaceMuted,
+              child: CommonCardImage(
+                image: imageProvider,
+                placeholder:
+                    placeholder ??
+                    const ColoredBox(
+                      color: AppColors.surfaceAlt,
+                      child: Center(
+                        child: CommonSvgIcon(
+                          AppIconAssets.placeEmpty,
+                          width: 48,
+                          height: 133,
+                          semanticsLabel: '장소 기본 이미지',
+                        ),
+                      ),
+                    ),
               ),
-              child: imageProvider == null
-                  ? placeholder ??
-                        ColoredBox(
-                          color: AppColors.surfaceAlt,
-                          child: Center(
-                            child: CommonSvgIcon(
-                              AppIconAssets.placeEmpty,
-                              width: 48,
-                              height: 133,
-                              semanticsLabel: '장소 기본 이미지',
-                            ),
-                          ),
-                        )
-                  : null,
             ),
             const Opacity(
               opacity: 0.6,

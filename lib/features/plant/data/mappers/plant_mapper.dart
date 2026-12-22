@@ -1,7 +1,21 @@
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/api_response_parser.dart';
+import 'package:commonplant_frontend/core/network/paged_list.dart';
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_summary.dart';
+
+Future<List<PlantSummary>> plantSummariesFromPages({
+  required int startPage,
+  required int size,
+  required Future<Object?> Function(int page) fetch,
+}) => fetchPagedList<PlantSummary>(
+  startPage: startPage,
+  size: size,
+  fetch: fetch,
+  parse: plantSummariesFromResponse,
+  idOf: (plant) => plant.id,
+  context: '식물 목록 조회',
+);
 
 List<PlantSummary> plantSummariesFromResponse(Object? data) {
   final items = jsonListFromResponse(data, context: '식물 목록 조회');

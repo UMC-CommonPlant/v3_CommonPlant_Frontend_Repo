@@ -16,6 +16,18 @@ import '../../../../helpers/test_app.dart';
 import '../../../../helpers/test_viewport.dart';
 
 void main() {
+  testWidgets('원격 알림 설정은 저장 계약이 준비될 때까지 스위치를 표시하지 않는다', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [useRemoteApiProvider.overrideWithValue(true)],
+        child: const MaterialApp(home: UserSettingsPage()),
+      ),
+    );
+    expect(find.text('알림 설정은 준비 중이에요.'), findsOneWidget);
+    expect(find.byType(Switch), findsNothing);
+    expect(find.text('회원탈퇴'), findsOneWidget);
+  });
+
   testWidgets('마이페이지는 Figma 기본 회원 정보와 활성 마이 탭을 표시한다', (tester) async {
     await _setPhoneViewport(tester);
     final router = createAppRouter(initialLocation: AppRoutePaths.userProfile);
@@ -161,7 +173,7 @@ void main() {
 
       await tester.tap(find.text('회원탈퇴'));
       await tester.pumpAndSettle();
-      expect(find.text('커먼님 잠시만요 !'), findsOneWidget);
+      expect(find.text('탈퇴 전 확인사항'), findsOneWidget);
       expect(find.byType(CommonDialogCard), findsNothing);
 
       final deleteButton = find.widgetWithText(CommonButton, '계정 삭제하기');

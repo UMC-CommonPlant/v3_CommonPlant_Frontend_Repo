@@ -18,14 +18,6 @@ final remotePlaceListProvider = FutureProvider<List<PlaceSummary>>((ref) {
   return ref.watch(placeRepositoryProvider).fetchMyGardenPlaces();
 }, retry: (retryCount, error) => null);
 
-final placeSummariesProvider = Provider<AsyncValue<List<PlaceSummary>>>((ref) {
-  if (ref.watch(useRemoteApiProvider)) {
-    return ref.watch(remotePlaceListProvider).unwrapPrevious();
-  }
-
-  return AsyncData(ref.watch(placeListProvider));
-});
-
 class PlaceListNotifier extends Notifier<List<PlaceSummary>> {
   int _nextId = 1;
 

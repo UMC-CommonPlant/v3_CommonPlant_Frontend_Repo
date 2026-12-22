@@ -29,7 +29,10 @@ void main() {
         );
         addTearDown(container.dispose);
         final placeForm = placeFormControllerProvider(null);
-        final memoForm = memoWriteControllerProvider('shared-plant');
+        final memoForm = memoWriteControllerProvider((
+          plantId: 'shared-plant',
+          memoId: null,
+        ));
         final members = friendManagementControllerProvider('shared-place');
         container.listen(placeForm, (_, _) {});
         container.listen(memoForm, (_, _) {});

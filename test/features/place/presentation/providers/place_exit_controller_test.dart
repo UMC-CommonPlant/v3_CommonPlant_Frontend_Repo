@@ -59,7 +59,7 @@ void main() {
       );
     });
 
-    test('local 장소 나가기는 원격 요청 없이 idle 상태를 유지한다', () async {
+    test('local 장소 나가기는 원격 요청 없이 안내한다', () async {
       final repository = _RecordingPlaceRepository();
       final container = ProviderContainer(
         overrides: [
@@ -78,7 +78,7 @@ void main() {
       expect(repository.deleteCalls, 0);
       expect(
         container.read(placeExitControllerProvider),
-        const FormSubmitState.idle(),
+        const FormSubmitState.failure('연습 모드에서는 장소를 변경할 수 없어요.'),
       );
     });
   });
