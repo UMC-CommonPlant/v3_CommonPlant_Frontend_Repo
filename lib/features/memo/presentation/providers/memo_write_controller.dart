@@ -1,6 +1,7 @@
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
+import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:commonplant_frontend/features/memo/memo_repository_provider.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_list_provider.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_write_state.dart';
@@ -52,14 +53,42 @@ class MemoWriteController extends Notifier<MemoWriteState> {
     );
   }
 
-  void selectPhoto() {
-    if (ref.read(useRemoteApiProvider) || state.isSubmitting) return;
-    state = state.copyWith(hasPhoto: true);
+  Future<String?> selectPhoto() async {
+    if (!state.canEdit) return null;
+    if (!ref.read(useRemoteApiProvider)) {
+      state = state.copyWith(hasPhoto: true);
+      return null;
+    }
+    final requestRef = ref;
+    final session = ref.read(userDataSessionProvider);
+    if (!session.isActive) return null;
+    state = state.copyWith(isPicking: true);
+    try {
+      final image = await ref.read(imageSelectionGatewayProvider).pickImage();
+      if (image != null && isCurrentUserDataSession(requestRef, session)) {
+        state = state.copyWith(hasPhoto: true, selectedImage: image);
+      }
+    } catch (error) {
+      if (!isCurrentUserDataSession(requestRef, session)) return null;
+      return error is ImageSelectionException
+          ? error.message
+          : imageSelectionFailureMessage;
+    } finally {
+      if (isCurrentUserDataSession(requestRef, session)) {
+        state = state.copyWith(isPicking: false);
+      }
+    }
+    return null;
   }
 
   void removePhoto() {
-    if (ref.read(useRemoteApiProvider) || state.isSubmitting) return;
-    state = state.copyWith(hasPhoto: false, clearImage: true);
+    if (!state.canEdit) return;
+    state = state.copyWith(hasPhoto: false, clearSelection: true);
+  }
+
+  void restorePhoto() {
+    if (!state.canEdit || !state.canRestorePhoto) return;
+    state = state.copyWith(hasPhoto: true, clearSelection: true);
   }
 
   Future<bool> submit() async {
@@ -82,8 +111,9 @@ class MemoWriteController extends Notifier<MemoWriteState> {
               plantId: plantId,
               memoId: id,
               content: content,
-              // PUT에서 기존 키를 생략하면 원본이 삭제된다.
-              imageKey: state.imageKey,
+              // PUT에서 키와 파일을 모두 생략하면 기존 사진이 삭제된다.
+              imageKey: state.keepsOriginal ? state.imageKey : null,
+              image: state.selectedImage?.toMultipartFile(),
             );
         if (!isCurrentUserDataSession(requestRef, session)) return false;
         invalidateMemos(ref, plantId);

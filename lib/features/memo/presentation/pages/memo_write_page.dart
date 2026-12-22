@@ -1,6 +1,7 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/assets/app_image_assets.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/config/image_upload_limits.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_radius.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
@@ -99,29 +100,20 @@ class MemoWritePage extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (!remote) ...[
-                          const Text('연습용 메모는 앱을 종료하면 사라져요.'),
-                          _MemoPhotoSection(
-                            state: state,
-                            onAddPhoto: controller.selectPhoto,
-                            onRemovePhoto: controller.removePhoto,
-                          ),
-                          const SizedBox(height: AppSpacing.x32),
-                        ] else if (state.hasPhoto) ...[
-                          if (state.imageUrl case final url?)
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: _MemoSelectedPhoto(
-                                image: NetworkImage(url),
-                              ),
-                            ),
-                          Text(
-                            state.missingImageKey
-                                ? '기존 사진 정보를 확인할 수 없어 수정할 수 없어요. 메모를 다시 열어 주세요.'
-                                : '기존 사진은 그대로 유지돼요.',
-                          ),
-                          const SizedBox(height: AppSpacing.x16),
-                        ],
+                        if (!remote) const Text('연습용 메모는 앱을 종료하면 사라져요.'),
+                        _MemoPhotoSection(
+                          state: state,
+                          remote: remote,
+                          onAddPhoto: () async {
+                            final error = await controller.selectPhoto();
+                            if (error != null && context.mounted) {
+                              showCommonSnackBar(context, error);
+                            }
+                          },
+                          onRemovePhoto: controller.removePhoto,
+                          onRestorePhoto: controller.restorePhoto,
+                        ),
+                        const SizedBox(height: AppSpacing.x32),
                         if (state.content.trim().length >
                             memoWriteMaxContentLength)
                           const Text('이모지를 포함한 메모 내용이 너무 길어요.'),
@@ -162,49 +154,90 @@ class MemoWritePage extends ConsumerWidget {
 class _MemoPhotoSection extends StatelessWidget {
   const _MemoPhotoSection({
     required this.state,
+    required this.remote,
     required this.onAddPhoto,
     required this.onRemovePhoto,
+    required this.onRestorePhoto,
   });
 
   final MemoWriteState state;
+  final bool remote;
   final VoidCallback onAddPhoto;
   final VoidCallback onRemovePhoto;
+  final VoidCallback onRestorePhoto;
+
+  ImageProvider<Object>? get _preview {
+    if (!remote) {
+      return AssetImage(state.imageAsset ?? AppImageAssets.placeDetailMonstera);
+    }
+    if (state.selectedImage case final image?) return MemoryImage(image.bytes);
+    if (state.imageUrl case final url?) return NetworkImage(url);
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final hasPhoto = state.hasPhoto;
-    return SizedBox(
-      height: AppSizes.photoAddButtonSize + AppSpacing.x4,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.x4),
-            child: CommonPhotoAddButton(
-              currentCount: hasPhoto ? 1 : 0,
-              maxCount: memoWriteMaxPhotoCount,
-              backgroundColor: hasPhoto ? AppColors.surfaceDisabled : null,
-              onTap: hasPhoto || state.isSubmitting ? null : onAddPhoto,
+    final enabled = state.canEdit;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: AppSpacing.x16,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (!remote || !state.hasPhoto)
+              CommonPhotoAddButton(
+                currentCount: state.hasPhoto ? 1 : 0,
+                maxCount: memoWriteMaxPhotoCount,
+                backgroundColor: state.hasPhoto
+                    ? AppColors.surfaceDisabled
+                    : null,
+                onTap: enabled && !state.hasPhoto ? onAddPhoto : null,
+              ),
+            if (state.hasPhoto)
+              _MemoSelectedPhoto(
+                onRemove: enabled ? onRemovePhoto : null,
+                image: _preview,
+              ),
+            if (remote && state.hasPhoto)
+              TextButton(
+                onPressed: enabled ? onAddPhoto : null,
+                child: const Text('사진 교체'),
+              ),
+            if (state.isPicking)
+              const CircularProgressIndicator(semanticsLabel: '사진 불러오는 중'),
+          ],
+        ),
+        if (remote) ...[
+          const SizedBox(height: AppSpacing.x8),
+          Text(
+            '사진은 최대 ${imageMaxSizeMb}MB까지 업로드할 수 있어요.',
+            style: AppTextStyles.size12Medium.copyWith(
+              color: AppColors.textHint,
             ),
           ),
-          if (hasPhoto) ...[
-            const SizedBox(width: AppSpacing.x16),
-            _MemoSelectedPhoto(
-              onRemove: state.isSubmitting ? null : onRemovePhoto,
-              image: AssetImage(
-                state.imageAsset ?? AppImageAssets.placeDetailMonstera,
-              ),
+          if (state.missingImageKey)
+            const Text('기존 사진을 유지할 수 없어요. 다시 열거나 사진을 교체·삭제해 주세요.')
+          else if (state.keepsOriginal)
+            const Text('기존 사진은 그대로 유지돼요.')
+          else if (state.canRestorePhoto) ...[
+            Text(
+              state.hasPhoto ? '완료를 누르면 기존 사진이 교체돼요.' : '완료를 누르면 기존 사진이 삭제돼요.',
+            ),
+            TextButton(
+              onPressed: enabled ? onRestorePhoto : null,
+              child: const Text('원본으로 되돌리기'),
             ),
           ],
         ],
-      ),
+      ],
     );
   }
 }
 
 class _MemoSelectedPhoto extends StatelessWidget {
   const _MemoSelectedPhoto({this.onRemove, required this.image});
-  final ImageProvider<Object> image;
+  final ImageProvider<Object>? image;
   final VoidCallback? onRemove;
 
   @override
@@ -220,14 +253,22 @@ class _MemoSelectedPhoto extends StatelessWidget {
             top: AppSpacing.x4,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(AppRadius.small),
-              child: Image(
-                image: image,
-                errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
-                width: AppSizes.photoAddButtonSize,
-                height: AppSizes.photoAddButtonSize,
-                fit: BoxFit.cover,
-                semanticLabel: '첨부된 메모 사진',
-              ),
+              child: image == null
+                  ? const SizedBox.square(
+                      dimension: AppSizes.photoAddButtonSize,
+                      child: Icon(
+                        Icons.broken_image,
+                        semanticLabel: '기존 사진을 불러오지 못했어요',
+                      ),
+                    )
+                  : Image(
+                      image: image!,
+                      errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
+                      width: AppSizes.photoAddButtonSize,
+                      height: AppSizes.photoAddButtonSize,
+                      fit: BoxFit.cover,
+                      semanticLabel: '첨부된 메모 사진',
+                    ),
             ),
           ),
           if (onRemove != null)

@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/features/memo/presentation/pages/memo_write_page.dart';
+import 'package:commonplant_frontend/shared/widgets/common_photo_add_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,7 +39,8 @@ void main() {
     await tester.pumpWidget(_buildMemoWriteApp());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.bySemanticsLabel('사진 추가'));
+    expect(find.bySemanticsLabel('사진 추가'), findsOneWidget);
+    await tester.tap(find.byType(CommonPhotoAddButton));
     await tester.pumpAndSettle();
 
     expect(find.text('1/1', findRichText: true), findsOneWidget);

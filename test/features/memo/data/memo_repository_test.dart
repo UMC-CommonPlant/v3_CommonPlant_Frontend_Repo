@@ -38,6 +38,15 @@ void main() {
     await expectLater(repository.fetchMemos('7'), throwsA(isA<ApiException>()));
   });
   test('등록·수정·삭제 경로와 이미지 유지, 명시적 제거, 교체 요청을 구분한다', () async {
+    await repository.saveMemo(
+      plantId: '7',
+      content: '사진 메모',
+      image: MultipartFile.fromString('new-photo', filename: 'memo.jpg'),
+    );
+    expect(adapter.paths.last, 'POST /memo/7');
+    expect(adapter.body, contains('name="image"'));
+    expect(adapter.body, contains('new-photo'));
+    expect(adapter.body, isNot(contains('imageKey')));
     await repository.saveMemo(plantId: '7', content: '새 메모');
     expect(adapter.paths.last, 'POST /memo/7');
     expect(adapter.body, contains('name="memo"'));
@@ -62,6 +71,7 @@ void main() {
     );
     expect(adapter.body, contains('name="image"'));
     expect(adapter.body, contains('image-bytes'));
+    expect(adapter.body, isNot(contains('imageKey')));
     await repository.deleteMemo('7', '2');
     expect(adapter.paths.last, 'DELETE /memo/7/2');
   });
