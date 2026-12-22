@@ -34,7 +34,7 @@
 | 3 | #273 Plant 소속 장소 code·식물 검색 잔여 동선 | `PLANT-01`, `SEARCH-02` 확인 | Place API의 정확한 plant ID로 Home 진입 code 복원 완료. 검색은 backend #92 대기, #364에서 직접 등록 경로 제공 |
 | 4 | #275 공통 API 오류 메시지·토큰 만료 처리 | `ERROR-01~02` 확인, `TOKEN-01~02` endpoint 부재 확인 | 표준 오류·field 메시지와 `A003/A004/A009` 로컬 세션 종료 완료. refresh-only 초기 복원은 배포 계약 확인 후 #311에서 연결. 활성 요청 재전송·서버 logout은 후속 |
 | 5 | #277 Place 멤버·Friend 식별자 기반 쓰기 | `PLACE-05~06`, `FRIEND-05`, 멤버 고유 ID·변경 endpoint, Friend 고유 대상·부분 결과 계약 | Place ID·팀짱 위임·탈퇴 연결. Friend 고유 대상·부분 결과와 멤버 추가·제거는 backend #150 후속 계약 대기 |
-| 6 | #283·#364 Memo 텍스트 CRUD와 목록 | 백엔드 #199가 #198을 통해 develop에 병합됨 | 작성자·페이지·기존 사진 보존 연결, 서버 검증과 사진 변경 UI는 별도 |
+| 6 | #283·#364 Memo 텍스트 CRUD와 목록 | 백엔드 #199가 #198을 통해 develop에 병합됨 | 작성자·페이지·사진 1장 관리 연결, 개발 서버 QA는 별도 |
 
 선행 계약이 없는 단계는 편의를 위해 fixture·첫 항목·표시 이름을 원격 값으로 사용하지 않습니다. 답변 대기 중인 사실을 기록하고 다음 단계의 계약 확인을 병행할 수는 있지만, 순서를 완료한 것으로 표시하지 않습니다.
 
@@ -75,8 +75,8 @@ P0~P7은 기존 구현 순서를 보존한 표입니다. 다음 작업 순서는
 | P5 | Friend 수신 요청 | 요청 목록, 수락, 거절 API와 화면 상태 연결 | #241 / PR #242 병합 완료 |
 | P6 | Place 생성·수정 후속 흐름 | 생성 code·수정 결과와 친구 요청 전송 연결 | #243 / PR #244 병합 완료 |
 | P7 | Place 친구 관리 조회 | 실제 멤버 목록·이미지·닉네임 필터와 상태 UI | #245 / PR #246 병합 완료 |
-| 후속 | Memo | 텍스트 CRUD와 목록 상태 연결 | #364 구현, 개발 서버와 Android 기기 검증 대기 |
-| 보류 | Image | 새 업로드 방식이 필요한 프로필·Place·Plant·Memo 이미지 흐름 | 사용자 재개 결정과 새 계약 필요 |
+| 후속 | Memo | 텍스트 CRUD와 목록, 사진 1장 관리 연결 | #364 구현, 개발 서버와 Android 기기 검증 대기 |
+| 후속 | Image | #295 폼과 #364 메모에 직접 업로드 연결 | 장소 기존 사진 유지 키 계약과 실기기 저장 확인 필요 |
 
 P1은 Home 화면이 실제 로그인 직후 첫 진입점이라는 점을 기준으로 했습니다. #239는 live Swagger에 누락된 Place schema를 백엔드 main `7d572cb`의 Controller·DTO와 대조해 목록·상세 응답 계약을 연결했고, #241은 같은 source에서 확인한 Friend 수신 요청 계약을 화면까지 연결합니다.
 
@@ -100,8 +100,8 @@ P1은 Home 화면이 실제 로그인 직후 첫 진입점이라는 점을 기�
 | Plant | 식물 등록 | 빈 애칭, 원래 장소 우선 선택과 실제 사진, 제출 전 소속 재확인 | #363과 함께 등록 직후 재조회 | `GET /place/user`, `POST /plants` | #364 자동 검증, 서버 QA 별도 |
 | Plant | 식물 수정 | #248 이미지 key 보존·#250 제출 잠금, #252 code 누락 차단, #273 Home 진입 code 복원 | 이미지 선택·삭제 UI | `GET /plants/{id}/edit`, `PUT /plants/{id}?placeCode=...`; route·Plant code 우선, 없으면 Place 상세 plant ID 대조 | 실제 code 복원·미발견 차단 회귀 검증 완료 |
 | Plant | 식물 상세 | 상세·삭제, 소속 장소 식물 ID 대조, 최근 메모 3건 | 물주기 주기와 장소 조회 비용 | `GET/DELETE /plants/{id}`, `GET /place/user`, `GET /place/{code}`, `GET /memo/{plantId}` | #364 메모 오류와 식물 조회 분리 |
-| Memo | 메모 작성 | 원격 200자 제한·중복 요청 방지, 연습 모드 임시저장 표시 | 사진 추가·교체·제거 보류 | `POST /memo/{plantId}`, multipart의 JSON 파트 `memo` | #364 모의 응답 검증 |
-| Memo | 메모 목록·수정·삭제 | 작성자와 본인 여부, 전체 페이지, 목록·미리보기 갱신 | 서버 권한 및 저장 재확인 | `GET /memo/{plantId}`, `GET/PUT/DELETE /memo/{plantId}/{memoId}` | #364 모의 응답 검증 |
+| Memo | 메모 작성 | 원격 200자 제한·중복 요청 방지, 사진 1장 첨부, 연습 모드 임시저장 표시 | 실제 앨범 권한·업로드 검증 | `POST /memo/{plantId}`, multipart의 JSON 파트 `memo`와 선택 파일 `image` | #364 모의 응답 검증 |
+| Memo | 메모 목록·수정·삭제 | 작성자와 본인 여부, 전체 페이지, 사진 유지·교체·삭제, 목록·미리보기 갱신 | 서버 권한 및 저장 재확인 | `GET /memo/{plantId}`, `GET/PUT/DELETE /memo/{plantId}/{memoId}` | #364 모의 응답 검증 |
 | Onboarding | 온보딩 | #289 로컬 완료 값·초기 route·저장 실패 재시도 연결 | 앱 삭제·재설치 중 OS 백업 복원 UX | 서버 API 불필요 | 연결 완료, 백업 복원 정책만 미결정 |
 
 ## 병렬 작업 설계
@@ -296,7 +296,7 @@ resolver는 식물 상세의 loading·오류·미발견·성공과 재시도에 
 
 ## Memo API 계약 경계 #283
 
-2026-09-01 점검 당시 #283은 서버 구현이 없어 보류했습니다. 2026-12-22에는 백엔드 develop `0cae165`의 MemoController·MemoRequest·MemoResponse·MemoServiceImpl을 대조해 #364에서 텍스트 저장·조회·수정·삭제를 연결했습니다. 과거 #50~55의 예상 경로와 현재 구현이 다릅니다. [요청·응답 근거](backend-api-open-questions.md#memo)와 [모의 응답 검증 및 실제 기기 QA](work-history/android-p2-364.md)를 확인합니다.
+2026-09-01 점검 당시 #283은 서버 구현이 없어 보류했습니다. 2026-12-22에는 백엔드 develop `0cae165`의 MemoController·MemoRequest·MemoResponse·MemoServiceImpl을 대조해 #364에서 메모 저장·조회·수정·삭제와 사진 1장 관리를 연결했습니다. 과거 #50~55의 예상 경로와 현재 구현이 다릅니다. [요청·응답 근거](backend-api-open-questions.md#memo)와 [모의 응답 검증 및 실제 기기 QA](work-history/android-p2-364.md)를 확인합니다.
 
 ## 공통 API 오류와 인증 만료 #275
 
@@ -366,4 +366,4 @@ active access-token 요청의 `A003`, `A004`, `A009`는 한 세션에서 한 번
 
 ## 사진 선택 후속 연결 #295
 
-가입·회원 정보·식물·장소의 파일 선택/미리보기/교체는 [#295 작업 기록](work-history/form-image-selection-295.md)을 기준으로 합니다. 자동 테스트와 native 실기기·서버 저장 QA는 구분하며 메모 이미지 보류는 유지합니다.
+가입·회원 정보·식물·장소의 파일 선택/미리보기/교체는 [#295 작업 기록](work-history/form-image-selection-295.md)을 기준으로 합니다. #364는 메모 사진에도 같은 선택과 파일 검증을 사용합니다. 실제 앨범 권한과 서버 저장·재조회는 [P2 점검 기록](work-history/android-p2-364.md)에서 계속 확인합니다.

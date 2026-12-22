@@ -781,7 +781,7 @@ Place/Plant 수정 요청의 `imageKey`는 단순 optional 장식 필드가 아�
 
 - #295가 기존 회원가입 multipart와 도메인 repository 경계에 파일을 연결했다. 2026-09-07 backend `f67ee6c`에서도 같은 유지/교체 조건을 재확인했다. 새 파일이 있으면 key 미조회 상태의 Place/Plant 교체도 허용한다. 파일이 없으면 위 #248의 보존 차단을 유지한다.
 - 실제 기기 앨범·권한·서버 저장 QA는 자동 테스트와 구분한다. [검증 기록](work-history/form-image-selection-295.md)을 참고한다.
-- #364는 메모 기존 사진을 표시하고 수정 시 원본 키를 유지한다. 원격 사진 변경은 보류한다.
+- #364는 메모 기존 사진을 표시하고 수정 시 원본 키를 유지한다. 등록·교체는 `image` 1장, 사진 삭제는 키와 파일을 생략하는 방식으로 연결했다.
 
 ## 백엔드에 다시 확인해야 할 부분
 
@@ -797,7 +797,7 @@ Place/Plant 수정 요청의 `imageKey`는 단순 optional 장식 필드가 아�
 | Error | live/backend source와 dev 배포의 실제 인증 쓰기 오류 일치 여부 | #275 공통 사용자 메시지와 field error 매핑 완료, 원격 validation smoke 보류 |
 | Token | TTL 근거 불일치, 동시 갱신·원요청 재시도·서버 폐기 정책 | #311 초기 refresh-only 복원은 연결, 자동 401 재시도·서버 logout 제외 |
 | 검색 | 주소 검색, 식물 검색 API 제공 여부와 사용자 검색 매칭 정책 | 주소 검색은 보류, 식물 검색은 백엔드 #92 대기 중이며 API mode fixture 차단 |
-| Memo | #199의 목록, 권한, 사진 키, multipart | #364 텍스트 CRUD 및 기존 사진 유지 연결. 서버 QA와 사진 변경 화면 별도 |
+| Memo | #199의 목록, 권한, 사진 키, multipart | #364 텍스트 CRUD 및 사진 등록·유지·교체·삭제 연결. 실제 서버 QA 별도 |
 | 환경 | dev URL은 확인, staging/prod full base URL과 API versioning 정책은 미확정 | dev 로컬 실행 가능, release 검증 보류 |
 
 ## 현재 후속 작업 안내
