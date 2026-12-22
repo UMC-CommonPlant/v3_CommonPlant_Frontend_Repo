@@ -68,6 +68,32 @@ String? readOptionalString(JsonMap json, List<String> keys) {
   return null;
 }
 
+/// 다른 응답과 연결할 때는 서로 다른 ID나 잘못된 타입을 묵인하지 않는다.
+String? readConsistentId(JsonMap json, List<String> keys) {
+  String? id;
+  for (final key in keys) {
+    final value = json[key];
+    if (value == null) continue;
+    if (value is! String && value is! int) {
+      throw ApiException(message: '$key 식별자 형식이 잘못되었습니다.');
+    }
+    final current = value.toString().trim();
+    if (current.isEmpty || (id != null && id != current)) {
+      throw ApiException(message: '$key 식별자를 확인할 수 없습니다.');
+    }
+    id = current;
+  }
+  return id;
+}
+
+String? readNonBlankString(JsonMap json, List<String> keys) {
+  for (final key in keys) {
+    final value = json[key];
+    if (value is String && value.trim().isNotEmpty) return value.trim();
+  }
+  return null;
+}
+
 int? readOptionalInt(JsonMap json, List<String> keys) {
   for (final key in keys) {
     final value = json[key];

@@ -305,6 +305,7 @@ class PlantFormController extends Notifier<PlantFormState> {
           );
       if (!isCurrentUserDataSession(requestRef, session)) return null;
       ref.invalidate(remotePlantListProvider);
+      ref.invalidate(placeDetailProvider(selectedPlace.id));
     }
 
     ref

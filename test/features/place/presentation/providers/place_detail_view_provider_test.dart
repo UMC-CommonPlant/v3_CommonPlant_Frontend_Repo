@@ -1,9 +1,12 @@
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/features/place/data/mappers/place_mapper.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
 import 'package:commonplant_frontend/features/place/domain/repositories/place_repository.dart';
 import 'package:commonplant_frontend/features/place/place_repository_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_role.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_view_provider.dart';
+import 'package:commonplant_frontend/features/plant/presentation/providers/plant_list_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,6 +14,69 @@ import '../../../../helpers/user_data_session.dart';
 
 void main() {
   group('placeDetailViewProvider', () {
+    for (final fails in [false, true]) {
+      test('학명이 없는 식물은 ID로 구분하고 목록 조회 실패($fails)에도 물주기를 유지한다', () async {
+        final detail = placeDetailFromResponse({
+          'result': {
+            'name': '거실',
+            'plantList': [
+              {
+                'plantId': 8,
+                'scientificNameKo': null,
+                'lastWateredDate': '2026-12-15',
+              },
+              {'plantId': 9, 'scientificNameKo': ' '},
+              {'plantId': 10, 'scientificNameEn': 'Iris'},
+              {'plantId': 11, 'nickname': '햇살'},
+            ],
+          },
+        }, fallbackCode: 'P');
+        var calls = 0;
+        final container = ProviderContainer(
+          overrides: [
+            authenticatedUserDataSession,
+            useRemoteApiProvider.overrideWithValue(true),
+            placeRepositoryProvider.overrideWithValue(
+              _StaticPlaceRepository(detail),
+            ),
+            remotePlantListProvider.overrideWith((ref) async {
+              calls++;
+              if (fails) throw const ApiException(message: '조회 실패');
+              return const [
+                PlantSummary(id: '80', name: '다른 식물'),
+                PlantSummary(id: '8', name: '새싹'),
+              ];
+            }),
+          ],
+        );
+        addTearDown(container.dispose);
+        final view = placeRemoteDetailViewProvider((placeId: 'P', role: null));
+        container.listen(view, (_, _) {});
+        await container.read(view.future);
+        await container.pump();
+        final plants = (await container.read(view.future))!.plants;
+        expect(plants.map((p) => p.name), [
+          fails ? '식물 #8' : '새싹',
+          '식물 #9',
+          'Iris',
+          '햇살',
+        ]);
+        expect(plants.first.species, '학명 정보 없음');
+        expect(plants.first.dateLabel, '2026.12.15');
+        expect(plants.first.canWater, isTrue);
+        expect(calls, 1);
+      });
+    }
+
+    test('식별자가 없는 장소 식물은 임의로 복구하지 않는다', () {
+      for (final id in [null, '   ', false]) {
+        expect(
+          () => placePlantFromJson({'plantId': id, 'nickname': '새싹'}),
+          throwsA(isA<ApiException>()),
+        );
+      }
+    });
+
     test('local mode는 fixture 상세를 즉시 반환한다', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
