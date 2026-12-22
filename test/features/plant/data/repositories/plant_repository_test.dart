@@ -1,12 +1,63 @@
+import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/features/plant/data/datasources/plant_remote_data_source.dart';
 import 'package:commonplant_frontend/features/plant/data/dtos/plant_requests.dart';
 import 'package:commonplant_frontend/features/plant/data/repositories/plant_repository.dart';
+import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
+import 'package:commonplant_frontend/features/plant/presentation/providers/plant_detail_view_provider.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../../../helpers/user_data_session.dart';
 
 void main() {
   group('PlantRepository', () {
+    test('이름 보충 실패에도 상세는 표시한다', () async {
+      final source = _FailingEditSource({
+        'plantId': 19,
+        'lastWateredDate': '2026-12-15',
+      }, const ApiException(message: 'server', kind: ApiFailureKind.server));
+      final detail = await PlantRepositoryImpl(
+        source,
+      ).fetchPlant(plantId: '19');
+      expect(detail.name, '이름을 불러오지 못한 식물');
+      expect(detail.lastWateredDate, '2026-12-15');
+      expect(source.editIds, ['19']);
+      final container = ProviderContainer(
+        overrides: [
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          plantRepositoryProvider.overrideWithValue(
+            PlantRepositoryImpl(source),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final view = await container.read(
+        plantRemoteDetailViewProvider((
+          plantId: '19',
+          placeCode: 'place-1',
+        )).future,
+      );
+      expect(view?.name, '이름을 불러오지 못한 식물');
+      expect(view?.lastWateredDate, '2026.12.15');
+    });
+
+    test('인증 만료, 인증서 오류와 취소는 전파한다', () async {
+      for (final kind in [
+        ApiFailureKind.unauthenticated,
+        ApiFailureKind.cancelled,
+        ApiFailureKind.certificate,
+      ]) {
+        final error = ApiException(message: 'failure', kind: kind);
+        final source = _FailingEditSource({'plantId': 19}, error);
+        await expectLater(
+          PlantRepositoryImpl(source).fetchPlant(plantId: '19'),
+          throwsA(same(error)),
+        );
+      }
+    });
     test('학명이 없는 식물은 같은 ID의 수정 정보에서 애칭만 보충한다', () async {
       final source = _DetailSource({
         'plantId': 19,
@@ -156,5 +207,17 @@ class _DetailSource extends Fake implements PlantRemoteDataSource {
     return {
       'result': {'nickname': '새싹'},
     };
+  }
+}
+
+class _FailingEditSource extends _DetailSource {
+  _FailingEditSource(super.detail, this.error);
+
+  final ApiException error;
+
+  @override
+  Future<Object?> getPlantEditInfo({required String plantId}) async {
+    editIds.add(plantId);
+    throw error;
   }
 }

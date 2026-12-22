@@ -1,3 +1,4 @@
+import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/api_response_parser.dart';
 import 'package:commonplant_frontend/features/plant/data/datasources/plant_remote_data_source.dart';
 import 'package:commonplant_frontend/features/plant/data/dtos/plant_requests.dart';
@@ -52,7 +53,16 @@ class PlantRepositoryImpl implements PlantRepository {
     String? nickname;
     if (plantDisplayNameFromJson(json) == null &&
         readConsistentId(json, const ['plantId', 'id']) == plantId) {
-      nickname = (await fetchPlantEditInfo(plantId: plantId)).name;
+      try {
+        nickname = (await fetchPlantEditInfo(plantId: plantId)).name;
+      } on ApiException catch (error) {
+        if (error.kind == ApiFailureKind.unauthenticated ||
+            error.kind == ApiFailureKind.cancelled ||
+            error.kind == ApiFailureKind.certificate) {
+          rethrow;
+        }
+        nickname = '이름을 불러오지 못한 식물';
+      }
     }
     return plantDetailFromJson(
       json,
