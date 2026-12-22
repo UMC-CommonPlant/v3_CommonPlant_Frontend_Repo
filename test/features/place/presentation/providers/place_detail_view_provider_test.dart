@@ -34,7 +34,9 @@ void main() {
           name: '옥상 정원',
           address: '서울시 노원구 광운로 20',
           isOwner: false,
-          members: [PlaceMember(name: '커먼맘')],
+          members: [
+            PlaceMember(name: '커먼맘', nanoId: 'owner-id', isOwner: true),
+          ],
           plants: [],
         ),
       );
@@ -58,6 +60,9 @@ void main() {
       expect(detail?.address, '서울시 노원구 광운로 20');
       expect(detail?.role, PlaceDetailRole.member);
       expect(detail?.friends.single.name, '커먼맘');
+      expect(detail?.friends.single.id, 'owner-id');
+      expect(detail?.friends.single.isOwner, isTrue);
+      expect(detail?.friends.single.toProfile().isOwner, isTrue);
       expect(detail?.plants, isEmpty);
       expect(repository.fetchCalls, 1);
     });

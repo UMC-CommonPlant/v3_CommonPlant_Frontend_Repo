@@ -14,7 +14,8 @@ PlaceDetailViewData? mapPlaceDetailToViewData(PlaceDetail detail) {
     friends: [
       for (final (index, member) in detail.members.indexed)
         PlaceDetailFriendItem(
-          id: 'member-${index + 1}',
+          id: _nonBlank(member.nanoId) ?? 'member-${index + 1}',
+          isOwner: member.isOwner ?? false,
           name: member.name,
           imageUrl: _nonBlank(member.imageUrl),
         ),

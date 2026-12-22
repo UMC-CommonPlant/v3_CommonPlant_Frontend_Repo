@@ -260,7 +260,7 @@ class _ResolverPlaceRepository extends Fake implements PlaceRepository {
   final List<String> detailCodes = [];
 
   @override
-  Future<List<PlaceSummary>> fetchMyGardenPlaces() async {
+  Future<List<PlaceSummary>> fetchUserPlaces() async {
     return const [
       PlaceSummary(id: 'PLACE-A', name: '같은 장소명'),
       PlaceSummary(id: 'PLACE-B', name: '같은 장소명'),

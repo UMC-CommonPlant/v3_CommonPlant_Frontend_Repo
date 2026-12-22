@@ -27,6 +27,7 @@ void main() {
       final places = await container.read(userPlaceSummariesProvider.future);
 
       expect([for (final place in places) place.name], ['거실', '작업실']);
+      expect(container.read(placeSummariesProvider).requireValue, places);
       expect(repository.fetchUserPlacesCalls, 1);
     });
   });

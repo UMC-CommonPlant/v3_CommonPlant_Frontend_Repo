@@ -35,7 +35,13 @@ final placeFriendSearchProvider = Provider.autoDispose<PlaceFriendSearchState>((
       .unwrapPrevious()
       .whenData(
         (users) => List<PlaceFriendProfile>.unmodifiable(
-          users.map((user) => PlaceFriendProfile(id: user.id, name: user.name)),
+          users.map(
+            (user) => PlaceFriendProfile(
+              id: user.id,
+              name: user.name,
+              imageUrl: user.imgUrl,
+            ),
+          ),
         ),
       );
 

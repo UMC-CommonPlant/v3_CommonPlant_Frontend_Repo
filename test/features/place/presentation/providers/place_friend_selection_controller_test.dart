@@ -49,7 +49,11 @@ void main() {
 
   test('remote User 결과를 Place friend profile로 변환한다', () async {
     final repository = _StaticUserRepository(const [
-      UserProfile(id: 'user-1', name: '커먼맘'),
+      UserProfile(
+        id: 'user-1',
+        name: '커먼맘',
+        imgUrl: 'https://example.com/profile.png',
+      ),
     ]);
     final container = ProviderContainer(
       overrides: [
@@ -69,7 +73,19 @@ void main() {
 
     final searchState = container.read(placeFriendSearchProvider);
     expect(searchState.showEmptyState, isTrue);
-    expect(searchState.result.requireValue.single.id, 'user-1');
+    final profile = searchState.result.requireValue.single;
+    expect(profile.id, 'user-1');
+    expect(profile.imageUrl, 'https://example.com/profile.png');
+    container
+        .read(placeFriendSelectionControllerProvider.notifier)
+        .toggle(profile);
+    expect(
+      container
+          .read(placeFriendSelectionControllerProvider)
+          .selectedFriendsById['user-1']
+          ?.imageUrl,
+      profile.imageUrl,
+    );
     expect(searchState.result.requireValue.single.name, '커먼맘');
   });
 }

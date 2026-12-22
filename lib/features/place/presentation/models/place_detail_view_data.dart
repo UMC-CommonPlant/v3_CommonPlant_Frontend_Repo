@@ -38,6 +38,7 @@ class PlaceDetailFriendItem {
       name: name,
       imageAsset: imageAsset,
       imageUrl: imageUrl,
+      isOwner: isOwner,
     );
   }
 }

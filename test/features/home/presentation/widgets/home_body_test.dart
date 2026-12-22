@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/features/home/presentation/widgets/home_body.dart';
 import 'package:commonplant_frontend/features/home/presentation/widgets/home_sections.dart';
+import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_invitation.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_invitation_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_list_provider.dart';
@@ -260,7 +261,7 @@ Widget _buildRemoteHomeBody(
     overrides: [
       useRemoteApiProvider.overrideWithValue(true),
       authenticatedUserDataSession,
-      remotePlaceListProvider.overrideWith(
+      userPlaceSummariesProvider.overrideWith(
         (ref) => fetchPlaces?.call() ?? const [],
       ),
       remotePlantListProvider.overrideWith(

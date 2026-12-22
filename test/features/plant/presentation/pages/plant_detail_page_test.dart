@@ -360,7 +360,7 @@ class _RetryPlaceResolverRepository extends Fake implements PlaceRepository {
   int detailCalls = 0;
 
   @override
-  Future<List<PlaceSummary>> fetchMyGardenPlaces() async {
+  Future<List<PlaceSummary>> fetchUserPlaces() async {
     return const [PlaceSummary(id: 'place-retry', name: '거실 정원')];
   }
 
