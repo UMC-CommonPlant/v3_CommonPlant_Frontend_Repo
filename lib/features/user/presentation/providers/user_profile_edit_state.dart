@@ -1,6 +1,7 @@
 import 'package:commonplant_frontend/features/image/data/models/selected_image.dart';
 import 'package:commonplant_frontend/features/user/domain/entities/user_profile.dart';
 import 'package:commonplant_frontend/shared/forms/form_submit_state.dart';
+import 'package:commonplant_frontend/shared/forms/profile_nickname.dart';
 
 class UserProfileEditArgs {
   const UserProfileEditArgs({required this.user});
@@ -43,7 +44,7 @@ class UserProfileEditState {
   String get normalizedName => currentName.trim();
 
   bool get isNameValid {
-    return normalizedName.length >= 2 && normalizedName.length <= 10;
+    return validateProfileNickname(currentName) == null;
   }
 
   bool get hasChanges => selectedImage != null || normalizedName != initialName;

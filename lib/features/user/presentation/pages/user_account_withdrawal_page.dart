@@ -153,7 +153,7 @@ class _WithdrawalNotices extends StatelessWidget {
         child: Column(
           children: [
             Text(
-              '커먼님 잠시만요 !',
+              '탈퇴 전 확인사항',
               textAlign: TextAlign.center,
               style: AppTextStyles.size24Medium.copyWith(
                 fontWeight: FontWeight.w700,
