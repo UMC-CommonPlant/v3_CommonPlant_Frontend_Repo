@@ -47,25 +47,25 @@ void main() {
         findsOneWidget,
       );
       await _selectPhoto(tester, '사진 선택', hasSheet: page is PlaceFormPage);
-      expect(find.byType(Image), findsOneWidget);
-      expect(
-        tester.widget<Image>(find.byType(Image)).image,
-        isA<MemoryImage>(),
+      final preview = find.byWidgetPredicate(
+        (widget) => widget is Image && widget.image is MemoryImage,
       );
+      expect(preview, findsOneWidget);
+      expect(tester.widget<Image>(preview).image, isA<MemoryImage>());
       fail = true;
       await _selectPhoto(tester, '사진 교체', hasSheet: page is PlaceFormPage);
       expect(find.text('다른 사진을 선택해 주세요.'), findsOneWidget);
-      expect(find.byType(Image), findsOneWidget);
+      expect(preview, findsOneWidget);
       fail = false;
       await _selectPhoto(tester, '사진 교체', hasSheet: page is PlaceFormPage);
       expect(gateway.calls, 3);
       if (page is PlaceFormPage) {
         expect(find.text('선택 취소'), findsNothing);
-        expect(find.byType(Image), findsOneWidget);
+        expect(preview, findsOneWidget);
       } else {
         await tester.tap(find.text('선택 취소'));
         await tester.pumpAndSettle();
-        expect(find.byType(Image), findsNothing);
+        expect(preview, findsNothing);
       }
       expect(tester.takeException(), isNull);
     });

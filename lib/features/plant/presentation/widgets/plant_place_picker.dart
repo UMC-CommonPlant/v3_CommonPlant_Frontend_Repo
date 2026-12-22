@@ -1,3 +1,5 @@
+import 'package:commonplant_frontend/core/theme/app_colors.dart';
+import 'package:commonplant_frontend/core/theme/app_radius.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/features/plant/presentation/models/plant_registration_place.dart';
@@ -36,10 +38,31 @@ class PlantPlacePicker extends StatelessWidget {
 
               return Semantics(
                 selected: isSelected,
-                child: CommonPlaceCard(
-                  title: place.name,
-                  imageProvider: AssetImage(place.imageAsset),
-                  onTap: () => onPlaceSelected(place),
+                child: Stack(
+                  children: [
+                    CommonPlaceCard(
+                      title: place.name,
+                      imageProvider: (place.imageUrl?.isNotEmpty ?? false)
+                          ? NetworkImage(place.imageUrl!)
+                          : place.imageAsset == null
+                          ? null
+                          : AssetImage(place.imageAsset!),
+                      onTap: () => onPlaceSelected(place),
+                    ),
+                    if (isSelected)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              border: Border.all(color: AppColors.brandStrong),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.medium,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               );
             },

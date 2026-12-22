@@ -198,6 +198,9 @@ void main() {
       await tester.pumpAndSettle();
 
       final button = find.widgetWithText(FilledButton, '등록');
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
+      await tester.enterText(find.byType(TextField).first, '반려식물');
+      await tester.pump();
       final repeatSubmit = tester.widget<FilledButton>(button).onPressed!;
       await tester.tap(button);
       await tester.pump();
@@ -255,6 +258,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.enterText(find.byType(TextField).first, '반려식물');
+    await tester.pump();
     await tester.tap(find.widgetWithText(FilledButton, '등록'));
     await tester.pumpAndSettle();
 

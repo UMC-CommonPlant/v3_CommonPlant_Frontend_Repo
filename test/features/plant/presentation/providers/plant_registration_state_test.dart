@@ -27,6 +27,33 @@ final _form = plantFormControllerProvider(
 );
 
 void main() {
+  test('장소 B에서 직접 등록은 빈 애칭으로 시작하고 소속이 해제되면 저장하지 않는다', () async {
+    final places = _ControlledPlaceRepository();
+    final plants = _RecordingPlantRepository();
+    final container = _container(places, plants);
+    final form = plantFormControllerProvider(
+      const PlantFormArgs(placeId: 'API-B'),
+    );
+    container.listen(form, (_, _) {});
+    places.requests.single.complete(_places);
+    await _settlePlaces(container);
+    expect(container.read(form).selectedPlaceId, 'API-B');
+    expect(container.read(form).currentName, isEmpty);
+    final controller = container.read(form.notifier);
+    controller.updateName('  ');
+    expect(await controller.submit(), isNull);
+    controller.updateName('단풍이');
+    final submit = controller.submit();
+    await container.pump();
+    expect(places.requests, hasLength(2));
+    places.requests.last.complete([_places.first]);
+    expect(await submit, isNull);
+    expect(container.read(form).currentName, '단풍이');
+    expect(container.read(form).selectedPlace, isNull);
+    expect(container.read(form).canSubmit, isFalse);
+    expect(plants.codes, isEmpty);
+  });
+
   test('API 장소 loading은 샘플·선택·등록 요청을 만들지 않는다', () async {
     final places = _ControlledPlaceRepository();
     final plants = _RecordingPlantRepository();
@@ -100,10 +127,11 @@ void main() {
     controller.updateLastWateredDate(DateTime(2026, 8, 20));
 
     expect(container.read(_form).selectedPlaceId, 'API-B');
-    expect(
-      (await controller.submit())?.destination,
-      PlantFormSubmitDestination.home,
-    );
+    final submission = controller.submit();
+    await container.pump();
+    expect(places.requests, hasLength(2));
+    places.requests.last.complete(_places);
+    expect((await submission)?.destination, PlantFormSubmitDestination.home);
     expect(plants.codes, ['API-B']);
     expect(plants.names, ['선택한 식물']);
     expect(plants.dates, ['2026-08-20']);
@@ -166,8 +194,14 @@ void main() {
       expect(updated.places.any((place) => place.id == oldPlace.id), isFalse);
       controller.selectPlace(oldPlace);
       if (outcome == 'replacement') {
-        expect(container.read(_form).selectedPlaceId, 'API-C');
-        expect(await controller.submit(), isNotNull);
+        expect(container.read(_form).selectedPlaceId, isNull);
+        controller.selectPlace(updated.places.single);
+        final submit = controller.submit();
+        await container.pump();
+        places.requests.last.complete([
+          const PlaceSummary(id: 'API-C', name: '새 장소'),
+        ]);
+        expect(await submit, isNotNull);
         expect(plants.codes, ['API-C']);
       } else {
         expect(updated.selectedPlaceId, isNull);
@@ -210,6 +244,9 @@ void main() {
     final controller = container.read(_form.notifier);
     controller.selectPlace(container.read(_form).places.last);
     final first = controller.submit();
+    await container.pump();
+    places.requests.last.complete(_places);
+    await _settlePlaces(container);
 
     container.invalidate(userPlaceSummariesProvider);
     await container.pump();
@@ -226,9 +263,15 @@ void main() {
 
     barrier.completeError(StateError('등록 실패'));
     expect(await first, isNull);
-    expect(container.read(_form).canSubmit, isTrue);
+    expect(container.read(_form).canSubmit, isFalse);
+    controller.selectPlace(container.read(_form).places.single);
     plants.writeBarrier = null;
-    expect(await controller.submit(), isNotNull);
+    final retry = controller.submit();
+    await container.pump();
+    places.requests.last.complete([
+      const PlaceSummary(id: 'API-C', name: '새 장소'),
+    ]);
+    expect(await retry, isNotNull);
     expect(plants.codes, ['API-B', 'API-C']);
   });
 

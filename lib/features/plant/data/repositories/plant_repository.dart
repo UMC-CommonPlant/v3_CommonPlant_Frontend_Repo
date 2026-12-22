@@ -1,3 +1,4 @@
+import 'package:commonplant_frontend/core/network/paged_list.dart';
 import 'package:commonplant_frontend/features/plant/data/datasources/plant_remote_data_source.dart';
 import 'package:commonplant_frontend/features/plant/data/dtos/plant_requests.dart';
 import 'package:commonplant_frontend/features/plant/data/mappers/plant_mapper.dart';
@@ -12,10 +13,15 @@ class PlantRepositoryImpl implements PlantRepository {
   final PlantRemoteDataSource _remoteDataSource;
 
   @override
-  Future<List<PlantSummary>> fetchPlants({int page = 0, int size = 20}) async {
-    final data = await _remoteDataSource.getPlants(page: page, size: size);
-
-    return plantSummariesFromResponse(data);
+  Future<List<PlantSummary>> fetchPlants({int page = 0, int size = 20}) {
+    return fetchPagedList<PlantSummary>(
+      startPage: page,
+      size: size,
+      fetch: (index) => _remoteDataSource.getPlants(page: index, size: size),
+      parse: plantSummariesFromResponse,
+      idOf: (plant) => plant.id,
+      context: '식물 목록 조회',
+    );
   }
 
   @override
