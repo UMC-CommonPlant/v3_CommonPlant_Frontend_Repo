@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
+import 'package:commonplant_frontend/features/memo/presentation/providers/memo_list_provider.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_summary.dart';
 import 'package:commonplant_frontend/features/place/domain/repositories/place_repository.dart';
@@ -238,6 +239,16 @@ void main() {
           remotePlantPlaceCodeProvider(
             'plant-remote',
           ).overrideWith((ref) async => 'resolved-place'),
+          recentMemosProvider('plant-remote').overrideWith(
+            (ref) async => const [
+              MemoItem(
+                id: '1',
+                author: '정원사',
+                content: '최근 메모',
+                dateLabel: '2026.05.24',
+              ),
+            ],
+          ),
           plantDetailNowProvider.overrideWithValue(() => DateTime(2026, 5, 25)),
         ],
         child: const MaterialApp(
@@ -254,13 +265,13 @@ void main() {
     expect(find.text('2026.05.25'), findsOneWidget);
     expect(find.text('물주기 예정 정보 없음'), findsOneWidget);
     expect(find.text('물주기 주기 정보 없음'), findsOneWidget);
-    expect(find.text('새 잎이 올라오고 있어요.'), findsOneWidget);
+    expect(find.text('최근 메모'), findsOneWidget);
     expect(find.text('반양지에서 관리해 주세요.'), findsOneWidget);
     expect(find.text('D-3'), findsNothing);
     expect(find.text('10 Day'), findsNothing);
     expect(find.text('커먼플랜트'), findsNothing);
-    expect(find.text('작성하기'), findsNothing);
-    expect(find.bySemanticsLabel('메모 전체보기'), findsNothing);
+    expect(find.text('작성하기'), findsOneWidget);
+    expect(find.bySemanticsLabel('메모 전체보기'), findsOneWidget);
   });
 
   testWidgets('resolver로 복원한 code로 식물을 삭제하고 홈으로 이동한다', (tester) async {

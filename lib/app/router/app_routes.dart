@@ -260,7 +260,10 @@ Widget _buildRoutePage(AppRouteSpec route, GoRouterState state) {
       route: route,
       state: state,
       parameterName: 'plantId',
-      builder: (plantId) => MemoWritePage(plantId: plantId),
+      builder: (plantId) => MemoWritePage(
+        plantId: plantId,
+        memoId: _queryParameter(state, 'memoId'),
+      ),
     ),
     AppRouteNames.memoList => _buildWithRequiredPathParameter(
       route: route,

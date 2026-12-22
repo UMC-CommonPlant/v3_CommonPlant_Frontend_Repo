@@ -109,8 +109,11 @@ abstract final class AppRoutePaths {
     return Uri(path: path, queryParameters: {'placeId': placeId}).toString();
   }
 
-  static String memoWriteLocation(String plantId) {
-    return '/plants/${Uri.encodeComponent(plantId)}/memos/new';
+  static String memoWriteLocation(String plantId, {String? memoId}) {
+    final path = '/plants/${Uri.encodeComponent(plantId)}/memos/new';
+    return memoId == null
+        ? path
+        : '$path?memoId=${Uri.encodeQueryComponent(memoId)}';
   }
 
   static String memoListLocation(String plantId) {

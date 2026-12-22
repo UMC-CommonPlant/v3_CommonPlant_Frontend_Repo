@@ -8,10 +8,12 @@ class MemoContentField extends StatefulWidget {
     required this.content,
     required this.maxLength,
     required this.onChanged,
+    this.enabled = true,
     super.key,
   });
 
   final String content;
+  final bool enabled;
   final int maxLength;
   final ValueChanged<String> onChanged;
 
@@ -59,6 +61,7 @@ class _MemoContentFieldState extends State<MemoContentField> {
           ),
           child: TextField(
             controller: _controller,
+            enabled: widget.enabled,
             maxLength: widget.maxLength,
             minLines: 1,
             maxLines: 6,

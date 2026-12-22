@@ -33,7 +33,7 @@ void main() {
     expect(detail?.dDayLabel, isNull);
     expect(detail?.wateringCycleLabel, isNull);
     expect(detail?.memos, isEmpty);
-    expect(detail?.supportsMemoActions, isFalse);
+    expect(detail?.supportsMemoActions, isTrue);
   });
 
   test('원격 응답에 없는 값은 fixture 대신 미제공 상태로 둔다', () {

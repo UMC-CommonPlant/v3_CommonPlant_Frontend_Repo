@@ -11,6 +11,11 @@ class MemoRepositoryImpl implements MemoRepository {
   const MemoRepositoryImpl(this._source);
   final MemoRemoteDataSource _source;
   @override
+  Future<List<PlantMemo>> fetchRecentMemos(String plantId) async {
+    return memosFromResponse(await _source.list(plantId, 0, 3));
+  }
+
+  @override
   Future<List<PlantMemo>> fetchMemos(String plantId) {
     const size = 20;
     return fetchPagedList<PlantMemo>(

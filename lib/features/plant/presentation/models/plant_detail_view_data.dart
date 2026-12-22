@@ -41,6 +41,8 @@ class PlantDetailMemoItem {
     required this.dateLabel,
     this.avatarAsset,
     this.thumbnailAsset,
+    this.avatarUrl,
+    this.thumbnailUrl,
   });
 
   final String author;
@@ -48,4 +50,6 @@ class PlantDetailMemoItem {
   final String dateLabel;
   final String? avatarAsset;
   final String? thumbnailAsset;
+  final String? avatarUrl;
+  final String? thumbnailUrl;
 }

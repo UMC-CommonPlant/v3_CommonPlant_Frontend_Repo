@@ -1,6 +1,8 @@
 import 'package:commonplant_frontend/core/assets/app_image_assets.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
+import 'package:commonplant_frontend/features/memo/domain/entities/plant_memo.dart';
+import 'package:commonplant_frontend/features/memo/memo_repository_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -29,6 +31,10 @@ class MemoItem {
     this.avatarAsset,
     this.imageAsset,
     this.imageAlignment = Alignment.center,
+    this.mine = true,
+    this.imageUrl,
+    this.avatarUrl,
+    this.imageKey,
   });
 
   final String id;
@@ -38,6 +44,27 @@ class MemoItem {
   final String? avatarAsset;
   final String? imageAsset;
   final Alignment imageAlignment;
+  final bool mine;
+  final String? imageUrl;
+  final String? avatarUrl;
+  final String? imageKey;
+
+  factory MemoItem.fromMemo(PlantMemo item) {
+    final day = item.createdAt
+        .toIso8601String()
+        .substring(0, 10)
+        .replaceAll('-', '.');
+    return MemoItem(
+      id: item.id,
+      author: item.author,
+      content: item.content,
+      dateLabel: day,
+      mine: item.mine,
+      imageKey: item.imageKey,
+      imageUrl: item.imageUrl,
+      avatarUrl: item.avatarUrl,
+    );
+  }
 }
 
 class MemoListNotifier extends Notifier<Map<String, List<MemoItem>>> {
@@ -47,7 +74,9 @@ class MemoListNotifier extends Notifier<Map<String, List<MemoItem>>> {
   Map<String, List<MemoItem>> build() {
     if (ref.watch(useRemoteApiProvider)) ref.watch(userDataSessionProvider);
     _nextId = 1;
-    return const {'plant-1': _defaultMemoItems};
+    return ref.read(useRemoteApiProvider)
+        ? const {}
+        : const {'plant-1': _defaultMemoItems};
   }
 
   MemoItem addMemo({
@@ -71,6 +100,38 @@ class MemoListNotifier extends Notifier<Map<String, List<MemoItem>>> {
     };
 
     return memo;
+  }
+
+  void updateMemo({
+    required String plantId,
+    required String memoId,
+    required String content,
+    required bool hasPhoto,
+  }) {
+    final items = state[plantId] ?? const <MemoItem>[];
+    if (!items.any((memo) => memo.id == memoId && memo.mine)) {
+      throw StateError('수정할 메모가 없습니다.');
+    }
+    state = {
+      ...state,
+      plantId: [
+        for (final memo in items)
+          if (memo.id == memoId)
+            MemoItem(
+              id: memo.id,
+              author: memo.author,
+              dateLabel: memo.dateLabel,
+              content: content,
+              avatarAsset: memo.avatarAsset,
+              imageAsset: hasPhoto
+                  ? memo.imageAsset ?? AppImageAssets.placeDetailMonstera
+                  : null,
+              imageAlignment: memo.imageAlignment,
+            )
+          else
+            memo,
+      ],
+    };
   }
 
   void deleteMemo({required String plantId, required String memoId}) {
@@ -120,3 +181,47 @@ const List<MemoItem> _defaultMemoItems = [
     dateLabel: '2022.11.20',
   ),
 ];
+
+typedef MemoTarget = ({String plantId, String? memoId});
+
+final memoFeedProvider = FutureProvider.autoDispose
+    .family<List<MemoItem>, String>((ref, plantId) async {
+      if (!ref.watch(useRemoteApiProvider)) {
+        return ref.watch(memoItemsProvider(plantId));
+      }
+      requireUserDataSession(ref);
+      final memos = await ref.watch(memoRepositoryProvider).fetchMemos(plantId);
+      return List.unmodifiable(memos.map(MemoItem.fromMemo));
+    }, retry: (_, _) => null);
+
+final memoEditProvider = FutureProvider.autoDispose
+    .family<MemoItem, MemoTarget>((ref, target) async {
+      final id = target.memoId!;
+      if (!ref.watch(useRemoteApiProvider)) {
+        return ref
+            .read(memoItemsProvider(target.plantId))
+            .firstWhere((memo) => memo.id == id && memo.mine);
+      }
+      requireUserDataSession(ref);
+      final item = await ref
+          .watch(memoRepositoryProvider)
+          .fetchMemo(target.plantId, id);
+      if (!item.mine || item.id != id) {
+        throw StateError('본인이 작성한 메모만 수정할 수 있어요.');
+      }
+      return MemoItem.fromMemo(item);
+    }, retry: (_, _) => null);
+
+final recentMemosProvider = FutureProvider.autoDispose
+    .family<List<MemoItem>, String>((ref, plantId) async {
+      requireUserDataSession(ref);
+      final memos = await ref
+          .watch(memoRepositoryProvider)
+          .fetchRecentMemos(plantId);
+      return List.unmodifiable(memos.map(MemoItem.fromMemo));
+    }, retry: (_, _) => null);
+
+void invalidateMemos(Ref ref, String plantId) {
+  ref.invalidate(memoFeedProvider(plantId));
+  ref.invalidate(recentMemosProvider(plantId));
+}

@@ -1,0 +1,244 @@
+import 'dart:async';
+
+import 'package:commonplant_frontend/app/common_plant_app.dart';
+import 'package:commonplant_frontend/app/router/app_router.dart';
+import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
+import 'package:commonplant_frontend/features/memo/domain/entities/plant_memo.dart';
+import 'package:commonplant_frontend/features/memo/domain/repositories/memo_repository.dart';
+import 'package:commonplant_frontend/features/memo/memo_repository_provider.dart';
+import 'package:commonplant_frontend/features/memo/presentation/providers/memo_delete_controller.dart';
+import 'package:commonplant_frontend/features/memo/presentation/providers/memo_list_provider.dart';
+import 'package:commonplant_frontend/features/memo/presentation/providers/memo_write_controller.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../../helpers/user_data_session.dart';
+
+void main() {
+  testWidgets('원격 목록 재시도, 내 메모 수정, 사진 보존, 삭제 및 신규 작성', (tester) async {
+    final repository = _Repository()..failRead = true;
+    final router = createAppRouter(
+      initialLocation: AppRoutePaths.memoListLocation('7'),
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appRouterProvider.overrideWithValue(router),
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          memoRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const CommonPlantApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('메모를 불러오지 못했어요.'), findsOneWidget);
+    expect(find.text('커먼플랜트'), findsNothing);
+    repository.failRead = false;
+    await tester.tap(find.text('다시 시도'));
+    await tester.pumpAndSettle();
+    expect(find.text('나의 기록'), findsOneWidget);
+    expect(find.text('공유 기록'), findsOneWidget);
+    expect(find.byIcon(Icons.more_horiz), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.more_horiz));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('수정하기'));
+    await tester.pumpAndSettle();
+    expect(find.text('메모 수정'), findsOneWidget);
+    expect(find.text('기존 사진은 그대로 유지돼요.'), findsOneWidget);
+    expect(find.byTooltip('첨부 사진 삭제'), findsNothing);
+    expect(find.text('나의 기록'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '새로운 기록');
+    await tester.pump();
+    await tester.tap(find.text('완료'));
+    await tester.pumpAndSettle();
+    expect(repository.key, 'original');
+    expect(repository.savedId, '2');
+    expect(find.text('새로운 기록'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.more_horiz));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('삭제하기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('삭제'));
+    await tester.pumpAndSettle();
+    expect(find.text('새로운 기록'), findsNothing);
+    expect(find.text('공유 기록'), findsOneWidget);
+    expect(find.byIcon(Icons.more_horiz), findsNothing);
+    await tester.tap(find.text('작성하기'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '새 메모');
+    await tester.pump();
+    await tester.tap(find.text('완료'));
+    await tester.pumpAndSettle();
+    expect(repository.savedId, isNull);
+    expect(find.text('새 메모'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('다른 사람의 메모는 직접 접근해도 수정과 삭제를 차단한다', () async {
+    final repo = _Repository();
+    final container = _container(repo);
+    const key = (plantId: '7', memoId: '1');
+    final edit = memoWriteControllerProvider(key);
+    container.listen(edit, (_, _) {});
+    container.listen(memoFeedProvider('7'), (_, _) {});
+    await container.read(memoFeedProvider('7').future);
+    await expectLater(
+      container.read(memoEditProvider(key).future),
+      throwsStateError,
+    );
+    await container.pump();
+    expect(container.read(edit).loadFailed, isTrue);
+    expect(await container.read(edit.notifier).submit(), isFalse);
+    await container
+        .read(memoDeleteControllerProvider('7').notifier)
+        .remove('1');
+    expect(repo.writes, 0);
+    expect(repo.deletes, 0);
+  });
+
+  test('서버 실패 후 초안을 보존하고 재시도 성공 시에만 목록과 미리보기를 갱신한다', () async {
+    final repo = _Repository()..failWrite = true;
+    final container = _container(repo);
+    final edit = memoWriteControllerProvider((plantId: '7', memoId: null));
+    container.listen(edit, (_, _) {});
+    container.listen(memoFeedProvider('7'), (_, _) {});
+    container.listen(recentMemosProvider('7'), (_, _) {});
+    await container.read(memoFeedProvider('7').future);
+    await container.read(recentMemosProvider('7').future);
+    final controller = container.read(edit.notifier);
+    controller.updateContent('가' * 201);
+    expect(await controller.submit(), isFalse);
+    controller.updateContent('저장할 내용');
+    expect(await controller.submit(), isFalse);
+    expect(container.read(edit).content, '저장할 내용');
+    expect(container.read(edit).canSubmit, isTrue);
+    expect(repo.reads, 2);
+    repo.failWrite = false;
+    expect(await controller.submit(), isTrue);
+    expect(
+      (await container.read(memoFeedProvider('7').future)).first.content,
+      '저장할 내용',
+    );
+    expect(
+      (await container.read(recentMemosProvider('7').future)).first.content,
+      '저장할 내용',
+    );
+    expect(repo.reads, 4);
+  });
+
+  test('원본 사진의 키가 없으면 수정 요청을 보내지 않는다', () async {
+    final repo = _Repository()..missingKey = true;
+    final container = _container(repo);
+    const key = (plantId: '7', memoId: '2');
+    final form = memoWriteControllerProvider(key);
+    container.listen(form, (_, _) {});
+    await container.read(memoEditProvider(key).future);
+    await container.pump();
+    final controller = container.read(form.notifier);
+    controller.updateContent('수정');
+    controller.removePhoto();
+    expect(container.read(form).missingImageKey, isTrue);
+    expect(await controller.submit(), isFalse);
+    expect(repo.writes, 0);
+  });
+
+  test('중복 전송 및 계정 전환 후 늦은 저장 결과를 무시한다', () async {
+    final repo = _Repository()..barrier = Completer<void>();
+    final container = _container(repo);
+    final form = memoWriteControllerProvider((plantId: '7', memoId: null));
+    container.listen(form, (_, _) {});
+    final controller = container.read(form.notifier);
+    controller.updateContent('계정 A');
+    final first = controller.submit();
+    expect(await controller.submit(), isFalse);
+    expect(repo.writes, 1);
+    container.read(userDataSessionProvider.notifier).start();
+    await container.pump();
+    repo.barrier!.complete();
+    expect(await first, isFalse);
+    expect(container.read(form).content, isEmpty);
+    expect(container.read(form).isSubmitting, isFalse);
+  });
+}
+
+ProviderContainer _container(_Repository repo) {
+  final container = ProviderContainer(
+    overrides: [
+      authenticatedUserDataSession,
+      useRemoteApiProvider.overrideWithValue(true),
+      memoRepositoryProvider.overrideWithValue(repo),
+    ],
+  );
+  addTearDown(container.dispose);
+  return container;
+}
+
+class _Repository implements MemoRepository {
+  bool missingKey = false;
+  bool failRead = false;
+  bool failWrite = false;
+  String? own = '나의 기록';
+  String? savedId;
+  String? key;
+  Completer<void>? barrier;
+  int reads = 0, writes = 0, deletes = 0;
+  List<PlantMemo> get items => [
+    if (own != null)
+      PlantMemo(
+        id: '2',
+        author: '정원사',
+        content: own!,
+        createdAt: DateTime(2026, 12, 22),
+        mine: true,
+        imageKey: missingKey ? null : 'original',
+        imageUrl: missingKey ? 'https://example.com/old.jpg' : null,
+      ),
+    PlantMemo(
+      id: '1',
+      author: '팀원',
+      content: '공유 기록',
+      createdAt: DateTime(2026, 12, 21),
+      mine: false,
+    ),
+  ];
+  @override
+  Future<List<PlantMemo>> fetchMemos(String plantId) async {
+    reads++;
+    if (failRead) throw StateError('목록 실패');
+    return items;
+  }
+
+  @override
+  Future<List<PlantMemo>> fetchRecentMemos(String plantId) =>
+      fetchMemos(plantId);
+  @override
+  Future<PlantMemo> fetchMemo(String plantId, String memoId) async =>
+      items.singleWhere((item) => item.id == memoId);
+  @override
+  Future<void> saveMemo({
+    required String plantId,
+    String? memoId,
+    required String content,
+    String? imageKey,
+    MultipartFile? image,
+  }) async {
+    writes++;
+    if (failWrite) throw StateError('저장 실패');
+    await barrier?.future;
+    savedId = memoId;
+    key = imageKey;
+    own = content;
+  }
+
+  @override
+  Future<void> deleteMemo(String plantId, String memoId) async {
+    deletes++;
+    own = null;
+  }
+}
