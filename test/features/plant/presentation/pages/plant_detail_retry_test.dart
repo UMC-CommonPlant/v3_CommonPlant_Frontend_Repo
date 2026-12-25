@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
@@ -96,6 +98,16 @@ void main() {
     expect(find.text('2026.12.15'), findsOneWidget);
     expect(source.nameCalls, 1);
     expect(places.listCalls, 1);
+
+    // 장애가 이어져도 화면이 열려 있는 동안 자동으로 요청을 반복하지 않는다.
+    router.pop();
+    await tester.pumpAndSettle();
+    router.push('/plants/19');
+    await tester.pumpAndSettle();
+    expect(find.text('다시 시도'), findsOneWidget);
+    expect(source.nameCalls, 2);
+    expect(places.listCalls, 2);
+
     source.nameFails = false;
     places.listFails = false;
 
@@ -108,9 +120,28 @@ void main() {
       expect(_detail(tester)?.placeCode, 'room');
       expect(find.text('다시 시도'), findsNothing);
     }
-    expect(source.nameCalls, 2);
-    expect(places.listCalls, 2);
+    expect(source.nameCalls, 3);
+    expect(places.listCalls, 3);
     expect(places.detailCalls, 1);
+  });
+
+  testWidgets('상세를 닫은 뒤 늦게 실패한 조회도 다시 열면 한 번만 복구한다', (tester) async {
+    final pending = Completer<Object?>();
+    final source = _PlantSource()..pendingName = pending;
+    final router = await _openDetail(tester, source, _Places(), settle: false);
+    expect(source.nameCalls, 1);
+    router.pop();
+    await tester.pumpAndSettle();
+    source.pendingName = null;
+    pending.completeError(_failure);
+    await tester.pumpAndSettle();
+    expect(source.nameCalls, 1);
+
+    router.push('/plants/19');
+    await tester.pumpAndSettle();
+    expect(find.text('새싹'), findsWidgets);
+    expect(find.text('다시 시도'), findsNothing);
+    expect(source.nameCalls, 2);
   });
 
   testWidgets('정상 응답에 소속 식물이 없으면 재시도 안내가 없다', (tester) async {
@@ -149,8 +180,9 @@ PlantDetailViewData? _detail(WidgetTester tester) => _container(
 Future<GoRouter> _openDetail(
   WidgetTester tester,
   _PlantSource source,
-  _Places places,
-) async {
+  _Places places, {
+  bool settle = true,
+}) async {
   final router = GoRouter(
     routes: [
       GoRoute(path: '/', builder: (_, _) => const Scaffold()),
@@ -182,7 +214,12 @@ Future<GoRouter> _openDetail(
   );
   await tester.pumpAndSettle();
   router.push('/plants/19');
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
   return router;
 }
 
@@ -200,6 +237,7 @@ Future<void> _chooseAction(WidgetTester tester, String action) async {
 const _failure = ApiException(message: 'server', kind: ApiFailureKind.server);
 
 class _PlantSource extends Fake implements PlantRemoteDataSource {
+  Completer<Object?>? pendingName;
   bool nameFails = false;
   int nameCalls = 0;
   final deletedCodes = <String>[];
@@ -213,6 +251,7 @@ class _PlantSource extends Fake implements PlantRemoteDataSource {
   @override
   Future<Object?> getPlantEditInfo({required String plantId}) async {
     nameCalls++;
+    if (pendingName != null) return pendingName!.future;
     if (nameFails) throw _failure;
     return {'nickname': '새싹'};
   }

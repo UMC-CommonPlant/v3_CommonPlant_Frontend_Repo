@@ -17,8 +17,8 @@ final plantDetailNowProvider = Provider<DateTime Function()>((ref) {
   return DateTime.now;
 });
 
-final plantDetailViewProvider =
-    Provider.family<AsyncValue<PlantDetailViewData?>, PlantDetailViewRequest>((
+final plantDetailViewProvider = Provider.autoDispose
+    .family<AsyncValue<PlantDetailViewData?>, PlantDetailViewRequest>((
       ref,
       request,
     ) {
@@ -29,14 +29,12 @@ final plantDetailViewProvider =
       final state = ref
           .watch(plantRemoteDetailViewProvider(request))
           .unwrapPrevious();
-      if (state.asData?.value?.hasLookupFailure == true) {
-        // 같은 상세를 다시 열 때만 실패한 조회를 갱신한다. 화면을 보는 동안 반복하지 않는다.
-        ref.onResume(() {
-          scheduleMicrotask(() {
-            if (ref.mounted && !ref.isPaused) {
-              ref.read(retryPlantDetailProvider)(request);
-            }
-          });
+      // 화면을 처음 열 때만 이전 방문의 부분 실패를 재시도한다. 닫은 뒤 도착한 응답도 포함한다.
+      if (ref.isFirstBuild && state.asData?.value?.hasLookupFailure == true) {
+        scheduleMicrotask(() {
+          if (ref.mounted && !ref.isPaused) {
+            ref.read(retryPlantDetailProvider)(request);
+          }
         });
       }
       return state;
