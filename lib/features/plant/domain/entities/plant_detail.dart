@@ -2,6 +2,7 @@ class PlantDetail {
   const PlantDetail({
     required this.id,
     required this.name,
+    this.nameLookupFailed = false,
     this.placeId,
     this.placeName,
     this.species,
@@ -15,6 +16,7 @@ class PlantDetail {
 
   final String id;
   final String name;
+  final bool nameLookupFailed;
   final String? placeId;
   final String? placeName;
   final String? species;

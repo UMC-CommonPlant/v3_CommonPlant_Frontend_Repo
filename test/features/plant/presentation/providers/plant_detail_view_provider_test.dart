@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
 import 'package:commonplant_frontend/features/plant/domain/repositories/plant_repository.dart';
 import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
@@ -164,6 +165,71 @@ void main() {
 
       expect(detail?.placeCode, isNull);
     });
+    test(
+      'resolver server failure preserves the detail without place code',
+      () async {
+        final repository = _StaticPlantRepository(
+          const PlantDetail(
+            id: 'remote-plant',
+            name: 'fallback-name',
+            description: 'care',
+          ),
+        );
+        final container = ProviderContainer(
+          overrides: [
+            authenticatedUserDataSession,
+            useRemoteApiProvider.overrideWithValue(true),
+            plantRepositoryProvider.overrideWithValue(repository),
+            remotePlantPlaceCodeProvider('remote-plant').overrideWith(
+              (ref) async => throw const ApiException(
+                message: 'server',
+                kind: ApiFailureKind.server,
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        const request = (plantId: 'remote-plant', placeCode: null);
+        final detail = await container.read(
+          plantRemoteDetailViewProvider(request).future,
+        );
+        expect(detail?.name, 'fallback-name');
+        expect(detail?.plantInfo, 'care');
+        expect(detail?.placeCode, isNull);
+      },
+    );
+    for (final failure in <Object>[
+      const ApiException(message: 'auth', kind: ApiFailureKind.unauthenticated),
+      const ApiException(message: 'reauth', statusCode: 401, code: 'A003'),
+      const ApiException(message: 'cancel', kind: ApiFailureKind.cancelled),
+      const ApiException(
+        message: 'certificate',
+        kind: ApiFailureKind.certificate,
+      ),
+      StateError('unexpected'),
+    ]) {
+      test('resolver propagates $failure', () async {
+        final repository = _StaticPlantRepository(
+          const PlantDetail(id: 'remote-plant', name: 'fallback-name'),
+        );
+        final container = ProviderContainer(
+          overrides: [
+            authenticatedUserDataSession,
+            useRemoteApiProvider.overrideWithValue(true),
+            plantRepositoryProvider.overrideWithValue(repository),
+            remotePlantPlaceCodeProvider(
+              'remote-plant',
+            ).overrideWith((ref) async => throw failure),
+          ],
+        );
+        addTearDown(container.dispose);
+        const request = (plantId: 'remote-plant', placeCode: null);
+        await expectLater(
+          container.read(plantRemoteDetailViewProvider(request).future),
+          throwsA(same(failure)),
+        );
+      });
+    }
   });
 }
 
