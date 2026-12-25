@@ -6,6 +6,7 @@ import 'package:commonplant_frontend/features/plant/data/mappers/plant_mapper.da
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_summary.dart';
 import 'package:commonplant_frontend/features/plant/domain/repositories/plant_repository.dart';
+import 'package:commonplant_frontend/features/plant/plant_detail_lookup.dart';
 import 'package:dio/dio.dart';
 
 class PlantRepositoryImpl implements PlantRepository {
@@ -56,9 +57,7 @@ class PlantRepositoryImpl implements PlantRepository {
       try {
         nickname = (await fetchPlantEditInfo(plantId: plantId)).name;
       } on ApiException catch (error) {
-        if (error.kind == ApiFailureKind.unauthenticated ||
-            error.kind == ApiFailureKind.cancelled ||
-            error.kind == ApiFailureKind.certificate) {
+        if (!canSkipPlantDetailLookup(error)) {
           rethrow;
         }
         nickname = '이름을 불러오지 못한 식물';

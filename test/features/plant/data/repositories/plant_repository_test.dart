@@ -94,6 +94,33 @@ void main() {
         );
       }
     });
+
+    test('이름 보충 중 필드 오류를 포함한 재인증 응답도 그대로 전파한다', () async {
+      final request = RequestOptions(path: '/plants/19/edit');
+      final error = ApiException.fromDio(
+        DioException(
+          requestOptions: request,
+          type: DioExceptionType.badResponse,
+          response: Response<Map<String, Object?>>(
+            requestOptions: request,
+            statusCode: 401,
+            data: {
+              'code': 'A004',
+              'errors': [
+                {'field': 'token', 'reason': 'expired'},
+              ],
+            },
+          ),
+        ),
+      );
+      expect(error.requiresReauthentication, isTrue);
+      final source = _FailingEditSource({'plantId': 19}, error);
+      await expectLater(
+        PlantRepositoryImpl(source).fetchPlant(plantId: '19'),
+        throwsA(same(error)),
+      );
+    });
+
     test('학명이 없는 식물은 같은 ID의 수정 정보에서 애칭만 보충한다', () async {
       final source = _DetailSource({
         'plantId': 19,
