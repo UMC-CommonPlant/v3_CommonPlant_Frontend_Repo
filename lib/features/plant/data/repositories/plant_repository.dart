@@ -52,6 +52,7 @@ class PlantRepositoryImpl implements PlantRepository {
     final json = unwrapJsonObject(data, context: '식물 상세 조회');
     // 상세 응답은 애칭을 생략할 수 있다. 같은 식물로 확인될 때만 보충한다.
     String? nickname;
+    var nameLookupFailed = false;
     if (plantDisplayNameFromJson(json) == null &&
         readConsistentId(json, const ['plantId', 'id']) == plantId) {
       try {
@@ -61,12 +62,14 @@ class PlantRepositoryImpl implements PlantRepository {
           rethrow;
         }
         nickname = '이름을 불러오지 못한 식물';
+        nameLookupFailed = true;
       }
     }
     return plantDetailFromJson(
       json,
       fallbackId: plantId,
       fallbackName: nickname,
+      nameLookupFailed: nameLookupFailed,
     );
   }
 

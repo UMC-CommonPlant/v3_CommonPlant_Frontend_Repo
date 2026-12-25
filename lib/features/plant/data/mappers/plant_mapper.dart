@@ -64,6 +64,7 @@ PlantDetail plantDetailFromJson(
   required String fallbackId,
   String? fallbackPlaceId,
   String? fallbackName,
+  bool nameLookupFailed = false,
 }) {
   final name = plantDisplayNameFromJson(json) ?? fallbackName;
   if (name == null || name.trim().isEmpty) {
@@ -72,6 +73,7 @@ PlantDetail plantDetailFromJson(
   return PlantDetail(
     id: readConsistentId(json, const ['id', 'plantId']) ?? fallbackId,
     name: name.trim(),
+    nameLookupFailed: nameLookupFailed,
     placeId:
         readOptionalString(json, const ['placeId', 'placeCode']) ??
         fallbackPlaceId,

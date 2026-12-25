@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/features/plant/plant_detail_lookup.dart';
@@ -24,7 +26,20 @@ final plantDetailViewProvider =
         return AsyncData(ref.watch(plantLocalDetailViewProvider(request)));
       }
 
-      return ref.watch(plantRemoteDetailViewProvider(request)).unwrapPrevious();
+      final state = ref
+          .watch(plantRemoteDetailViewProvider(request))
+          .unwrapPrevious();
+      if (state.asData?.value?.hasLookupFailure == true) {
+        // 같은 상세를 다시 열 때만 실패한 조회를 갱신한다. 화면을 보는 동안 반복하지 않는다.
+        ref.onResume(() {
+          scheduleMicrotask(() {
+            if (ref.mounted && !ref.isPaused) {
+              ref.read(retryPlantDetailProvider)(request);
+            }
+          });
+        });
+      }
+      return state;
     });
 
 final plantLocalDetailViewProvider =
@@ -52,6 +67,7 @@ final plantRemoteDetailViewProvider =
         remotePlantDetailProvider(request.plantId).future,
       );
       var placeCode = _nonBlank(request.placeCode) ?? _nonBlank(detail.placeId);
+      var placeLookupFailed = false;
 
       if (placeCode == null && detail.name.trim().isNotEmpty) {
         try {
@@ -62,24 +78,34 @@ final plantRemoteDetailViewProvider =
           if (!canSkipPlantDetailLookup(error)) {
             rethrow;
           }
-          // Keep the detail visible; actions requiring a place code still refuse to proceed.
+          placeLookupFailed = true;
         }
       }
 
       return mapPlantDetailToViewData(
         detail: detail,
         placeCode: placeCode,
+        placeLookupFailed: placeLookupFailed,
         now: now(),
       );
     }, retry: (retryCount, error) => null);
 
-void invalidatePlantDetailView(WidgetRef ref, PlantDetailViewRequest request) {
-  ref.invalidate(remotePlantDetailProvider(request.plantId));
-  if (_nonBlank(request.placeCode) == null) {
-    invalidateRemotePlantPlaceCode(ref, request.plantId);
-  }
-  ref.invalidate(plantRemoteDetailViewProvider(request));
-}
+final retryPlantDetailProvider = Provider((ref) {
+  return (PlantDetailViewRequest request) {
+    final provider = plantRemoteDetailViewProvider(request);
+    final state = ref.read(provider);
+    if (state.isLoading) return;
+    final detail = state.asData?.value;
+    if (state.hasError || detail?.nameLookupFailed == true) {
+      ref.invalidate(remotePlantDetailProvider(request.plantId));
+    }
+    if (detail?.placeLookupFailed == true ||
+        (state.hasError && _nonBlank(request.placeCode) == null)) {
+      invalidateRemotePlantPlaceCode(ref, request.plantId);
+    }
+    ref.invalidate(provider);
+  };
+});
 
 String? _nonBlank(String? value) {
   final normalized = value?.trim();

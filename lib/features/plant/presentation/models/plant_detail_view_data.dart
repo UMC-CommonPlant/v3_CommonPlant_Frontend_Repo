@@ -15,6 +15,8 @@ class PlantDetailViewData {
     required this.plantInfo,
     required this.memos,
     required this.supportsMemoActions,
+    this.nameLookupFailed = false,
+    this.placeLookupFailed = false,
   });
 
   final String? placeCode;
@@ -32,6 +34,10 @@ class PlantDetailViewData {
   final String? plantInfo;
   final List<PlantDetailMemoItem> memos;
   final bool supportsMemoActions;
+  final bool nameLookupFailed;
+  final bool placeLookupFailed;
+
+  bool get hasLookupFailure => nameLookupFailed || placeLookupFailed;
 }
 
 class PlantDetailMemoItem {
