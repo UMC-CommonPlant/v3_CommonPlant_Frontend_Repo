@@ -99,7 +99,7 @@ P1은 Home 화면이 실제 로그인 직후 첫 진입점이라는 점을 기�
 | Plant | 식물 등록 검색 | API 모드에서 직접 등록으로 진행, 예시 검색은 API 비사용 모드에 한정 | 검색 결과·오류 처리 | 백엔드 #92 종 검색 필요 | #364 직접 등록 연결, 검색 대기 |
 | Plant | 식물 등록 | 빈 애칭, 원래 장소 우선 선택과 실제 사진, 제출 전 소속 재확인 | #363과 함께 등록 직후 재조회 | `GET /place/user`, `POST /plants` | #364 자동 검증, 서버 QA 별도 |
 | Plant | 식물 수정 | #248 이미지 key 보존·#250 제출 잠금, #252 code 누락 차단, #273 Home 진입 code 복원 | 이미지 선택·삭제 UI | `GET /plants/{id}/edit`, `PUT /plants/{id}?placeCode=...`; route·Plant code 우선, 없으면 Place 상세 plant ID 대조 | 실제 code 복원·미발견 차단 회귀 검증 완료 |
-| Plant | 식물 상세 | 상세·삭제, 소속 장소 식물 ID 대조, 최근 메모 3건 | 물주기 주기와 장소 조회 비용 | `GET/DELETE /plants/{id}`, `GET /place/user`, `GET /place/{code}`, `GET /memo/{plantId}` | #364 메모 오류와 식물 조회 분리 |
+| Plant | 식물 상세 | 상세·삭제, 소속 장소 식물 ID 대조, 최근 메모 3건 | 물주기 주기와 장소 조회 비용 | `GET/DELETE /plants/{id}`, `GET /place/user`, `GET /place/{code}`, `GET /memo/{plantId}` | #364 메모 오류 분리, #366 이름·장소 재시도 및 수정·삭제 차단 검증 |
 | Memo | 메모 작성 | 원격 200자 제한·중복 요청 방지, 사진 1장 첨부, 연습 모드 임시저장 표시 | 실제 앨범 권한·업로드 검증 | `POST /memo/{plantId}`, multipart의 JSON 파트 `memo`와 선택 파일 `image` | #364 모의 응답 검증 |
 | Memo | 메모 목록·수정·삭제 | 작성자와 본인 여부, 전체 페이지, 사진 유지·교체·삭제, 목록·미리보기 갱신 | 서버 권한 및 저장 재확인 | `GET /memo/{plantId}`, `GET/PUT/DELETE /memo/{plantId}/{memoId}` | #364 모의 응답 검증 |
 | Onboarding | 온보딩 | #289 로컬 완료 값·초기 route·저장 실패 재시도 연결 | 앱 삭제·재설치 중 OS 백업 복원 UX | 서버 API 불필요 | 연결 완료, 백업 복원 정책만 미결정 |
@@ -284,11 +284,15 @@ loading은 진행 표시, 조회 오류는 정상 0건과 다른 재시도 버�
 `plantList[].plantId`를 대상 식물 ID와 정확히 비교합니다. route 또는 향후 Plant
 응답의 code를 우선하며, 장소명·학명·첫 장소는 추정값으로 사용하지 않습니다.
 
-resolver는 식물 상세의 loading·오류·미발견·성공과 재시도에 합쳐집니다. 계정 전환
-뒤 늦은 이전 조회는 사용자 데이터 세션 경계에서 폐기합니다. direct code가 없는
-동안의 순차 장소 상세 조회 비용과 한 장소 조회 실패가 상세 오류가 되는 동작은
-[위험 등록부](accepted-implementation-risks.md#plant-소속-장소-code-조회)에서
-추적합니다.
+[#366](work-history/plant-detail-enrichment-resilience.md)에서 필수 상세와 선택 조회의 실패를 구분했습니다.
+응답 ID가 요청과 일치하고 표시 이름이 없을 때만 수정 정보로 애칭을 보충합니다.
+이름이나 소속 장소 조회에서 일반 API 오류가 발생하면 나머지 상세와 물주기 날짜를 유지합니다.
+‘다시 시도’를 누르거나 상세를 다시 열면 실패한 조회를 갱신합니다. 정상 조회에서 소속 장소를 찾지 못하면
+재시도를 표시하지 않습니다. 장소 코드를 확인하기 전에는 수정·삭제 요청을 보내지 않습니다.
+
+필수 상세 조회 실패, 재인증·인증 실패, 취소, 인증서 오류, API 예외 이외의 오류는 전파합니다.
+계정 전환 뒤 이전 응답은 사용자 데이터 세션 경계에서 폐기합니다.
+순차 장소 조회 비용과 코드 누락 시의 제약은 [위험 등록부](accepted-implementation-risks.md#plant-소속-장소-code-조회)에서 추적합니다.
 
 2026-08-31 live OpenAPI와 backend main `7d572cb`에는 식물 검색 endpoint가 없고
 백엔드 #92도 `Open / Backlog`입니다. API 모드는 #364에서 직접 등록으로 진행하며 예시 검색 결과를 제외합니다. API 비사용 모드의 로컬 검색·empty·선택
