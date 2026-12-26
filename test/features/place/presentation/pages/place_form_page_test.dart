@@ -18,6 +18,71 @@ import '../../../../helpers/test_viewport.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
+  for (final isEdit in [false, true]) {
+    for (final (viewport, keyboard) in [
+      (TestViewports.compactWidth, 288.0),
+      (TestViewports.shortHeight, 320.0),
+    ]) {
+      testWidgets(
+        '장소 ${isEdit ? '수정' : '등록'} 중 키보드 위 버튼이 이름을 가리지 않는다 $viewport',
+        (tester) async {
+          configureTestViewport(tester, viewport);
+          tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+          tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 16);
+          addTearDown(tester.view.resetPadding);
+          addTearDown(tester.view.resetViewPadding);
+          addTearDown(tester.view.resetViewInsets);
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                authenticatedUserDataSession,
+                useRemoteApiProvider.overrideWithValue(true),
+                placeRepositoryProvider.overrideWithValue(
+                  _EditablePlaceRepository(
+                    const PlaceSummary(
+                      id: 'room',
+                      name: '거실',
+                      address: '서울시 성북구',
+                    ),
+                  ),
+                ),
+              ],
+              child: MaterialApp(
+                home: PlaceFormPage(placeId: isEdit ? 'room' : null),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final name = find.byType(TextField);
+          final action = find.widgetWithText(
+            FilledButton,
+            isEdit ? '완료' : '다음',
+          );
+          final initialButton = tester.getRect(action);
+          await tester.tap(name);
+          await tester.pumpAndSettle();
+          tester.view.padding = const FakeViewPadding(top: 24);
+          tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+          await tester.pumpAndSettle();
+          tester.testTextInput.enterText('초록정원');
+          await tester.pumpAndSettle();
+
+          final button = tester.getRect(action);
+          expect(tester.getBottomLeft(name).dy, lessThanOrEqualTo(button.top));
+          expect(name.hitTestable(), findsOneWidget);
+          expect(button.bottom, lessThanOrEqualTo(viewport.height - keyboard));
+          expect(action.hitTestable(), findsOneWidget);
+
+          tester.view.resetViewInsets();
+          tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+          await tester.pumpAndSettle();
+          expect(find.text('초록정원'), findsOneWidget);
+          expect(tester.getRect(action), initialButton);
+        },
+      );
+    }
+  }
+
   testWidgets('키보드 위 비활성 다음 버튼은 불투명 배경과 입력 잠금을 유지한다', (tester) async {
     configureTestViewport(tester, TestViewports.shortHeight);
     await tester.pumpWidget(
