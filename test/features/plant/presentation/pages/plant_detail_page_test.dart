@@ -13,6 +13,7 @@ import 'package:commonplant_frontend/features/plant/plant_repository_provider.da
 import 'package:commonplant_frontend/features/plant/presentation/pages/plant_detail_page.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_detail_view_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_place_code_provider.dart';
+import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_care_summary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,9 +21,45 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../helpers/test_app.dart';
 import '../../../../helpers/test_viewport.dart';
+import '../../../../helpers/text_layout.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
+  testWidgets('확대된 식물 상세 날짜는 항목별로 짝을 유지하고 화면 안에 표시된다', (tester) async {
+    await configureTextLayout(tester, scale: 2);
+    await tester.pumpWidget(
+      buildPageTestApp(
+        const Scaffold(
+          body: PlantCareSummary(
+            name: '새싹',
+            daysTogether: 26,
+            dDayLabel: null,
+            startDate: '2026.12.01',
+            lastWateredDate: '2026.12.15',
+          ),
+        ),
+      ),
+    );
+    final first = find.text('2026.12.01');
+    final last = find.text('2026.12.15');
+    for (final value in [first, last]) {
+      expectFullText(tester, value);
+      expect(
+        tester.getRect(value).right,
+        lessThanOrEqualTo(TestViewports.compactWidth.width),
+      );
+    }
+    expect(
+      tester.getRect(first).bottom,
+      lessThanOrEqualTo(tester.getRect(find.text('마지막으로 물 준 날짜')).top),
+    );
+    expect(
+      tester.getRect(find.text('처음 함께한 날')).bottom,
+      lessThanOrEqualTo(tester.getRect(last).top),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('식물 상세는 Figma 주요 정보와 더보기 메뉴를 표시한다', (tester) async {
     await tester.pumpWidget(
       buildPageTestApp(const PlantDetailPage(plantId: 'plant-1')),
