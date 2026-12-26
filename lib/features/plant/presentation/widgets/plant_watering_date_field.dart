@@ -36,22 +36,20 @@ class PlantWateringDateField extends StatelessWidget {
                   ),
                 ),
               ),
-              child: SizedBox(
+              child: Container(
                 width: double.infinity,
-                height: AppSizes.addressOrPlaceFieldHeight,
-                child: Row(
+                constraints: const BoxConstraints(
+                  minHeight: AppSizes.addressOrPlaceFieldHeight,
+                ),
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.x8),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runAlignment: WrapAlignment.center,
+                  spacing: AppSpacing.x12,
+                  runSpacing: AppSpacing.x8,
                   children: [
-                    Expanded(
-                      child: Text(
-                        '마지막으로 물 준 날짜',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.size18Medium.copyWith(
-                          color: AppColors.textStrong,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.x12),
+                    const _WateringDateLabel(),
                     DecoratedBox(
                       decoration: BoxDecoration(
                         color: AppColors.surfaceDisabled,
@@ -64,8 +62,6 @@ class PlantWateringDateField extends StatelessWidget {
                         ),
                         child: Text(
                           _displayDate(lastWateredDate),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.size18Medium.copyWith(
                             color: lastWateredDate == null
                                 ? AppColors.textBody
@@ -83,13 +79,38 @@ class PlantWateringDateField extends StatelessWidget {
         const SizedBox(height: AppSpacing.x4),
         Text(
           errorText ?? '선택하지 않을 시, 등록일을 기준으로 설정합니다',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
           style: AppTextStyles.size12Medium.copyWith(
             color: errorText == null ? AppColors.brandStrong : AppColors.danger,
           ),
         ),
       ],
+    );
+  }
+}
+
+class _WateringDateLabel extends StatelessWidget {
+  const _WateringDateLabel();
+
+  @override
+  Widget build(BuildContext context) {
+    const label = '마지막으로 물 준 날짜';
+    final style = AppTextStyles.size18Medium.copyWith(
+      color: AppColors.textStrong,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = TextPainter.computeWidth(
+          text: TextSpan(text: label, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        );
+        // 한 줄에 들어가지 않으면 '날짜'가 중간에서 잘리지 않도록 구절로 나눈다.
+        return Text(
+          width > constraints.maxWidth ? '마지막으로\n물 준 날짜' : label,
+          semanticsLabel: label,
+          style: style,
+        );
+      },
     );
   }
 }
