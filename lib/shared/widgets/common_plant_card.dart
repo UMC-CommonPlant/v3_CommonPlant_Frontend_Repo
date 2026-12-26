@@ -119,6 +119,11 @@ class CommonPlacePlantCard extends StatelessWidget {
     final tokens =
         Theme.of(context).extension<AppThemeTokens>() ?? AppThemeTokens.light;
 
+    final expandedText =
+        MediaQuery.textScalerOf(
+          context,
+        ).scale(AppTextStyles.size12Medium.fontSize!) >=
+        AppTextStyles.size14Medium.fontSize!;
     final content = DecoratedBox(
       decoration: BoxDecoration(
         color: tokens.surfaceBase,
@@ -132,14 +137,14 @@ class CommonPlacePlantCard extends StatelessWidget {
           ),
         ],
       ),
-      child: SizedBox(
+      child: Container(
         width: width,
-        height: height,
+        constraints: BoxConstraints(minHeight: height),
+        padding: const EdgeInsets.all(AppSizes.placePlantCardPadding),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final availableImageWidth =
                 constraints.maxWidth -
-                (AppSizes.placePlantCardPadding * 2) -
                 AppSpacing.x8 -
                 _placePlantCardDetailsMinWidth;
             final imageWidth = availableImageWidth
@@ -155,41 +160,45 @@ class CommonPlacePlantCard extends StatelessWidget {
                 )
                 .toDouble();
 
-            return Padding(
-              padding: const EdgeInsets.all(AppSizes.placePlantCardPadding),
-              child: Row(
-                children: [
-                  Center(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadius.medium),
-                      child: SizedBox(
-                        key: const ValueKey('place-plant-card-thumbnail'),
-                        width: imageWidth,
-                        height: imageHeight,
-                        child: ColoredBox(
-                          color: tokens.surfaceMuted,
-                          child: CommonCardImage(
-                            image: imageProvider,
-                            placeholder:
-                                placeholder ??
-                                ColoredBox(
-                                  color: tokens.surfaceAlt,
-                                  child: const Center(
-                                    child: CommonSvgIcon(
-                                      AppIconAssets.plantEmpty,
-                                      height: AppSizes.plantEmptyIconHeight,
-                                      semanticsLabel: '식물 기본 이미지',
-                                    ),
+            final footer = _buildFooter();
+            final summary = Row(
+              children: [
+                Center(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.medium),
+                    child: SizedBox(
+                      key: const ValueKey('place-plant-card-thumbnail'),
+                      width: imageWidth,
+                      height: imageHeight,
+                      child: ColoredBox(
+                        color: tokens.surfaceMuted,
+                        child: CommonCardImage(
+                          image: imageProvider,
+                          placeholder:
+                              placeholder ??
+                              ColoredBox(
+                                color: tokens.surfaceAlt,
+                                child: const Center(
+                                  child: CommonSvgIcon(
+                                    AppIconAssets.plantEmpty,
+                                    height: AppSizes.plantEmptyIconHeight,
+                                    semanticsLabel: '식물 기본 이미지',
                                   ),
                                 ),
-                          ),
+                              ),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.x8),
-                  Expanded(
+                ),
+                const SizedBox(width: AppSpacing.x8),
+                Expanded(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: expandedText ? 0 : constraints.minHeight,
+                    ),
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -223,55 +232,21 @@ class CommonPlacePlantCard extends StatelessWidget {
                             ),
                           ],
                         ),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            if (action != null) ...[
-                              action!,
-                              const SizedBox(width: AppSpacing.x8),
-                            ],
-                            Expanded(
-                              child: Align(
-                                alignment: Alignment.bottomRight,
-                                child:
-                                    trailing ??
-                                    Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.end,
-                                      children: [
-                                        if (dDayLabel != null)
-                                          Text(
-                                            dDayLabel!,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: AppTextStyles.size16Medium
-                                                .copyWith(
-                                                  color: AppColors.brandPrimary,
-                                                ),
-                                          ),
-                                        if (dateLabel != null)
-                                          Text(
-                                            dateLabel!,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: AppTextStyles.size12Medium
-                                                .copyWith(
-                                                  color: AppColors.textBody,
-                                                ),
-                                          ),
-                                      ],
-                                    ),
-                              ),
-                            ),
-                          ],
-                        ),
+                        if (!expandedText) footer,
                       ],
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             );
+
+            return expandedText
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: AppSpacing.x8,
+                    children: [summary, footer],
+                  )
+                : summary;
           },
         ),
       ),
@@ -285,6 +260,46 @@ class CommonPlacePlantCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.medium),
       child: content,
+    );
+  }
+
+  Widget _buildFooter() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (action != null) ...[action!, const SizedBox(width: AppSpacing.x8)],
+        Expanded(
+          child: Align(
+            alignment: Alignment.bottomRight,
+            child:
+                trailing ??
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (dDayLabel != null)
+                      Text(
+                        dDayLabel!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.size16Medium.copyWith(
+                          color: AppColors.brandPrimary,
+                        ),
+                      ),
+                    if (dateLabel != null)
+                      Text(
+                        dateLabel!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.size12Medium.copyWith(
+                          color: AppColors.textBody,
+                        ),
+                      ),
+                  ],
+                ),
+          ),
+        ),
+      ],
     );
   }
 }

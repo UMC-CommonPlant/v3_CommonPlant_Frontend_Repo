@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:commonplant_frontend/core/assets/app_image_assets.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/features/friend/data/datasources/friend_remote_data_source.dart';
@@ -14,9 +15,49 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../../helpers/test_viewport.dart';
+import '../../../../helpers/text_layout.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
+  testWidgets('확대 글자의 긴 장소명과 주소를 초대 버튼 위에 표시한다', (tester) async {
+    await configureTextLayout(tester, scale: 2);
+    const item = PlaceInvitation(
+      id: 'request',
+      inviterName: '초록',
+      placeName: '우리집베란다식물정원',
+      address: '서울시 성북구',
+      avatarAsset: AppImageAssets.leafAvatarPlaceholder,
+    );
+    await _pumpPage(
+      tester,
+      viewport: TestViewports.compactWidth,
+      scopeBuilder: (child) => ProviderScope(
+        overrides: [
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          remotePlaceInvitationsProvider.overrideWith(
+            (ref) async => const [item],
+          ),
+        ],
+        child: child,
+      ),
+    );
+
+    final name = find.text(item.placeName);
+    final address = find.text(item.address);
+    expectFullText(tester, name);
+    expectFullText(tester, address);
+    expect(
+      tester.getRect(name).right,
+      lessThanOrEqualTo(TestViewports.compactWidth.width),
+    );
+    expect(
+      tester.getRect(address).bottom,
+      lessThan(tester.getRect(find.text('확인')).top),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('장소 친구 요청 기본 화면을 Figma 항목과 버튼으로 표시한다', (
     WidgetTester tester,
   ) async {

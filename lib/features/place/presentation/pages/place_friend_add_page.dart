@@ -17,7 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-const double _friendAddTrailingWidth = 81;
+const double _friendAddMinWidth = 81;
 
 class PlaceFriendAddPage extends ConsumerWidget {
   const PlaceFriendAddPage({super.key, this.placeCode});
@@ -183,15 +183,17 @@ class _FriendAddSkipButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: _friendAddTrailingWidth,
       height: AppSizes.navigationBarHeight,
       child: TextButton(
         onPressed: onPressed,
         style: TextButton.styleFrom(
           foregroundColor: AppColors.textBody,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x16),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x12),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          minimumSize: const Size(0, AppSizes.navigationBarHeight),
+          minimumSize: const Size(
+            _friendAddMinWidth,
+            AppSizes.navigationBarHeight,
+          ),
           textStyle: AppTextStyles.size14Medium,
         ),
         child: Text(

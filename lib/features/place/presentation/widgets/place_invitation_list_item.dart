@@ -151,24 +151,20 @@ class _InvitationPlaceLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return Wrap(
+      spacing: AppSpacing.x4,
+      runSpacing: AppSpacing.x4,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(
           invitation.placeName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
           style: AppTextStyles.size14Bold.copyWith(color: AppColors.textStrong),
         ),
-        const SizedBox(width: AppSpacing.x4),
-        Flexible(
-          child: Text(
-            invitation.address,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.size12Medium.copyWith(
-              color: AppColors.textBody,
-            ),
-          ),
+        Text(
+          invitation.address,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyles.size12Medium.copyWith(color: AppColors.textBody),
         ),
       ],
     );
@@ -195,8 +191,6 @@ class _InvitationResultText extends StatelessWidget {
 
     return Text(
       message,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
       style: AppTextStyles.size14Medium.copyWith(color: color),
     );
   }

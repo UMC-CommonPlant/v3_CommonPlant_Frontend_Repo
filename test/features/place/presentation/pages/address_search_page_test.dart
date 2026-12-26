@@ -6,8 +6,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../../helpers/test_viewport.dart';
+import '../../../../helpers/text_layout.dart';
 
 void main() {
+  testWidgets('확대 글자에서도 샘플 주소 결과가 다음 행과 겹치지 않는다', (tester) async {
+    await configureTextLayout(tester, scale: 2);
+    await _pumpPage(tester, viewport: TestViewports.compactWidth);
+
+    final address = find.text('서울 구로구 경인로 688');
+    final next = find.text('신도림역 2호선', findRichText: true).first;
+    expect(tester.getRect(address).bottom, lessThan(tester.getRect(next).top));
+    expect(tester.takeException(), isNull);
+  });
+
   for (final viewport in [
     TestViewports.reference,
     TestViewports.compactWidth,
