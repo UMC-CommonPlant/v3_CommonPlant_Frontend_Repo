@@ -1,3 +1,4 @@
+import 'package:commonplant_frontend/app/router/android_push_navigation.dart';
 import 'package:commonplant_frontend/app/router/app_router.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
@@ -12,6 +13,7 @@ class CommonPlantApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(androidPushNavigationProvider);
     final router = ref.watch(appRouterProvider);
     final onboarding = ref.watch(onboardingControllerProvider);
     final isRestoringSession =

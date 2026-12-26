@@ -18,6 +18,7 @@
 | Swagger #323 | [배포 Swagger와 프론트 계약 동기화](swagger-contract-sync-323.md) | 배포 명세와 데이터 계층 반영, 실제 서버 검증 범위를 확인합니다. |
 | 장소 사진 기본값 #352 | [장소 기본 이미지 선택](place-default-image-352.md) | dev API에서 사진 제거 후 재조회와 새 사진 재등록 검증을 추적합니다. |
 | 장소 물주기 #354 | [장소에서 물주기 기록](place-watering-354.md) | 대표 사진 보존, 마지막 물주기 날짜 저장과 재조회, 실제 서버·기기 QA를 추적합니다. |
+| Android 알림 #358 | [Android 물주기 푸시 수신 준비](android-watering-push-358.md) | Firebase 프로젝트·실기기 검증, 서버 발송 계약, iOS 연동 재개 조건을 추적합니다. |
 | 식물 상세 보충 조회 #366 | [이름·장소 조회 장애 복구](plant-detail-enrichment-resilience.md) | 개발 서버와 Android 기기에서 재시도, 공유 장소 권한, 수정·삭제 가능 여부를 확인합니다. |
 | 회원탈퇴 | [전체 장소 탈퇴와 계정 탈퇴 재시도](account-withdrawal-retry.md) | 재시도 동작과 실제 dev API·기기 QA를 추적합니다. |
 
