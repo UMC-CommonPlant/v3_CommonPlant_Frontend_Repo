@@ -12,6 +12,7 @@ import 'package:commonplant_frontend/features/place/presentation/providers/place
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
 import 'package:commonplant_frontend/features/plant/domain/repositories/plant_repository.dart';
 import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
+import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
 import 'package:commonplant_frontend/shared/widgets/common_watering_button.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -22,9 +23,35 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../helpers/test_app.dart';
 import '../../../../helpers/test_viewport.dart';
+import '../../../../helpers/text_layout.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
+  for (final scale in [1.3, 1.5, 2.0]) {
+    testWidgets('장소 카드의 물주기 버튼과 날짜가 카드 안에 남는다 ($scale)', (tester) async {
+      await configureTextLayout(tester, scale: scale);
+      await tester.pumpWidget(
+        buildPageTestApp(const PlaceDetailPage(placeId: 'place-1')),
+      );
+      await tester.pumpAndSettle();
+
+      final card = find.byType(CommonPlacePlantCard).first;
+      final button = find.byType(CommonWateringButton);
+      final date = find.text('2022.11.20').first;
+      final bounds = tester.getRect(card);
+      expect(bounds.contains(tester.getRect(button).bottomRight), isTrue);
+      expect(bounds.contains(tester.getRect(date).bottomRight), isTrue);
+      expect(tester.getRect(date).overlaps(tester.getRect(button)), isFalse);
+      expect(tester.takeException(), isNull);
+
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('마지막 물주기'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('리더는 FAB에서 장소 수정 액션을 확인할 수 있다', (tester) async {
     await tester.pumpWidget(
       buildPageTestApp(
