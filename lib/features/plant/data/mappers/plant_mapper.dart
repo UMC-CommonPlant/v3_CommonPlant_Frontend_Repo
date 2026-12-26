@@ -1,6 +1,21 @@
+import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/api_response_parser.dart';
+import 'package:commonplant_frontend/core/network/paged_list.dart';
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_summary.dart';
+
+Future<List<PlantSummary>> plantSummariesFromPages({
+  required int startPage,
+  required int size,
+  required Future<Object?> Function(int page) fetch,
+}) => fetchPagedList<PlantSummary>(
+  startPage: startPage,
+  size: size,
+  fetch: fetch,
+  parse: plantSummariesFromResponse,
+  idOf: (plant) => plant.id,
+  context: '식물 목록 조회',
+);
 
 List<PlantSummary> plantSummariesFromResponse(Object? data) {
   final items = jsonListFromResponse(data, context: '식물 목록 조회');
@@ -25,7 +40,9 @@ PlantEditInfo plantEditInfoFromResponse(Object? data) {
 
 PlantSummary plantSummaryFromJson(JsonMap json) {
   return PlantSummary(
-    id: readRequiredString(json, const ['id', 'plantId'], '식물 ID'),
+    id:
+        readConsistentId(json, const ['id', 'plantId']) ??
+        (throw const ApiException(message: '식물 ID가 없습니다.')),
     name: readRequiredString(json, const ['nickname', 'name'], '식물 이름'),
     placeId: readOptionalString(json, const ['placeId', 'placeCode']),
     placeName: readOptionalString(json, const ['placeName']),
@@ -37,24 +54,31 @@ PlantSummary plantSummaryFromJson(JsonMap json) {
   );
 }
 
+String? plantDisplayNameFromJson(JsonMap json) => readNonBlankString(
+  json,
+  const ['nickname', 'name', 'scientificNameKo', 'scientificNameEn'],
+);
+
 PlantDetail plantDetailFromJson(
   JsonMap json, {
   required String fallbackId,
   String? fallbackPlaceId,
+  String? fallbackName,
+  bool nameLookupFailed = false,
 }) {
+  final name = plantDisplayNameFromJson(json) ?? fallbackName;
+  if (name == null || name.trim().isEmpty) {
+    throw const ApiException(message: '식물 이름을 확인할 수 없습니다.');
+  }
   return PlantDetail(
-    id: readOptionalString(json, const ['id', 'plantId']) ?? fallbackId,
-    name: readRequiredString(json, const [
-      'nickname',
-      'name',
-      'scientificNameKo',
-      'scientificNameEn',
-    ], '식물 이름'),
+    id: readConsistentId(json, const ['id', 'plantId']) ?? fallbackId,
+    name: name.trim(),
+    nameLookupFailed: nameLookupFailed,
     placeId:
         readOptionalString(json, const ['placeId', 'placeCode']) ??
         fallbackPlaceId,
     placeName: readOptionalString(json, const ['placeName']),
-    species: readOptionalString(json, const [
+    species: readNonBlankString(json, const [
       'scientificNameEn',
       'scientificNameKo',
       'species',

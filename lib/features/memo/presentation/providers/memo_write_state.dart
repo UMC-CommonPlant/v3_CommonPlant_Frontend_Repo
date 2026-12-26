@@ -1,3 +1,5 @@
+import 'package:commonplant_frontend/features/image/data/models/selected_image.dart';
+
 const int memoWriteMaxContentLength = 200;
 const int memoWriteMaxPhotoCount = 1;
 
@@ -10,6 +12,13 @@ class MemoWriteState {
     required this.hasPhoto,
     required this.submitStatus,
     this.errorMessage,
+    this.isPicking = false,
+    this.selectedImage,
+    this.imageKey,
+    this.imageUrl,
+    this.imageAsset,
+    this.isLoading = false,
+    this.loadFailed = false,
   });
 
   const MemoWriteState.initial(String plantId)
@@ -20,6 +29,13 @@ class MemoWriteState {
         submitStatus: MemoWriteSubmitStatus.idle,
       );
 
+  final bool isPicking;
+  final SelectedImage? selectedImage;
+  final String? imageKey;
+  final String? imageUrl;
+  final String? imageAsset;
+  final bool isLoading;
+  final bool loadFailed;
   final String plantId;
   final String content;
   final bool hasPhoto;
@@ -28,11 +44,34 @@ class MemoWriteState {
 
   bool get isSubmitting => submitStatus == MemoWriteSubmitStatus.submitting;
 
-  bool get canSubmit => content.trim().isNotEmpty && !isSubmitting;
+  bool get canSubmit =>
+      canEdit &&
+      content.trim().isNotEmpty &&
+      content.trim().length <= memoWriteMaxContentLength &&
+      !missingImageKey;
+
+  bool get canEdit =>
+      !isPicking &&
+      !isLoading &&
+      !loadFailed &&
+      !isSubmitting &&
+      submitStatus != MemoWriteSubmitStatus.success;
+
+  bool get hasOriginalPhoto => imageKey != null || imageUrl != null;
+
+  bool get keepsOriginal =>
+      hasOriginalPhoto && hasPhoto && selectedImage == null;
+
+  bool get missingImageKey => keepsOriginal && imageKey == null;
+
+  bool get canRestorePhoto => hasOriginalPhoto && !keepsOriginal;
 
   MemoWriteState copyWith({
     String? content,
     bool? hasPhoto,
+    bool? isPicking,
+    SelectedImage? selectedImage,
+    bool clearSelection = false,
     MemoWriteSubmitStatus? submitStatus,
     String? errorMessage,
     bool clearErrorMessage = false,
@@ -41,6 +80,15 @@ class MemoWriteState {
       plantId: plantId,
       content: content ?? this.content,
       hasPhoto: hasPhoto ?? this.hasPhoto,
+      isPicking: isPicking ?? this.isPicking,
+      isLoading: isLoading,
+      loadFailed: loadFailed,
+      selectedImage: clearSelection
+          ? null
+          : selectedImage ?? this.selectedImage,
+      imageKey: imageKey,
+      imageUrl: imageUrl,
+      imageAsset: clearSelection ? null : imageAsset,
       submitStatus: submitStatus ?? this.submitStatus,
       errorMessage: clearErrorMessage
           ? null

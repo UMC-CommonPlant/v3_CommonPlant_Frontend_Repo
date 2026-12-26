@@ -126,6 +126,19 @@ void main() {
       isFalse,
     );
 
+    for (final name in ['abc1', '닉네임!', '테스트🌱', '  ']) {
+      controller.updateName(name);
+      expect(
+        container.read(userProfileEditControllerProvider(args)).canSubmit,
+        isFalse,
+      );
+      expect(await controller.submit(), isFalse);
+    }
+    controller.updateName('Green 새싹');
+    expect(
+      container.read(userProfileEditControllerProvider(args)).canSubmit,
+      isTrue,
+    );
     controller.updateName('한');
 
     expect(

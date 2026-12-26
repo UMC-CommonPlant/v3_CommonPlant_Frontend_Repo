@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
+import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/features/plant/presentation/models/plant_detail_view_data.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_delete_controller.dart';
@@ -14,6 +16,7 @@ import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_h
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_info_section.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_memo_preview_section.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_state_view.dart';
+import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
 import 'package:flutter/material.dart';
@@ -46,6 +49,7 @@ class PlantDetailPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final request = (plantId: plantId, placeCode: placeId);
     final detailState = ref.watch(plantDetailViewProvider(request));
+    void retry() => ref.read(retryPlantDetailProvider)(request);
 
     return detailState.when(
       data: (detail) {
@@ -57,14 +61,14 @@ class PlantDetailPage extends ConsumerWidget {
           );
         }
 
-        return _buildScaffold(context, ref, detail);
+        return _buildScaffold(context, ref, detail, retry);
       },
       error: (error, stackTrace) => PlantStateScaffold(
         title: 'My plant',
         statusTitle: '식물 정보를 불러오지 못했어요',
         message: '잠시 후 다시 시도해 주세요',
         actionLabel: '다시 시도',
-        onAction: () => invalidatePlantDetailView(ref, request),
+        onAction: retry,
       ),
       loading: () => const PlantStateScaffold(
         title: 'My plant',
@@ -115,6 +119,7 @@ class PlantDetailPage extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     PlantDetailViewData detail,
+    VoidCallback onRetry,
   ) {
     return CommonScaffold(
       title: 'My plant',
@@ -136,6 +141,10 @@ class PlantDetailPage extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (detail.hasLookupFailure)
+              PlantDetailContentWidth(
+                child: _LookupRetry(detail: detail, onRetry: onRetry),
+              ),
             PlantDetailContentWidth(
               child: PlantHero(
                 placeName: detail.placeName,
@@ -152,12 +161,18 @@ class PlantDetailPage extends ConsumerWidget {
               startDate: detail.startDate,
               lastWateredDate: detail.lastWateredDate,
             ),
-            MemoPreviewSection(
-              plantId: plantId,
-              memos: detail.memos,
-              representativeMemo: detail.representativeMemo,
-              supportsActions: detail.supportsMemoActions,
-            ),
+            if (ref.watch(useRemoteApiProvider))
+              RemoteMemoPreviewSection(
+                plantId: plantId,
+                representativeMemo: detail.representativeMemo,
+              )
+            else
+              MemoPreviewSection(
+                plantId: plantId,
+                memos: detail.memos,
+                representativeMemo: detail.representativeMemo,
+                supportsActions: detail.supportsMemoActions,
+              ),
             PlantInfoSection(
               wateringCycleLabel: detail.wateringCycleLabel,
               plantInfo: detail.plantInfo,
@@ -165,6 +180,46 @@ class PlantDetailPage extends ConsumerWidget {
             const SizedBox(height: 82),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _LookupRetry extends StatelessWidget {
+  const _LookupRetry({required this.detail, required this.onRetry});
+
+  final PlantDetailViewData detail;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final message = switch ((
+      detail.nameLookupFailed,
+      detail.placeLookupFailed,
+    )) {
+      (true, true) => '식물 이름과 장소 정보를 불러오지 못했어요',
+      (true, false) => '식물 이름을 불러오지 못했어요',
+      _ => '장소 정보를 불러오지 못했어요',
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: AppTextStyles.size14Medium.copyWith(
+              color: AppColors.textBody,
+            ),
+          ),
+          CommonButton.text(
+            label: '다시 시도',
+            onPressed: onRetry,
+            size: CommonButtonSize.medium,
+            foregroundColor: AppColors.brandStrong,
+          ),
+        ],
       ),
     );
   }

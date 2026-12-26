@@ -83,6 +83,9 @@ class PlantFormPage extends ConsumerWidget {
 
     if (!formState.isEdit) {
       return PlantCreateScaffold(
+        name: formState.currentName,
+        nameErrorMessage: formState.nameErrorMessage,
+        onNameChanged: controller.updateName,
         imageField: CommonFormImageField(
           isCircular: false,
           imageProvider: formState.selectedImage != null

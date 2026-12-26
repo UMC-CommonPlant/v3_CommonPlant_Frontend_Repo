@@ -240,9 +240,12 @@ Widget _buildRoutePage(AppRouteSpec route, GoRouterState state) {
         role: placeDetailRoleFromQuery(_queryParameter(state, 'role')),
       ),
     ),
-    AppRouteNames.plantSearch => const PlantSearchPage(),
+    AppRouteNames.plantSearch => PlantSearchPage(
+      placeId: _queryParameter(state, 'placeId'),
+    ),
     AppRouteNames.plantCreateDetails => PlantFormPage(
       initialPlantName: _queryParameter(state, 'name'),
+      placeId: _queryParameter(state, 'placeId'),
     ),
     AppRouteNames.plantEdit => _buildWithRequiredPathParameter(
       route: route,
@@ -257,7 +260,10 @@ Widget _buildRoutePage(AppRouteSpec route, GoRouterState state) {
       route: route,
       state: state,
       parameterName: 'plantId',
-      builder: (plantId) => MemoWritePage(plantId: plantId),
+      builder: (plantId) => MemoWritePage(
+        plantId: plantId,
+        memoId: _queryParameter(state, 'memoId'),
+      ),
     ),
     AppRouteNames.memoList => _buildWithRequiredPathParameter(
       route: route,

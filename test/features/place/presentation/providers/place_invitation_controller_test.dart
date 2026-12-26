@@ -2,8 +2,10 @@ import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/features/friend/data/datasources/friend_remote_data_source.dart';
 import 'package:commonplant_frontend/features/friend/data/dtos/friend_requests.dart';
 import 'package:commonplant_frontend/features/friend/data/repositories/friend_repository.dart';
+import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_invitation.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_invitation_controller.dart';
+import 'package:commonplant_frontend/features/plant/presentation/providers/plant_list_provider.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -79,6 +81,8 @@ void main() {
     final container = _remoteContainer(dataSource);
     addTearDown(container.dispose);
 
+    await container.read(userPlaceSummariesProvider.future);
+    await container.read(remotePlantListProvider.future);
     await container.read(remotePlaceInvitationsProvider.future);
     final invitation = container
         .read(placeInvitationsProvider)
@@ -90,6 +94,9 @@ void main() {
         .accept(invitation.id, friendId: invitation.friendId);
     await container.read(remotePlaceInvitationsProvider.future);
 
+    await container.read(userPlaceSummariesProvider.future);
+    await container.read(remotePlantListProvider.future);
+    expect([dataSource.placesReads, dataSource.plantReads], [2, 2]);
     expect(dataSource.acceptedFriendId, 41);
     expect(container.read(placeInvitationsProvider).requireValue, isEmpty);
     expect(container.read(placeInvitationRequestCountProvider).value, 0);
@@ -100,6 +107,8 @@ void main() {
     final container = _remoteContainer(dataSource);
     addTearDown(container.dispose);
 
+    await container.read(userPlaceSummariesProvider.future);
+    await container.read(remotePlantListProvider.future);
     await container.read(remotePlaceInvitationsProvider.future);
     final invitation = container
         .read(placeInvitationsProvider)
@@ -111,6 +120,9 @@ void main() {
         .delete(invitation.id, friendId: invitation.friendId);
 
     final state = container.read(placeInvitationControllerProvider);
+    await container.read(userPlaceSummariesProvider.future);
+    await container.read(remotePlantListProvider.future);
+    expect([dataSource.placesReads, dataSource.plantReads], [1, 1]);
     expect(state.resultFor(invitation.id), isNull);
     expect(state.isSubmitting(invitation.id), isFalse);
     expect(state.actionErrorMessage, '친구 요청을 처리하지 못했어요');
@@ -118,12 +130,20 @@ void main() {
   });
 }
 
-ProviderContainer _remoteContainer(FriendRemoteDataSource dataSource) {
+ProviderContainer _remoteContainer(_FakeFriendRemoteDataSource dataSource) {
   return ProviderContainer(
     overrides: [
       authenticatedUserDataSession,
       useRemoteApiProvider.overrideWithValue(true),
       friendRemoteDataSourceProvider.overrideWithValue(dataSource),
+      userPlaceSummariesProvider.overrideWith((ref) async {
+        dataSource.placesReads++;
+        return [];
+      }),
+      remotePlantListProvider.overrideWith((ref) async {
+        dataSource.plantReads++;
+        return [];
+      }),
     ],
   );
 }
@@ -132,6 +152,7 @@ class _FakeFriendRemoteDataSource extends FriendRemoteDataSource {
   _FakeFriendRemoteDataSource({this.shouldFailDecision = false}) : super(Dio());
 
   final bool shouldFailDecision;
+  int placesReads = 0, plantReads = 0;
   int? acceptedFriendId;
   bool _resolved = false;
 

@@ -5,13 +5,62 @@ import 'package:commonplant_frontend/core/theme/app_radius.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
+import 'package:commonplant_frontend/features/memo/presentation/providers/memo_list_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/models/plant_detail_view_data.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_detail_content_width.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_memo_card.dart';
 import 'package:commonplant_frontend/shared/widgets/common_svg_icon.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
+class RemoteMemoPreviewSection extends ConsumerWidget {
+  const RemoteMemoPreviewSection({
+    super.key,
+    required this.plantId,
+    this.representativeMemo,
+  });
+  final String plantId;
+  final String? representativeMemo;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = recentMemosProvider(plantId);
+    final recent = ref.watch(provider).unwrapPrevious();
+    final memos = recent.asData?.value ?? const <MemoItem>[];
+    return MemoPreviewSection(
+      plantId: plantId,
+      memos: [
+        for (final item in memos)
+          PlantDetailMemoItem(
+            author: item.author,
+            content: item.content,
+            dateLabel: item.dateLabel,
+            avatarUrl: item.avatarUrl,
+            thumbnailUrl: item.imageUrl,
+          ),
+      ],
+      status: recent.when(
+        loading: () => const Center(
+          child: CircularProgressIndicator(semanticsLabel: '최근 메모 불러오는 중'),
+        ),
+        error: (_, _) => Column(
+          children: [
+            if (representativeMemo != null)
+              _RemoteMemoSummary(representativeMemo: representativeMemo),
+            TextButton(
+              onPressed: () => ref.invalidate(provider),
+              child: const Text('최근 메모 다시 불러오기'),
+            ),
+          ],
+        ),
+        data: (items) =>
+            items.isEmpty ? const Center(child: Text('아직 작성된 메모가 없어요')) : null,
+      ),
+    );
+  }
+}
 
 class MemoPreviewSection extends StatelessWidget {
   const MemoPreviewSection({
@@ -20,12 +69,14 @@ class MemoPreviewSection extends StatelessWidget {
     required this.memos,
     this.representativeMemo,
     this.supportsActions = true,
+    this.status,
   });
 
   final String plantId;
   final List<PlantDetailMemoItem> memos;
   final String? representativeMemo;
   final bool supportsActions;
+  final Widget? status;
 
   @override
   Widget build(BuildContext context) {
@@ -44,20 +95,21 @@ class MemoPreviewSection extends StatelessWidget {
                     : null,
               ),
               if (supportsActions) ...[
-                SizedBox(
-                  height: AppSizes.memoCardHeight,
-                  child: ListView.separated(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.x20,
+                status ??
+                    SizedBox(
+                      height: AppSizes.memoCardHeight,
+                      child: ListView.separated(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.x20,
+                        ),
+                        scrollDirection: Axis.horizontal,
+                        itemBuilder: (context, index) =>
+                            _PlantMemoCard(memo: memos[index]),
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(width: AppSpacing.x8),
+                        itemCount: memos.length,
+                      ),
                     ),
-                    scrollDirection: Axis.horizontal,
-                    itemBuilder: (context, index) =>
-                        _PlantMemoCard(memo: memos[index]),
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(width: AppSpacing.x8),
-                    itemCount: memos.length,
-                  ),
-                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.x20,
@@ -195,10 +247,22 @@ class _PlantMemoCard extends StatelessWidget {
       author: memo.author,
       content: memo.content,
       dateLabel: memo.dateLabel,
-      avatar: memo.avatarAsset == null
+      avatar: memo.avatarUrl != null
+          ? Image.network(
+              memo.avatarUrl!,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => const _EmptyAvatar(),
+            )
+          : memo.avatarAsset == null
           ? const _EmptyAvatar()
           : Image.asset(memo.avatarAsset!, fit: BoxFit.cover),
-      thumbnail: memo.thumbnailAsset == null
+      thumbnail: memo.thumbnailUrl != null
+          ? Image.network(
+              memo.thumbnailUrl!,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => const _EmptyThumbnail(),
+            )
+          : memo.thumbnailAsset == null
           ? const _EmptyThumbnail()
           : Image.asset(memo.thumbnailAsset!, fit: BoxFit.cover),
     );

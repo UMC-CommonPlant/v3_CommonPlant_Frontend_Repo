@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_radius.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
@@ -19,7 +20,7 @@ class UserSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final notificationsEnabled = ref.watch(userNotificationSettingProvider);
+    final remote = ref.watch(useRemoteApiProvider);
     final accountState = ref.watch(userAccountControllerProvider);
 
     return CommonScaffold(
@@ -38,10 +39,14 @@ class UserSettingsPage extends ConsumerWidget {
           children: [
             const _SettingsSectionTitle('알람설정'),
             _NotificationSettingCard(
-              isEnabled: notificationsEnabled,
-              onChanged: ref
-                  .read(userNotificationSettingProvider.notifier)
-                  .setEnabled,
+              isEnabled: remote
+                  ? false
+                  : ref.watch(userNotificationSettingProvider),
+              onChanged: remote
+                  ? null
+                  : ref
+                        .read(userNotificationSettingProvider.notifier)
+                        .setEnabled,
             ),
             const SizedBox(height: AppSpacing.x16),
             const _SettingsDivider(),
@@ -135,7 +140,7 @@ class _NotificationSettingCard extends StatelessWidget {
   });
 
   final bool isEnabled;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -164,7 +169,9 @@ class _NotificationSettingCard extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.x4),
                     Text(
-                      '물주기 및 식물의 상태를 알려드려요',
+                      onChanged == null
+                          ? '알림 설정은 준비 중이에요.'
+                          : '물주기 및 식물의 상태를 알려드려요',
                       style: AppTextStyles.size12Medium.copyWith(
                         color: AppColors.brandStrong,
                       ),
@@ -173,20 +180,21 @@ class _NotificationSettingCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.x12),
-              Transform.scale(
-                scale: _settingsSwitchScale,
-                alignment: Alignment.centerRight,
-                transformHitTests: false,
-                child: Switch(
-                  value: isEnabled,
-                  onChanged: onChanged,
-                  activeTrackColor: AppColors.brandStrong,
-                  inactiveTrackColor: AppColors.borderDefault,
-                  trackOutlineColor: const WidgetStatePropertyAll(
-                    Colors.transparent,
+              if (onChanged != null)
+                Transform.scale(
+                  scale: _settingsSwitchScale,
+                  alignment: Alignment.centerRight,
+                  transformHitTests: false,
+                  child: Switch(
+                    value: isEnabled,
+                    onChanged: onChanged,
+                    activeTrackColor: AppColors.brandStrong,
+                    inactiveTrackColor: AppColors.borderDefault,
+                    trackOutlineColor: const WidgetStatePropertyAll(
+                      Colors.transparent,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

@@ -1,3 +1,4 @@
+import 'package:commonplant_frontend/shared/forms/profile_nickname.dart';
 import 'package:commonplant_frontend/shared/widgets/common_text_field.dart';
 import 'package:flutter/material.dart';
 
@@ -49,7 +50,7 @@ class _UserProfileNameFieldState extends State<UserProfileNameField> {
     return CommonTextField(
       controller: _controller,
       hintText: '이름을 입력해 주세요',
-      maxLength: 10,
+      maxLength: profileNicknameMaxLength,
       onChanged: widget.onChanged,
       validator: (value, isFocused) {
         final serverErrorMessage = widget.serverErrorMessage;
@@ -59,22 +60,16 @@ class _UserProfileNameFieldState extends State<UserProfileNameField> {
             helperText: serverErrorMessage,
           );
         }
-        return _validateName(value, isFocused);
+        final error = value.trim().isEmpty
+            ? null
+            : validateProfileNickname(value);
+        return CommonTextFieldValidation(
+          state: error == null
+              ? CommonTextFieldState.normal
+              : CommonTextFieldState.error,
+          helperText: error,
+        );
       },
     );
   }
-}
-
-CommonTextFieldValidation _validateName(String value, bool isFocused) {
-  final normalizedName = value.trim();
-
-  if (normalizedName.isEmpty ||
-      (normalizedName.length >= 2 && normalizedName.length <= 10)) {
-    return const CommonTextFieldValidation(state: CommonTextFieldState.normal);
-  }
-
-  return const CommonTextFieldValidation(
-    state: CommonTextFieldState.error,
-    helperText: '2~10자의 이름으로 입력해 주세요',
-  );
 }

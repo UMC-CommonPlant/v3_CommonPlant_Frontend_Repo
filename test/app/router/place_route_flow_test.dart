@@ -350,6 +350,26 @@ void main() {
     expect(find.text('장소의 이름을 입력해 주세요'), findsOneWidget);
   });
 
+  testWidgets('친구 추가를 취소하면 생성 폼 대신 홈으로 돌아간다', (tester) async {
+    final router = createAppRouter(initialLocation: AppRoutePaths.home);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(buildCommonPlantRouterTestApp(router));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('장소 추가하기'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '옥상 정원');
+    await tester.pump();
+    await tester.ensureVisible(find.text('다음'));
+    await tester.tap(find.text('다음'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('취소'));
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(find.text('My place'), findsOneWidget);
+    expect(find.text('옥상 정원'), findsOneWidget);
+    expect(find.text('다음'), findsNothing);
+  });
+
   testWidgets('장소 등록 다음 단계 후 홈에 장소가 추가되고 식물 추가가 활성화된다', (
     WidgetTester tester,
   ) async {
@@ -416,7 +436,7 @@ void main() {
     await tester.tap(find.text('몬스테라 델리오사'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), '7');
+    await tester.enterText(find.byType(TextField).last, '7');
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('등록'));

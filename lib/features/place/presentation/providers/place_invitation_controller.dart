@@ -5,8 +5,10 @@ import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/friend/data/dtos/friend_requests.dart';
 import 'package:commonplant_frontend/features/friend/data/repositories/friend_repository.dart';
 import 'package:commonplant_frontend/features/friend/domain/entities/friend_invitation.dart';
+import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/fixtures/place_invitation_fixture.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_invitation.dart';
+import 'package:commonplant_frontend/features/plant/presentation/providers/plant_list_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final remotePlaceInvitationsProvider =
@@ -129,6 +131,10 @@ class PlaceInvitationController extends Notifier<PlaceInvitationState> {
       if (!isCurrentUserDataSession(requestRef, session)) return;
       _setResult(invitationId, result);
       ref.invalidate(remotePlaceInvitationsProvider);
+      if (result == PlaceInvitationResult.accepted) {
+        ref.invalidate(userPlaceSummariesProvider);
+        ref.invalidate(remotePlantListProvider);
+      }
     } catch (error) {
       if (!isCurrentUserDataSession(requestRef, session)) return;
       _setActionFailure(

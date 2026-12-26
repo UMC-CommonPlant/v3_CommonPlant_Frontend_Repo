@@ -1,9 +1,12 @@
+import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/core/network/api_response_parser.dart';
 import 'package:commonplant_frontend/features/plant/data/datasources/plant_remote_data_source.dart';
 import 'package:commonplant_frontend/features/plant/data/dtos/plant_requests.dart';
 import 'package:commonplant_frontend/features/plant/data/mappers/plant_mapper.dart';
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_summary.dart';
 import 'package:commonplant_frontend/features/plant/domain/repositories/plant_repository.dart';
+import 'package:commonplant_frontend/features/plant/plant_detail_lookup.dart';
 import 'package:dio/dio.dart';
 
 class PlantRepositoryImpl implements PlantRepository {
@@ -12,10 +15,12 @@ class PlantRepositoryImpl implements PlantRepository {
   final PlantRemoteDataSource _remoteDataSource;
 
   @override
-  Future<List<PlantSummary>> fetchPlants({int page = 0, int size = 20}) async {
-    final data = await _remoteDataSource.getPlants(page: page, size: size);
-
-    return plantSummariesFromResponse(data);
+  Future<List<PlantSummary>> fetchPlants({int page = 0, int size = 20}) {
+    return plantSummariesFromPages(
+      startPage: page,
+      size: size,
+      fetch: (index) => _remoteDataSource.getPlants(page: index, size: size),
+    );
   }
 
   @override
@@ -44,7 +49,28 @@ class PlantRepositoryImpl implements PlantRepository {
   Future<PlantDetail> fetchPlant({required String plantId}) async {
     final data = await _remoteDataSource.getPlant(plantId: plantId);
 
-    return plantDetailFromResponse(data, fallbackId: plantId);
+    final json = unwrapJsonObject(data, context: '식물 상세 조회');
+    // 상세 응답은 애칭을 생략할 수 있다. 같은 식물로 확인될 때만 보충한다.
+    String? nickname;
+    var nameLookupFailed = false;
+    if (plantDisplayNameFromJson(json) == null &&
+        readConsistentId(json, const ['plantId', 'id']) == plantId) {
+      try {
+        nickname = (await fetchPlantEditInfo(plantId: plantId)).name;
+      } on ApiException catch (error) {
+        if (!canSkipPlantDetailLookup(error)) {
+          rethrow;
+        }
+        nickname = '이름을 불러오지 못한 식물';
+        nameLookupFailed = true;
+      }
+    }
+    return plantDetailFromJson(
+      json,
+      fallbackId: plantId,
+      fallbackName: nickname,
+      nameLookupFailed: nameLookupFailed,
+    );
   }
 
   @override

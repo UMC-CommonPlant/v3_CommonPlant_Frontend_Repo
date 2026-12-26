@@ -123,6 +123,9 @@ class PlantEditScaffold extends StatelessWidget {
 
 class PlantCreateScaffold extends StatelessWidget {
   const PlantCreateScaffold({
+    required this.name,
+    required this.onNameChanged,
+    this.nameErrorMessage,
     required this.places,
     required this.selectedPlaceId,
     required this.lastWateredDate,
@@ -142,6 +145,9 @@ class PlantCreateScaffold extends StatelessWidget {
   });
 
   final Widget? imageField;
+  final String name;
+  final String? nameErrorMessage;
+  final ValueChanged<String> onNameChanged;
   final List<PlantRegistrationPlace> places;
   final String? selectedPlaceId;
   final String? lastWateredDate;
@@ -189,6 +195,12 @@ class PlantCreateScaffold extends StatelessWidget {
                         Center(child: imageField),
                         const SizedBox(height: AppSpacing.x32),
                       ],
+                      PlantNameField(
+                        name: name,
+                        serverErrorMessage: nameErrorMessage,
+                        onChanged: onNameChanged,
+                      ),
+                      const SizedBox(height: AppSpacing.x24),
                       PlantPlacePicker(
                         places: places,
                         selectedPlaceId: selectedPlaceId,

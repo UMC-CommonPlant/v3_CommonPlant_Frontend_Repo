@@ -5,6 +5,7 @@ import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/core/theme/app_theme_tokens.dart';
+import 'package:commonplant_frontend/shared/widgets/common_card_image.dart';
 import 'package:commonplant_frontend/shared/widgets/common_svg_icon.dart';
 import 'package:flutter/material.dart';
 
@@ -39,12 +40,19 @@ class CommonPlantCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: tokens.surfaceMuted,
-                image: imageProvider != null
-                    ? DecorationImage(image: imageProvider!, fit: BoxFit.cover)
-                    : null,
+            ColoredBox(
+              color: tokens.surfaceMuted,
+              child: CommonCardImage(
+                image: imageProvider,
+                placeholder: Center(
+                  child:
+                      placeholder ??
+                      const CommonSvgIcon(
+                        AppIconAssets.plantEmpty,
+                        height: AppSizes.plantEmptyIconHeight,
+                        semanticsLabel: '식물 기본 이미지',
+                      ),
+                ),
               ),
             ),
             Positioned(
@@ -59,16 +67,6 @@ class CommonPlantCard extends StatelessWidget {
                 ),
               ),
             ),
-            if (imageProvider == null)
-              Center(
-                child:
-                    placeholder ??
-                    const CommonSvgIcon(
-                      AppIconAssets.plantEmpty,
-                      height: AppSizes.plantEmptyIconHeight,
-                      semanticsLabel: '식물 기본 이미지',
-                    ),
-              ),
           ],
         ),
       ),
@@ -168,29 +166,23 @@ class CommonPlacePlantCard extends StatelessWidget {
                         key: const ValueKey('place-plant-card-thumbnail'),
                         width: imageWidth,
                         height: imageHeight,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: tokens.surfaceMuted,
-                            image: imageProvider != null
-                                ? DecorationImage(
-                                    image: imageProvider!,
-                                    fit: BoxFit.cover,
-                                  )
-                                : null,
+                        child: ColoredBox(
+                          color: tokens.surfaceMuted,
+                          child: CommonCardImage(
+                            image: imageProvider,
+                            placeholder:
+                                placeholder ??
+                                ColoredBox(
+                                  color: tokens.surfaceAlt,
+                                  child: const Center(
+                                    child: CommonSvgIcon(
+                                      AppIconAssets.plantEmpty,
+                                      height: AppSizes.plantEmptyIconHeight,
+                                      semanticsLabel: '식물 기본 이미지',
+                                    ),
+                                  ),
+                                ),
                           ),
-                          child: imageProvider == null
-                              ? placeholder ??
-                                    ColoredBox(
-                                      color: tokens.surfaceAlt,
-                                      child: Center(
-                                        child: CommonSvgIcon(
-                                          AppIconAssets.plantEmpty,
-                                          height: AppSizes.plantEmptyIconHeight,
-                                          semanticsLabel: '식물 기본 이미지',
-                                        ),
-                                      ),
-                                    )
-                              : null,
                         ),
                       ),
                     ),

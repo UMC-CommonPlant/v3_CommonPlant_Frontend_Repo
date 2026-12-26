@@ -1,5 +1,6 @@
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_remote_provider.dart';
 import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_detail_remote_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_form_edit_provider.dart';
@@ -28,7 +29,7 @@ class PlantDeleteController extends Notifier<FormSubmitState> {
     }
 
     if (!ref.read(useRemoteApiProvider)) {
-      state = const FormSubmitState.idle();
+      state = const FormSubmitState.failure('연습 모드에서는 식물을 삭제할 수 없어요.');
       return false;
     }
 
@@ -50,6 +51,7 @@ class PlantDeleteController extends Notifier<FormSubmitState> {
           .deletePlant(plantId: plantId, placeCode: effectivePlaceCode);
       if (!isCurrentUserDataSession(requestRef, session)) return false;
       ref.invalidate(remotePlantListProvider);
+      ref.invalidate(placeDetailProvider(effectivePlaceCode));
       ref.invalidate(remotePlantDetailProvider(plantId));
       ref.invalidate(remotePlantEditInfoProvider(plantId));
       state = const FormSubmitState.idle();

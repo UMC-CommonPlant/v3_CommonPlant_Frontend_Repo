@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
+import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_remote_provider.dart';
 import 'package:commonplant_frontend/features/plant/domain/repositories/plant_repository.dart';
 import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/fixtures/plant_registration_place_fixture.dart';
@@ -27,9 +29,22 @@ void main() {
           imageUrl: 'https://example.com/old.png',
         ),
       );
+      var detailReads = 0;
+      final cachedPlace = placeDetailProvider('place-1');
       final container = ProviderContainer(
         overrides: [
           authenticatedUserDataSession,
+          cachedPlace.overrideWith((ref) async {
+            detailReads++;
+            return const PlaceDetail(
+              code: 'place-1',
+              name: '거실',
+              address: '주소',
+              isOwner: true,
+              members: [],
+              plants: [],
+            );
+          }),
           useRemoteApiProvider.overrideWithValue(true),
           plantRepositoryProvider.overrideWithValue(repository),
           plantRegistrationPlaceProvider.overrideWith(
@@ -41,6 +56,7 @@ void main() {
         ],
       );
       addTearDown(container.dispose);
+      await container.read(cachedPlace.future);
       final provider = plantFormControllerProvider(
         PlantFormArgs(
           plantId: edit ? 'plant-1' : null,
@@ -60,6 +76,8 @@ void main() {
       expect(container.read(provider).canSubmit, isTrue);
       expect(await controller.submit(), isNotNull);
       expect(repository.images.single?.contentType.toString(), 'image/png');
+      await container.read(cachedPlace.future);
+      expect(detailReads, 2);
     });
   }
 

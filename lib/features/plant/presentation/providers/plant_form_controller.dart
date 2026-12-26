@@ -54,10 +54,12 @@ class PlantFormController extends Notifier<PlantFormState> {
   final PlantFormArgs args;
 
   int _imageGeneration = 0;
+  String? _preferredPlaceId;
 
   @override
   PlantFormState build() {
     _imageGeneration++;
+    _preferredPlaceId = args.placeId?.trim();
     final useRemoteApi = ref.watch(useRemoteApiProvider);
     if (useRemoteApi) {
       ref.watch(userDataSessionProvider);
@@ -105,16 +107,22 @@ class PlantFormController extends Notifier<PlantFormState> {
     }
 
     ref.listen(plantRegistrationPlaceProvider, (previous, next) {
-      state = _withRegistrationPlaces(state, next, useRemoteApi: useRemoteApi);
+      state = _withRegistrationPlaces(
+        state,
+        next,
+        preferredPlaceId: _preferredPlaceId,
+        useRemoteApi: useRemoteApi,
+      );
     });
 
     return _withRegistrationPlaces(
       PlantFormState.create(
         wateringCycleSupported: !useRemoteApi,
-        plantName: _normalizedInitialPlantName(args.initialPlantName),
+        plantName: args.initialPlantName?.trim() ?? '',
         places: const [],
       ),
       ref.read(plantRegistrationPlaceProvider),
+      preferredPlaceId: _preferredPlaceId,
       useRemoteApi: useRemoteApi,
     );
   }
@@ -165,6 +173,7 @@ class PlantFormController extends Notifier<PlantFormState> {
       return;
     }
 
+    _preferredPlaceId = place.id;
     state = state.copyWith(
       selectedPlaceId: place.id,
       submitState: state.isSubmitting
@@ -284,7 +293,12 @@ class PlantFormController extends Notifier<PlantFormState> {
 
     // 화면 재빌드 전의 콜백도 무효화된 장소 목록으로 등록하지 못하게 한다.
     final places = ref.read(plantRegistrationPlaceProvider);
-    state = _withRegistrationPlaces(state, places, useRemoteApi: true);
+    state = _withRegistrationPlaces(
+      state,
+      places,
+      preferredPlaceId: _preferredPlaceId,
+      useRemoteApi: true,
+    );
   }
 
   Future<PlantFormSubmitResult?> _create(
@@ -295,16 +309,28 @@ class PlantFormController extends Notifier<PlantFormState> {
     final selectedPlace = state.selectedPlace!;
 
     if (ref.read(useRemoteApiProvider)) {
+      final draft = state;
+      // 서버의 소속 목록이 변경된 경우 다른 장소로 자동 등록하지 않는다.
+      ref.invalidate(userPlaceSummariesProvider);
+      final latest = await ref.read(plantRegistrationPlaceProvider.future);
+      if (!isCurrentUserDataSession(requestRef, session)) return null;
+      if (!latest.any((place) => place.id == selectedPlace.id)) {
+        state = state.copyWith(
+          submitState: const FormSubmitState.failure('등록할 장소를 다시 선택해 주세요.'),
+        );
+        return null;
+      }
       await ref
           .read(plantRepositoryProvider)
           .createPlant(
             placeCode: selectedPlace.id,
             nickname: plantName,
-            lastWateredDate: state.currentLastWateredDate,
-            image: state.selectedImage?.toMultipartFile(),
+            lastWateredDate: draft.currentLastWateredDate,
+            image: draft.selectedImage?.toMultipartFile(),
           );
       if (!isCurrentUserDataSession(requestRef, session)) return null;
       ref.invalidate(remotePlantListProvider);
+      ref.invalidate(placeDetailProvider(selectedPlace.id));
     }
 
     ref
@@ -368,6 +394,7 @@ PlantFormState _withRegistrationPlaces(
   PlantFormState state,
   AsyncValue<List<PlantRegistrationPlace>> value, {
   required bool useRemoteApi,
+  required String? preferredPlaceId,
 }) {
   final current = value.unwrapPrevious();
   if (!useRemoteApi) {
@@ -381,7 +408,8 @@ PlantFormState _withRegistrationPlaces(
   return current.when(
     skipLoadingOnRefresh: false,
     skipLoadingOnReload: false,
-    data: (places) => _withLoadedPlaces(state, places),
+    data: (places) =>
+        _withLoadedPlaces(state, places, preferredPlaceId: preferredPlaceId),
     loading: () => state.copyWith(
       loadStatus: PlantFormLoadStatus.loading,
       loadErrorMessage: null,
@@ -399,15 +427,19 @@ PlantFormState _withRegistrationPlaces(
 
 PlantFormState _withLoadedPlaces(
   PlantFormState state,
-  List<PlantRegistrationPlace> places,
-) {
+  List<PlantRegistrationPlace> places, {
+  String? preferredPlaceId,
+}) {
   return state.copyWith(
     loadStatus: places.isEmpty
         ? PlantFormLoadStatus.empty
         : PlantFormLoadStatus.ready,
     loadErrorMessage: null,
     places: places,
-    selectedPlaceId: _effectiveSelectedPlaceId(places, state.selectedPlaceId),
+    selectedPlaceId: _effectiveSelectedPlaceId(
+      places,
+      preferredPlaceId ?? state.selectedPlaceId,
+    ),
   );
 }
 
@@ -415,22 +447,13 @@ String? _effectiveSelectedPlaceId(
   List<PlantRegistrationPlace> places,
   String? selectedPlaceId,
 ) {
-  if (selectedPlaceId != null &&
-      places.any((place) => place.id == selectedPlaceId)) {
-    return selectedPlaceId;
+  if (selectedPlaceId != null && selectedPlaceId.isNotEmpty) {
+    return places.any((place) => place.id == selectedPlaceId)
+        ? selectedPlaceId
+        : null;
   }
 
   return places.isEmpty ? null : places.first.id;
-}
-
-String _normalizedInitialPlantName(String? initialPlantName) {
-  final plantName = initialPlantName?.trim();
-
-  if (plantName == null || plantName.isEmpty) {
-    return '몬스테라 델리오사';
-  }
-
-  return plantName;
 }
 
 String? _normalizedLastWateredDate(String? lastWateredDate) {

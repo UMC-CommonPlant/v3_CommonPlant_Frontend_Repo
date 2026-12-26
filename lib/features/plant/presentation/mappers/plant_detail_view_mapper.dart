@@ -5,6 +5,7 @@ PlantDetailViewData? mapPlantDetailToViewData({
   required PlantDetail detail,
   required String? placeCode,
   required DateTime now,
+  bool placeLookupFailed = false,
 }) {
   if (detail.name.trim().isEmpty) {
     return null;
@@ -20,6 +21,8 @@ PlantDetailViewData? mapPlantDetailToViewData({
     placeCode: _nonBlank(detail.placeId) ?? placeCode,
     placeName: _nonBlank(detail.placeName) ?? '장소 정보 없음',
     name: detail.name.trim(),
+    nameLookupFailed: detail.nameLookupFailed,
+    placeLookupFailed: placeLookupFailed,
     species: _nonBlank(detail.species) ?? '학명 정보 없음',
     imageUrl: _nonBlank(detail.imageUrl),
     imageAsset: null,
@@ -31,7 +34,7 @@ PlantDetailViewData? mapPlantDetailToViewData({
     representativeMemo: _nonBlank(detail.memo),
     plantInfo: _nonBlank(detail.description),
     memos: const [],
-    supportsMemoActions: false,
+    supportsMemoActions: true,
   );
 }
 

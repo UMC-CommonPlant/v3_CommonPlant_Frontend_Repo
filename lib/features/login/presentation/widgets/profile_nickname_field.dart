@@ -1,7 +1,7 @@
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
-import 'package:commonplant_frontend/features/login/presentation/providers/profile_setup_state.dart';
+import 'package:commonplant_frontend/shared/forms/profile_nickname.dart';
 import 'package:flutter/material.dart';
 
 const double _nicknameFieldHeight = 56;

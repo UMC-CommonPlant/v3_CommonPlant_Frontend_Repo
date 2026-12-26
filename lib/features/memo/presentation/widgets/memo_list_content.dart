@@ -62,7 +62,7 @@ class _MemoFeedItem extends StatelessWidget {
         children: [
           Row(
             children: [
-              _MemoAvatar(asset: memo.avatarAsset),
+              _MemoAvatar(asset: memo.avatarAsset, url: memo.avatarUrl),
               const SizedBox(width: AppSpacing.x8),
               Expanded(
                 child: Text(
@@ -74,40 +74,45 @@ class _MemoFeedItem extends StatelessWidget {
                   ),
                 ),
               ),
-              Builder(
-                builder: (anchorContext) {
-                  return Semantics(
-                    button: true,
-                    label: '메모 메뉴 열기: ${memo.author}',
-                    child: ExcludeSemantics(
-                      child: IconButton(
-                        tooltip: '메모 메뉴 열기',
-                        onPressed: () => onOpenMenu(anchorContext),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints.tightFor(
-                          width: AppSizes.iconButtonSize,
-                          height: AppSizes.iconButtonSize,
-                        ),
-                        icon: const Icon(
-                          Icons.more_horiz,
-                          color: AppColors.textStrong,
-                          size: AppSizes.iconMedium,
+              if (memo.mine)
+                Builder(
+                  builder: (anchorContext) {
+                    return Semantics(
+                      button: true,
+                      label: '메모 메뉴 열기: ${memo.author}',
+                      child: ExcludeSemantics(
+                        child: IconButton(
+                          tooltip: '메모 메뉴 열기',
+                          onPressed: () => onOpenMenu(anchorContext),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(
+                            width: AppSizes.iconButtonSize,
+                            height: AppSizes.iconButtonSize,
+                          ),
+                          icon: const Icon(
+                            Icons.more_horiz,
+                            color: AppColors.textStrong,
+                            size: AppSizes.iconMedium,
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                },
-              ),
+                    );
+                  },
+                ),
             ],
           ),
-          if (memo.imageAsset case final imageAsset?) ...[
+          if (memo.imageAsset != null || memo.imageUrl != null) ...[
             const SizedBox(height: AppSpacing.x12),
             ClipRRect(
               borderRadius: BorderRadius.circular(AppRadius.small),
               child: AspectRatio(
                 aspectRatio: 335 / 207,
-                child: Image.asset(
-                  imageAsset,
+                child: Image(
+                  image: memo.imageUrl != null
+                      ? NetworkImage(memo.imageUrl!)
+                      : AssetImage(memo.imageAsset!),
+                  errorBuilder: (_, _, _) =>
+                      const Center(child: Text('사진을 불러오지 못했어요.')),
                   fit: BoxFit.cover,
                   alignment: memo.imageAlignment,
                   semanticLabel: '${memo.author} 메모 사진',
@@ -139,7 +144,8 @@ class _MemoFeedItem extends StatelessWidget {
 }
 
 class _MemoAvatar extends StatelessWidget {
-  const _MemoAvatar({this.asset});
+  const _MemoAvatar({this.asset, this.url});
+  final String? url;
 
   final String? asset;
 
@@ -148,7 +154,13 @@ class _MemoAvatar extends StatelessWidget {
     return ClipOval(
       child: SizedBox.square(
         dimension: AppSizes.memoAvatarSize,
-        child: asset == null
+        child: url != null
+            ? Image.network(
+                url!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const Icon(Icons.person),
+              )
+            : asset == null
             ? const ColoredBox(
                 color: AppColors.borderDefault,
                 child: Center(

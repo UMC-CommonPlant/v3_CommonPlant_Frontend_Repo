@@ -50,6 +50,7 @@ class _PlantNameFieldState extends State<PlantNameField> {
   Widget build(BuildContext context) {
     return CommonTextField(
       controller: _controller,
+      hintText: '식물 애칭을 입력해 주세요',
       maxLength: 10,
       forceFocusedDecoration: true,
       onChanged: widget.onChanged,
