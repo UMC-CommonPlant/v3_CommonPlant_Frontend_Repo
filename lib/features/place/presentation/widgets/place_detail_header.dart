@@ -141,6 +141,7 @@ class _PlaceFriendStrip extends StatelessWidget {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final friend in friends)
             _PlaceFriendMark(friend: friend, profile: friend.toProfile()),
@@ -162,8 +163,8 @@ class _PlaceFriendMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 56,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 56),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -193,13 +194,14 @@ class _PlaceFriendMark extends StatelessWidget {
               ],
             ),
           ),
-          Text(
-            friend.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: AppTextStyles.size12Medium.copyWith(
-              color: AppColors.iconInactive,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x4),
+            child: Text(
+              friend.name,
+              textAlign: TextAlign.center,
+              style: AppTextStyles.size12Medium.copyWith(
+                color: AppColors.iconInactive,
+              ),
             ),
           ),
         ],

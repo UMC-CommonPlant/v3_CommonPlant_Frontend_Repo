@@ -3,11 +3,63 @@ import 'package:commonplant_frontend/features/place/presentation/widgets/place_d
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_detail_header.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_plant_list.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../helpers/golden_test_helper.dart';
+import '../../../../helpers/test_viewport.dart';
+
 void main() {
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('장소 멤버 이름을 생략하지 않고 스크롤해 친구 관리로 이동한다 ($scale)', (tester) async {
+      configureTestViewport(tester, TestViewports.compactWidth);
+      await tester.runAsync(loadGoldenTestFonts);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      const longName = '즐거운우리집초록정원';
+      await tester.pumpWidget(
+        _buildRouterApp(
+          const PlaceDetailHeader(
+            placeId: 'place-1',
+            name: '옥상 정원',
+            address: '서울',
+            friends: [
+              PlaceDetailFriendItem(id: 'owner', name: '커먼맘', isOwner: true),
+              PlaceDetailFriendItem(id: 'mate', name: longName),
+              PlaceDetailFriendItem(id: 'third', name: '베란다 식물집사'),
+              PlaceDetailFriendItem(id: 'fourth', name: '겨울정원'),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      const names = ['커먼맘', longName, '베란다 식물집사', '겨울정원'];
+      for (final name in names) {
+        final paragraph = tester.renderObject<RenderParagraph>(find.text(name));
+        expect(paragraph.didExceedMaxLines, isFalse, reason: name);
+        expect(
+          paragraph.size.width,
+          lessThanOrEqualTo(TestViewports.compactWidth.width - 40),
+        );
+      }
+      final first = tester.getRect(find.text(names.first));
+      final second = tester.getRect(find.text(longName));
+      expect(first.right, lessThan(second.left));
+      expect(first.top, second.top);
+
+      final shortcut = find.bySemanticsLabel('친구 관리');
+      expect(shortcut.hitTestable(), findsNothing);
+      await tester.ensureVisible(shortcut);
+      await tester.pumpAndSettle();
+      await tester.tap(shortcut);
+      await tester.pumpAndSettle();
+      expect(find.text('친구 관리 화면'), findsOneWidget);
+    });
+  }
+
   testWidgets('PlaceDetailHeader는 장소 정보와 친구 관리 이동을 제공한다', (tester) async {
     await tester.pumpWidget(
       _buildRouterApp(
