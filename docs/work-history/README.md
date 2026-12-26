@@ -20,6 +20,7 @@
 | 장소 물주기 #354 | [장소에서 물주기 기록](place-watering-354.md) | 대표 사진 보존, 마지막 물주기 날짜 저장과 재조회, 실제 서버·기기 QA를 추적합니다. |
 | Android 알림 #358 | [Android 물주기 푸시 수신 준비](android-watering-push-358.md) | Firebase 프로젝트·실기기 검증, 서버 발송 계약, iOS 연동 재개 조건을 추적합니다. |
 | 식물 상세 보충 조회 #366 | [이름·장소 조회 장애 복구](plant-detail-enrichment-resilience.md) | 개발 서버와 Android 기기에서 재시도, 공유 장소 권한, 수정·삭제 가능 여부를 확인합니다. |
+| Android 글자 크기 #372 | [친구·홈·장소·식물 화면 잘림](android-text-layout-372.md) | 확대 글자 회귀 검증과 Android 실기기 확인 항목을 추적합니다. |
 | 회원탈퇴 | [전체 장소 탈퇴와 계정 탈퇴 재시도](account-withdrawal-retry.md) | 재시도 동작과 실제 dev API·기기 QA를 추적합니다. |
 
 과거 기록의 수치와 계약은 해당 확인 시점에 적용됩니다. 자동 테스트 통과를 실제 서버·실기기 QA 완료로 계산하지 않습니다.
