@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:commonplant_frontend/app/common_plant_app.dart';
 import 'package:commonplant_frontend/app/router/app_router.dart';
@@ -15,9 +14,11 @@ import 'package:commonplant_frontend/features/login/domain/models/social_auth.da
 import 'package:commonplant_frontend/features/login/presentation/providers/auth_session_controller.dart';
 import 'package:commonplant_frontend/features/login/presentation/providers/login_controller.dart';
 import 'package:commonplant_frontend/features/onboarding/presentation/providers/onboarding_controller.dart';
+import 'package:commonplant_frontend/features/plant/presentation/pages/plant_detail_page.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -25,6 +26,73 @@ import '../../helpers/image_selection.dart';
 import '../../helpers/test_app.dart';
 
 void main() {
+  for (final (description, hasSession, initial) in [
+    ('저장된 세션을 복원하는 중', true, true),
+    ('로그인이 필요한 세션을 확인하는 중', false, true),
+    ('로그인 화면에서 대기 중', false, false),
+  ]) {
+    testWidgets(
+      '$description 받은 물주기 알림은 인증 후 상세를 한 번 열고 홈으로 돌아간다',
+      (tester) async {
+        const channel = MethodChannel('com.plant.common/android_push');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        const message = {
+          'type': 'watering_reminder',
+          'plantId': '19',
+          'placeCode': 'A+B',
+        };
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method != 'takeInitialNotification') return null;
+          return initial ? message : null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+        final store = _RestoringTokenStore();
+        final server = _AuthAdapter()..registered = true;
+        final container = _container(store, server);
+        addTearDown(container.dispose);
+        await _pumpApp(tester, container, settle: false);
+        await tester.pump();
+        await tester.pump();
+        expect(find.byType(PlantDetailPage), findsNothing);
+
+        if (hasSession) {
+          store.accessToken = 'saved-access';
+          store.refreshToken = 'saved-refresh';
+        }
+        store.ready.complete();
+        await tester.pumpAndSettle();
+        if (!initial) {
+          await messenger.handlePlatformMessage(
+            channel.name,
+            channel.codec.encodeMethodCall(
+              const MethodCall('notificationOpened', message),
+            ),
+            null,
+          );
+          await tester.pumpAndSettle();
+        }
+        if (!hasSession) {
+          expect(find.byType(PlantDetailPage), findsNothing);
+          await tester.tap(find.text('카카오로 로그인'));
+          await tester.pumpAndSettle();
+        }
+
+        final detail = tester.widget<PlantDetailPage>(
+          find.byType(PlantDetailPage),
+        );
+        expect(detail.plantId, '19');
+        expect(detail.placeId, 'A+B');
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+        expect(find.byType(HomeScreen), findsOneWidget);
+        expect(find.byType(PlantDetailPage), findsNothing);
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.android}),
+    );
+  }
+
   for (final provider in [
     SocialAuthProvider.kakao,
     SocialAuthProvider.google,
@@ -724,5 +792,15 @@ class _TokenStore implements AuthTokenStore {
   Future<void> clear() async {
     accessToken = null;
     refreshToken = null;
+  }
+}
+
+class _RestoringTokenStore extends _TokenStore {
+  final ready = Completer<void>();
+
+  @override
+  Future<String?> readAccessToken() async {
+    await ready.future;
+    return super.readAccessToken();
   }
 }
