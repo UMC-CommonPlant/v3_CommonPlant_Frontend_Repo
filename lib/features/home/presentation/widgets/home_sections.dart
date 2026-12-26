@@ -24,26 +24,38 @@ class HomeSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        runAlignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppSpacing.x12,
+        runSpacing: AppSpacing.x8,
+        children: [
+          Text(
             title,
             style: AppTextStyles.size24Medium.copyWith(
               color: AppColors.textHeadline,
               fontWeight: FontWeight.w700,
             ),
           ),
-        ),
-        if (action != null) ...[const SizedBox(width: AppSpacing.x12), action!],
-        if (onAddPressed != null) const SizedBox(width: AppSpacing.x12),
-        if (onAddPressed != null)
-          Semantics(
-            label: addSemanticsLabel,
-            button: true,
-            child: _HomeSectionAddButton(onPressed: onAddPressed!),
-          ),
-      ],
+          if (action != null || onAddPressed != null)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: AppSpacing.x12,
+              children: [
+                if (action != null) Flexible(child: action!),
+                if (onAddPressed != null)
+                  Semantics(
+                    label: addSemanticsLabel,
+                    button: true,
+                    child: _HomeSectionAddButton(onPressed: onAddPressed!),
+                  ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }
@@ -90,7 +102,6 @@ class HomePlaceRequestButton extends StatelessWidget {
           label: label,
           onPressed: onPressed,
           size: CommonButtonSize.small,
-          width: AppSizes.smallButtonWidth,
           backgroundColor: _state == _HomePlaceRequestButtonState.error
               ? AppColors.danger
               : AppColors.brandAccent,
@@ -148,10 +159,13 @@ class HomeAddTile extends StatelessWidget {
               semanticsLabel: label,
             ),
             const SizedBox(width: AppSpacing.x10),
-            Text(
-              label,
-              style: AppTextStyles.size14Medium.copyWith(
-                color: foregroundColor,
+            Flexible(
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: AppTextStyles.size14Medium.copyWith(
+                  color: foregroundColor,
+                ),
               ),
             ),
           ],

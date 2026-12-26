@@ -15,9 +15,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../../helpers/test_viewport.dart';
+import '../../../../helpers/text_layout.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
+  for (final scale in [1.3, 2.0]) {
+    testWidgets('홈의 요청 건수와 추가 동작은 글자를 확대해도 보인다 ($scale)', (tester) async {
+      await configureTextLayout(tester, scale: scale);
+      await tester.pumpWidget(
+        _buildHomeBody(const AsyncData(12), places: const [_place]),
+      );
+      await tester.pumpAndSettle();
+
+      final request = find.text('요청 12건');
+      final add = find.bySemanticsLabel('장소 추가');
+      expectFullText(tester, request);
+      expect(tester.getRect(request).right, lessThan(tester.getRect(add).left));
+      expectFullText(tester, find.text('식물 추가하기'));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('친구 요청 수 loading을 정상 0건과 구분한다', (tester) async {
     await tester.pumpWidget(_buildHomeBody(const AsyncLoading<int>()));
     await tester.pump();

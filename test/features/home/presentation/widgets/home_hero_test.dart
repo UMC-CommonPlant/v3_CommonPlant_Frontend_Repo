@@ -8,9 +8,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../../helpers/text_layout.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
+  testWidgets('홈 상단에서 확대된 닉네임과 안내 문구가 겹치지 않는다', (tester) async {
+    await configureTextLayout(tester, scale: 2);
+    final repository = _StaticUserRepository(
+      const UserProfile(id: 'user', name: '초록집사'),
+    );
+    await tester.pumpWidget(_buildHero(repository));
+    await tester.pumpAndSettle();
+
+    final name = tester.getRect(find.text('초록집사'));
+    final phrase = tester.getRect(
+      find.textContaining('님과 함께 친환경', findRichText: true),
+    );
+    expect(name.top, greaterThanOrEqualTo(0));
+    expect(name.bottom, lessThan(phrase.top));
+  });
+
   testWidgets('Home hero에 현재 사용자 이름을 표시한다', (tester) async {
     final repository = _StaticUserRepository(
       const UserProfile(id: 'user-232', name: '새싹집사'),
