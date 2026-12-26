@@ -142,62 +142,40 @@ class CommonNavigationBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveTrailingWidth =
-        trailingWidth ?? AppSizes.navigationBarSideWidth;
-    final titleHorizontalPadding = showBackButton || trailing != null
-        ? AppSizes.navigationBarSideWidth > effectiveTrailingWidth
-              ? AppSizes.navigationBarSideWidth
-              : effectiveTrailingWidth
-        : AppSizes.navigationBarSideWidth;
-
     return SizedBox(
       width: double.infinity,
       height: AppSizes.navigationBarHeight,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: AppSizes.navigationBarSideWidth,
-            child: showBackButton
-                ? IconButton(
-                    onPressed:
-                        onBackPressed ?? () => Navigator.of(context).maybePop(),
-                    icon: backIcon ?? const Icon(Icons.arrow_back_ios_new),
-                    iconSize: AppSizes.navigationBackIconSize,
-                    color: AppColors.textStrong,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(
-                      width: AppSizes.navigationBarSideWidth,
-                      height: AppSizes.navigationBarHeight,
-                    ),
-                  )
-                : const SizedBox.shrink(),
+      child: NavigationToolbar(
+        middleSpacing: 0,
+        leading: SizedBox(
+          width: AppSizes.navigationBarSideWidth,
+          child: showBackButton
+              ? IconButton(
+                  onPressed:
+                      onBackPressed ?? () => Navigator.of(context).maybePop(),
+                  icon: backIcon ?? const Icon(Icons.arrow_back_ios_new),
+                  iconSize: AppSizes.navigationBackIconSize,
+                  color: AppColors.textStrong,
+                  padding: EdgeInsets.zero,
+                )
+              : null,
+        ),
+        middle: Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style:
+              titleStyle ??
+              AppTextStyles.size16Bold.copyWith(color: AppColors.textStrong),
+        ),
+        trailing: Container(
+          width: trailingWidth,
+          constraints: const BoxConstraints(
+            minWidth: AppSizes.navigationBarSideWidth,
           ),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: titleHorizontalPadding),
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style:
-                  titleStyle ??
-                  AppTextStyles.size16Bold.copyWith(
-                    color: AppColors.textStrong,
-                  ),
-            ),
-          ),
-          Positioned(
-            right: 0,
-            top: 0,
-            bottom: 0,
-            width: effectiveTrailingWidth,
-            child: Center(child: trailing ?? const SizedBox.shrink()),
-          ),
-        ],
+          child: Center(widthFactor: 1, child: trailing),
+        ),
       ),
     );
   }
