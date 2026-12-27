@@ -6,6 +6,7 @@ import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_e
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_form_bottom_actions.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_name_field.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_place_picker.dart';
+import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_registration_title.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_watering_cycle_field.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_watering_date_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
@@ -165,6 +166,7 @@ class PlantCreateScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const title = '식물 등록 (2/2)';
     return Scaffold(
       backgroundColor: AppColors.white,
       body: SafeArea(
@@ -174,11 +176,8 @@ class PlantCreateScaffold extends StatelessWidget {
           child: Column(
             children: [
               CommonNavigationBar(
-                title: '식물 등록 (2/2)',
-                titleStyle: AppTextStyles.size18Medium.copyWith(
-                  color: AppColors.textStrong,
-                  fontWeight: FontWeight.w700,
-                ),
+                title: title,
+                titleStyle: plantRegistrationTitleStyle(context, title),
               ),
               Expanded(
                 child: SingleChildScrollView(

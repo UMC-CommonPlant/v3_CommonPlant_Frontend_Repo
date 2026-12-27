@@ -5,6 +5,7 @@ import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/features/plant/presentation/models/plant_candidate.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_search_controller.dart';
+import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_registration_title.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
 import 'package:commonplant_frontend/shared/widgets/common_search_text_field.dart';
@@ -31,11 +32,12 @@ class PlantSearchPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    const title = '식물 등록  (1/2)';
     final searchState = ref.watch(plantSearchControllerProvider);
 
     if (!searchState.isAvailable) {
       return CommonScaffold(
-        title: '식물 등록  (1/2)',
+        title: title,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -53,11 +55,8 @@ class PlantSearchPage extends ConsumerWidget {
     }
 
     return CommonScaffold(
-      title: '식물 등록  (1/2)',
-      navigationTitleStyle: AppTextStyles.size18Medium.copyWith(
-        color: AppColors.textStrong,
-        fontWeight: FontWeight.w700,
-      ),
+      title: title,
+      navigationTitleStyle: plantRegistrationTitleStyle(context, title),
       bodyPadding: EdgeInsets.zero,
       child: SizedBox(
         width: double.infinity,
