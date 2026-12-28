@@ -23,7 +23,9 @@ void main() {
     final container = ProviderContainer.test(
       overrides: [
         useRemoteApiProvider.overrideWithValue(false),
-        _provider.overrideWith(_controller),
+        wateringNowProvider.overrideWithValue(
+          () => DateTime(2026, 11, 29, 23, 50),
+        ),
       ],
     );
     final subscription = container.listen(_provider, (_, _) {});
@@ -79,6 +81,7 @@ void main() {
       contains('기록하지 못했어요'),
     );
     expect(container.read(_provider).isSaving, isFalse);
+    expect(container.read(_provider).localDate, isNull);
 
     repository.updateError = null;
     expect(
@@ -159,18 +162,15 @@ ProviderContainer _container(_WateringRepository repository) {
       authenticatedUserDataSession,
       useRemoteApiProvider.overrideWithValue(true),
       plantRepositoryProvider.overrideWithValue(repository),
-      _provider.overrideWith(_controller),
+      wateringNowProvider.overrideWithValue(
+        () => DateTime(2026, 11, 29, 23, 50),
+      ),
     ],
   );
   final subscription = container.listen(_provider, (_, _) {});
   addTearDown(subscription.close);
   return container;
 }
-
-PlacePlantWateringController _controller() => PlacePlantWateringController(
-  _target,
-  now: () => DateTime(2026, 11, 29, 23, 50),
-);
 
 class _WateringRepository extends Fake implements PlantRepository {
   PlantEditInfo editInfo = const PlantEditInfo(name: '몬스테라');

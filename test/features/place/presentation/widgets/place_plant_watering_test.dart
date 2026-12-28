@@ -1,0 +1,80 @@
+import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
+import 'package:commonplant_frontend/features/place/presentation/mappers/place_detail_view_mapper.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
+import 'package:commonplant_frontend/features/place/presentation/widgets/place_plant_list.dart';
+import 'package:commonplant_frontend/shared/widgets/common_watering_button.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('물주기는 해당 식물에서만 사라지고 화면을 유지해도 자정에 다시 표시된다', (tester) async {
+    var now = DateTime(2026, 12, 31, 23, 59, 55);
+    await tester.pumpWidget(
+      _list(() => now, const [PlacePlant(id: 'a'), PlacePlant(id: 'b')]),
+    );
+    final button = find.byType(CommonWateringButton);
+    expect(button, findsNWidgets(2));
+    await tester.tap(button.first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('오늘 물주기를 기록했어요.'), findsOneWidget);
+    expect(find.text('2026.12.31'), findsOneWidget);
+    expect(button, findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('b')), matching: button),
+      findsOneWidget,
+    );
+
+    now = DateTime(2027);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(button, findsNWidgets(2));
+    expect(find.text('2026.12.31'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('서버의 오늘 물주기 기록만 버튼을 숨기고 등록일이나 어제 기록에는 표시한다', (tester) async {
+    await tester.pumpWidget(
+      _list(() => DateTime(2026, 11, 29), const [
+        PlacePlant(id: 'a', lastWateredDate: '2026-11-29'),
+        PlacePlant(id: 'b', registeredAt: '2026-11-29T12:30:00'),
+        PlacePlant(id: 'c', lastWateredDate: '2026-11-28'),
+      ]),
+    );
+    final button = find.byType(CommonWateringButton);
+    expect(find.text('2026.11.29'), findsNWidgets(2));
+    expect(button, findsNWidgets(2));
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('a')), matching: button),
+      findsNothing,
+    );
+  });
+}
+
+Widget _list(DateTime Function() now, List<PlacePlant> plants) {
+  final detail = mapPlaceDetailToViewData(
+    PlaceDetail(
+      code: 'place',
+      name: '정원',
+      address: '',
+      isOwner: true,
+      members: const [],
+      plants: plants,
+    ),
+  )!;
+  return ProviderScope(
+    overrides: [
+      useRemoteApiProvider.overrideWithValue(false),
+      wateringNowProvider.overrideWithValue(now),
+    ],
+    child: MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: PlacePlantList(placeId: 'place', plants: detail.plants),
+        ),
+      ),
+    ),
+  );
+}

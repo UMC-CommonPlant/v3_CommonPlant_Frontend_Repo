@@ -75,6 +75,10 @@ class _PlacePlantTile extends ConsumerWidget {
     ));
     final watering = plant.canWater ? ref.watch(provider) : null;
     final localDate = watering?.localDate;
+    final lastWateredDate = localDate ?? plant.lastWateredDate;
+    final wateredToday =
+        lastWateredDate != null &&
+        lastWateredDate == ref.watch(wateringTodayProvider);
 
     return CommonPlacePlantCard(
       width: double.infinity,
@@ -82,7 +86,7 @@ class _PlacePlantTile extends ConsumerWidget {
       species: plant.species,
       description: plant.description,
       imageProvider: _imageProvider(plant),
-      action: watering == null
+      action: watering == null || wateredToday
           ? null
           : CommonWateringButton(
               onPressed: watering.isSaving
