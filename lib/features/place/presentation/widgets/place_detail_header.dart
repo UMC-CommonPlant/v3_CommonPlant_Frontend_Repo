@@ -119,8 +119,6 @@ class _PlaceTitleBlock extends StatelessWidget {
         const SizedBox(height: AppSpacing.x4),
         Text(
           address,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
           style: AppTextStyles.size16Medium.copyWith(
             color: AppColors.textStrong,
           ),
