@@ -13,6 +13,9 @@ import 'package:commonplant_frontend/features/memo/memo_repository_provider.dart
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_delete_controller.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_list_provider.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_write_controller.dart';
+import 'package:commonplant_frontend/features/onboarding/presentation/providers/onboarding_controller.dart';
+import 'package:commonplant_frontend/features/plant/presentation/fixtures/plant_detail_fixture.dart';
+import 'package:commonplant_frontend/features/plant/presentation/providers/plant_detail_view_provider.dart';
 import 'package:commonplant_frontend/shared/widgets/common_photo_add_button.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -20,9 +23,49 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../helpers/image_selection.dart';
+import '../../../helpers/test_app.dart';
 import '../../../helpers/user_data_session.dart';
 
 void main() {
+  testWidgets('식물 상세에서 작성 완료 후 서버의 최신 메모를 다시 조회한다', (tester) async {
+    final repository = _Repository();
+    final router = createAppRouter(
+      initialLocation: AppRoutePaths.plantDetailLocation('7'),
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          memoRepositoryProvider.overrideWithValue(repository),
+          plantDetailViewProvider((
+            plantId: '7',
+            placeCode: null,
+          )).overrideWithValue(AsyncData(plantDetailFixture())),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('나의 기록'), findsOneWidget);
+    await tester.ensureVisible(find.text('작성하기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('작성하기'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '새로 작성한 기록');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '완료'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('작성하기'), findsOneWidget);
+    expect(find.text('새로 작성한 기록'), findsOneWidget);
+    expect(find.text('나의 기록'), findsNothing);
+    expect(repository.writes, 1);
+    expect(repository.reads, 2);
+  });
+
   testWidgets('원격 목록 재시도, 내 메모 수정, 사진 보존, 삭제 및 신규 작성', (tester) async {
     final repository = _Repository()..failRead = true;
     final gateway = FakeImageSelectionGateway(() async => testSelectedImage());
@@ -38,6 +81,9 @@ void main() {
       ProviderScope(
         overrides: [
           appRouterProvider.overrideWithValue(router),
+          onboardingLocalStoreProvider.overrideWithValue(
+            TestOnboardingLocalStore(),
+          ),
           authenticatedUserDataSession,
           useRemoteApiProvider.overrideWithValue(true),
           memoRepositoryProvider.overrideWithValue(repository),
