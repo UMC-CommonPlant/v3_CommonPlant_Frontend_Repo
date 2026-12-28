@@ -1,3 +1,5 @@
+import 'package:commonplant_frontend/app/router/app_router.dart';
+import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
 import 'package:commonplant_frontend/features/place/presentation/mappers/place_detail_view_mapper.dart';
@@ -33,6 +35,39 @@ void main() {
     expect(button, findsNWidgets(2));
     expect(find.text('2026.12.31'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('물주기 직후 식물 상세를 열면 안내가 다음 화면을 가리지 않는다', (tester) async {
+    final router = createAppRouter(
+      initialLocation: AppRoutePaths.placeDetailLocation('place-1'),
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [useRemoteApiProvider.overrideWithValue(false)],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final button = find.byType(CommonWateringButton);
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('오늘 물주기를 기록했어요.'), findsOneWidget);
+
+    final name = find.text('몬테').first;
+    await tester.ensureVisible(name);
+    await tester.pumpAndSettle();
+    await tester.tap(name);
+    await tester.pumpAndSettle();
+    expect(find.text('작성하기'), findsOneWidget);
+    expect(find.text('오늘 물주기를 기록했어요.'), findsNothing);
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('몬테'), findsWidgets);
+    expect(button, findsNothing);
   });
 
   testWidgets('서버의 오늘 물주기 기록만 버튼을 숨기고 등록일이나 어제 기록에는 표시한다', (tester) async {

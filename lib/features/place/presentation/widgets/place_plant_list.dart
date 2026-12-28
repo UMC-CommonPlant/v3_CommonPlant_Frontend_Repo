@@ -98,6 +98,7 @@ class _PlacePlantTile extends ConsumerWidget {
                           .recordWatering(displayedImageUrl: plant.imageUrl);
                       if (message != null &&
                           context.mounted &&
+                          ModalRoute.isCurrentOf(context) != false &&
                           identical(
                             session,
                             ref.read(userDataSessionProvider),
@@ -111,9 +112,13 @@ class _PlacePlantTile extends ConsumerWidget {
         dateLabel: localDate?.replaceAll('-', '.') ?? plant.dateLabel,
         isPrimary: plant.canWater,
       ),
-      onTap: () => context.push(
-        AppRoutePaths.plantDetailLocation(plant.id, placeId: placeId),
-      ),
+      onTap: () {
+        // 물주기 안내가 다음 화면의 하단 버튼을 가리지 않도록 닫는다.
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        context.push(
+          AppRoutePaths.plantDetailLocation(plant.id, placeId: placeId),
+        );
+      },
     );
   }
 
