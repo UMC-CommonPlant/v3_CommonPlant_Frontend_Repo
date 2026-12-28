@@ -13,7 +13,6 @@ class PlantDetailViewData {
     required this.wateringCycleLabel,
     required this.representativeMemo,
     required this.plantInfo,
-    required this.memos,
     required this.supportsMemoActions,
     this.nameLookupFailed = false,
     this.placeLookupFailed = false,
@@ -32,30 +31,9 @@ class PlantDetailViewData {
   final String? wateringCycleLabel;
   final String? representativeMemo;
   final String? plantInfo;
-  final List<PlantDetailMemoItem> memos;
   final bool supportsMemoActions;
   final bool nameLookupFailed;
   final bool placeLookupFailed;
 
   bool get hasLookupFailure => nameLookupFailed || placeLookupFailed;
-}
-
-class PlantDetailMemoItem {
-  const PlantDetailMemoItem({
-    required this.author,
-    required this.content,
-    required this.dateLabel,
-    this.avatarAsset,
-    this.thumbnailAsset,
-    this.avatarUrl,
-    this.thumbnailUrl,
-  });
-
-  final String author;
-  final String content;
-  final String dateLabel;
-  final String? avatarAsset;
-  final String? thumbnailAsset;
-  final String? avatarUrl;
-  final String? thumbnailUrl;
 }

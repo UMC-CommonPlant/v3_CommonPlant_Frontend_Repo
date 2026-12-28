@@ -62,7 +62,6 @@ void main() {
       expect(detail?.lastWateredDate, '2026.05.25');
       expect(detail?.startDate, '2026.05.20');
       expect(detail?.daysTogether, 6);
-      expect(detail?.memos, isEmpty);
       expect(detail?.dDayLabel, isNull);
       expect(repository.fetchCalls, 1);
     });

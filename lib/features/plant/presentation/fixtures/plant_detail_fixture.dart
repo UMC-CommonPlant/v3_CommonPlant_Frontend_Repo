@@ -24,33 +24,6 @@ PlantDetailViewData plantDetailFixture({
         : '${localPlant.wateringCycleDays}일마다',
     representativeMemo: null,
     plantInfo: null,
-    memos: const [
-      PlantDetailMemoItem(
-        author: '커먼플랜트',
-        content: '장마여서 물주는 날짜를 조금 늦춤 하지만 해는 맑구나 몬테랑 함께...',
-        dateLabel: '2022.11.20',
-        avatarAsset: AppImageAssets.placeDetailAvatarMe,
-        thumbnailAsset: AppImageAssets.placeDetailMonstera,
-      ),
-      PlantDetailMemoItem(
-        author: '커먼맘',
-        content: '오늘은 잎이 조금 시들하구나 커먼아 해결책은?',
-        dateLabel: '2022.11.20',
-        avatarAsset: AppImageAssets.placeDetailAvatarCommonMom,
-      ),
-      PlantDetailMemoItem(
-        author: '커먼맘',
-        content: '오늘은 잎의 상태가 매우 좋다 커먼아 앱에서 알려준 물주기의 주기...',
-        dateLabel: '2022.11.20',
-        avatarAsset: AppImageAssets.placeDetailAvatarCommonMom,
-        thumbnailAsset: AppImageAssets.plantEditMonstera,
-      ),
-      PlantDetailMemoItem(
-        author: '커먼 파파',
-        content: '오늘도 맑음',
-        dateLabel: '2022.11.20',
-      ),
-    ],
     supportsMemoActions: true,
   );
 }

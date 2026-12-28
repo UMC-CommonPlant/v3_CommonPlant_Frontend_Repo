@@ -214,6 +214,9 @@ final memoEditProvider = FutureProvider.autoDispose
 
 final recentMemosProvider = FutureProvider.autoDispose
     .family<List<MemoItem>, String>((ref, plantId) async {
+      if (!ref.watch(useRemoteApiProvider)) {
+        return List.unmodifiable(ref.watch(memoItemsProvider(plantId)).take(3));
+      }
       requireUserDataSession(ref);
       final memos = await ref
           .watch(memoRepositoryProvider)
