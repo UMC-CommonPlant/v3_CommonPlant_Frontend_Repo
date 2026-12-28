@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
@@ -11,6 +13,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 typedef PlacePlantWateringTarget = ({String placeId, String plantId});
 typedef PlacePlantWateringState = ({bool isSaving, String? localDate});
 
+final wateringNowProvider = Provider<DateTime Function()>(
+  (ref) => DateTime.now,
+);
+
+// 모든 카드가 기기 현지 자정에 같은 날짜로 전환한다.
+final wateringTodayProvider = Provider.autoDispose<String>((ref) {
+  final now = ref.watch(wateringNowProvider)();
+  final midnight = DateTime(now.year, now.month, now.day + 1);
+  final timer = Timer(midnight.difference(now), ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+  return now.toIso8601String().split('T').first;
+});
+
 final placePlantWateringControllerProvider = NotifierProvider.autoDispose
     .family<
       PlacePlantWateringController,
@@ -19,13 +34,9 @@ final placePlantWateringControllerProvider = NotifierProvider.autoDispose
     >(PlacePlantWateringController.new);
 
 class PlacePlantWateringController extends Notifier<PlacePlantWateringState> {
-  PlacePlantWateringController(
-    this.target, {
-    DateTime Function() now = DateTime.now,
-  }) : _now = now;
+  PlacePlantWateringController(this.target);
 
   final PlacePlantWateringTarget target;
-  final DateTime Function() _now;
 
   @override
   PlacePlantWateringState build() {
@@ -36,7 +47,7 @@ class PlacePlantWateringController extends Notifier<PlacePlantWateringState> {
   Future<String?> recordWatering({required String? displayedImageUrl}) async {
     if (state.isSaving) return null;
 
-    final date = _now().toIso8601String().split('T').first;
+    final date = ref.read(wateringTodayProvider);
     const successMessage = '오늘 물주기를 기록했어요.';
     if (!ref.read(useRemoteApiProvider)) {
       // 샘플 기록을 앱 실행 중 다른 화면에 다녀와도 유지한다.
@@ -59,7 +70,7 @@ class PlacePlantWateringController extends Notifier<PlacePlantWateringState> {
       );
       if (!isCurrentUserDataSession(requestRef, session)) return null;
 
-      if (editInfo.lastWateredDate?.trim() != date) {
+      if (editInfo.lastWateredDate?.trim().split('T').first != date) {
         final imageKey = editInfo.imageKey?.trim();
         final hasImage =
             (editInfo.imageUrl?.trim().isNotEmpty ?? false) ||

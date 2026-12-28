@@ -33,7 +33,6 @@ PlantDetailViewData? mapPlantDetailToViewData({
     wateringCycleLabel: null,
     representativeMemo: _nonBlank(detail.memo),
     plantInfo: _nonBlank(detail.description),
-    memos: const [],
     supportsMemoActions: true,
   );
 }

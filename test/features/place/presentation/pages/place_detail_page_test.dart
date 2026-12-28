@@ -265,7 +265,7 @@ void main() {
     expect(find.text('장소 삭제하기'), findsNothing);
   });
 
-  testWidgets('장소에서 물주기를 저장하면 조회를 갱신하고 카드에 오늘 날짜를 표시한다', (tester) async {
+  testWidgets('물주기 저장이 끝나면 오늘 날짜를 표시하고 버튼을 숨긴다', (tester) async {
     configureTestViewport(tester, TestViewports.compactWidth);
     final repository = _WateringPlaceRepository();
     final target = (placeId: 'water-place', plantId: '1');
@@ -276,12 +276,7 @@ void main() {
           useRemoteApiProvider.overrideWithValue(true),
           placeRepositoryProvider.overrideWithValue(repository),
           plantRepositoryProvider.overrideWithValue(repository),
-          placePlantWateringControllerProvider(target).overrideWith(
-            () => PlacePlantWateringController(
-              target,
-              now: () => DateTime(2026, 11, 29),
-            ),
-          ),
+          wateringNowProvider.overrideWithValue(() => DateTime(2026, 11, 29)),
         ],
         child: MaterialApp(home: PlaceDetailPage(placeId: target.placeId)),
       ),
@@ -304,7 +299,7 @@ void main() {
     expect(find.text('2026.11.29'), findsOneWidget);
     expect(find.text('오늘 물주기를 기록했어요.'), findsOneWidget);
     expect(repository.fetchCalls, 2);
-    expect(tester.widget<CommonWateringButton>(button).onPressed, isNotNull);
+    expect(button, findsNothing);
   });
 
   testWidgets('remote 식물 목록이 비어 있으면 empty 안내를 표시한다', (tester) async {

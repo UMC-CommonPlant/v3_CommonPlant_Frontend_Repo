@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:commonplant_frontend/core/assets/app_image_assets.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
-import 'package:commonplant_frontend/features/plant/presentation/models/plant_detail_view_data.dart';
+import 'package:commonplant_frontend/features/memo/presentation/providers/memo_list_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_care_summary.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_detail_content_width.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_hero.dart';
@@ -239,7 +239,8 @@ void main() {
     const memoSection = MemoPreviewSection(
       plantId: 'plant-1',
       memos: [
-        PlantDetailMemoItem(
+        MemoItem(
+          id: 'memo-1',
           author: '커먼맘',
           content: '오늘은 잎 상태가 좋아요',
           dateLabel: '2026.06.20',

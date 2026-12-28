@@ -30,7 +30,8 @@ PlaceDetailViewData? mapPlaceDetailToViewData(
 }
 
 PlaceDetailPlantItem _mapPlant(PlacePlant plant, String? listName) {
-  final lastWateredDate = _formatDate(plant.lastWateredDate);
+  final wateredDay = _nonBlank(plant.lastWateredDate)?.split('T').first;
+  final lastWateredDate = _formatDate(wateredDay);
   final registeredAt = _formatDate(plant.registeredAt);
   final dateLabel = lastWateredDate ?? registeredAt;
   final dateTypeLabel = lastWateredDate != null
@@ -51,6 +52,7 @@ PlaceDetailPlantItem _mapPlant(PlacePlant plant, String? listName) {
     dDayLabel: dateTypeLabel,
     dateLabel: dateLabel,
     canWater: true,
+    lastWateredDate: wateredDay,
     imageUrl: _nonBlank(plant.imageUrl),
   );
 }

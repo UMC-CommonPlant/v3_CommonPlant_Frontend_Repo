@@ -32,7 +32,6 @@ void main() {
     expect(detail?.representativeMemo, '새 잎이 자라고 있어요.');
     expect(detail?.dDayLabel, isNull);
     expect(detail?.wateringCycleLabel, isNull);
-    expect(detail?.memos, isEmpty);
     expect(detail?.supportsMemoActions, isTrue);
   });
 
@@ -50,7 +49,6 @@ void main() {
     expect(detail?.startDate, isNull);
     expect(detail?.lastWateredDate, isNull);
     expect(detail?.representativeMemo, isNull);
-    expect(detail?.memos, isEmpty);
   });
 
   test('등록 당일은 1일이고 미래·잘못된 등록일은 계산하지 않는다', () {

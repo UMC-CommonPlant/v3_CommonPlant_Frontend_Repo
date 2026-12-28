@@ -52,6 +52,7 @@ class PlaceDetailPlantItem {
     required this.dDayLabel,
     required this.dateLabel,
     this.canWater = false,
+    this.lastWateredDate,
     this.imageAsset,
     this.imageUrl,
   });
@@ -63,6 +64,7 @@ class PlaceDetailPlantItem {
   final String? dDayLabel;
   final String? dateLabel;
   final bool canWater;
+  final String? lastWateredDate;
   final String? imageAsset;
   final String? imageUrl;
 }
