@@ -145,11 +145,17 @@ class CommonButton extends StatelessWidget {
   }
 
   Widget _wrapWidth(_CommonButtonMetrics metrics, Widget child) {
-    return SizedBox(
-      width: fullWidth || (size == CommonButtonSize.large && width == null)
-          ? double.infinity
-          : width ?? metrics.defaultWidth,
-      height: metrics.height,
+    final fixedWidth =
+        fullWidth || (size == CommonButtonSize.large && width == null)
+        ? double.infinity
+        : width;
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minWidth: fixedWidth ?? metrics.defaultWidth ?? 0,
+        maxWidth: fixedWidth ?? double.infinity,
+        minHeight: metrics.height,
+        maxHeight: metrics.height,
+      ),
       child: child,
     );
   }

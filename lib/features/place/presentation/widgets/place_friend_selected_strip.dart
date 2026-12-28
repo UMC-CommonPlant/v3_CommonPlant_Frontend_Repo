@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:commonplant_frontend/core/assets/app_icon_assets.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
@@ -38,11 +40,18 @@ class PlaceSelectedFriendMarkStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const style = AppTextStyles.size12Medium;
+    final fontSize = MediaQuery.textScalerOf(context).scale(style.fontSize!);
+    final lineHeight = (fontSize * style.height!).ceilToDouble();
+    final markWidth =
+        placeFriendSelectedMarkWidth *
+        math.max(1.0, fontSize / style.fontSize!);
+
     return Padding(
       padding: padding,
       child: SizedBox(
         width: double.infinity,
-        height: height,
+        height: math.max(height, placeFriendAvatarSize + lineHeight),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           padding: EdgeInsets.zero,
@@ -54,7 +63,7 @@ class PlaceSelectedFriendMarkStrip extends StatelessWidget {
             return _SelectedFriendMark(
               key: ValueKey('selected-friend-${friend.id}'),
               friend: friend,
-              height: height,
+              width: markWidth,
               onRemove: () => onRemove(friend),
             );
           },
@@ -68,12 +77,12 @@ class _SelectedFriendMark extends StatelessWidget {
   const _SelectedFriendMark({
     super.key,
     required this.friend,
-    required this.height,
+    required this.width,
     required this.onRemove,
   });
 
   final PlaceFriendProfile friend;
-  final double height;
+  final double width;
   final VoidCallback onRemove;
 
   @override
@@ -82,8 +91,7 @@ class _SelectedFriendMark extends StatelessWidget {
       container: true,
       label: '선택된 친구 ${friend.name}',
       child: SizedBox(
-        width: placeFriendSelectedMarkWidth,
-        height: height,
+        width: width,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

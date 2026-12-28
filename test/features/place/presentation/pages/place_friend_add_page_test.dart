@@ -14,9 +14,47 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../helpers/text_layout.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
+  for (final scale in [1.0, 1.3, 2.0]) {
+    testWidgets('좁은 화면에서 친구 추가와 건너뛰기를 모두 표시한다 ($scale)', (tester) async {
+      await configureTextLayout(tester, scale: scale);
+      await tester.pumpWidget(_friendAddApp());
+
+      final title = find.text('친구 추가');
+      final skip = find.text('건너뛰기');
+      expectFullText(tester, title);
+      expectFullText(tester, skip);
+      expect(tester.getRect(title).right, lessThan(tester.getRect(skip).left));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('글자를 확대해도 선택한 친구 이름을 읽고 해제할 수 있다', (tester) async {
+    await configureTextLayout(tester, scale: 2);
+    await tester.pumpWidget(_friendAddApp());
+    await tester.enterText(find.byType(TextField), '커먼');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('커먼맘'));
+    await tester.pumpAndSettle();
+
+    final mark = find.byKey(const ValueKey('selected-friend-friend-1'));
+    final name = find.descendant(of: mark, matching: find.text('커먼맘'));
+    expectFullText(tester, name);
+    expect(
+      tester.getRect(name).bottom,
+      lessThanOrEqualTo(tester.getRect(mark).bottom),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.tap(
+      find.byKey(const ValueKey('selected-friend-remove-friend-1')),
+    );
+    await tester.pumpAndSettle();
+    expect(mark, findsNothing);
+  });
+
   testWidgets('친구 추가 기본 화면은 검색 전 결과 없이 액션을 표시한다', (WidgetTester tester) async {
     await tester.pumpWidget(_friendAddApp());
 

@@ -49,18 +49,21 @@ class PlantCareSummary extends StatelessWidget {
                     semanticsLabel: '물주기',
                   ),
                   const SizedBox(width: AppSpacing.x8),
-                  Text(
-                    dDayLabel ?? '물주기 예정 정보 없음',
-                    style: dDayLabel == null
-                        ? AppTextStyles.size14Medium.copyWith(
-                            color: AppColors.iconInactive,
-                          )
-                        : AppTextStyles.size24Medium.copyWith(
-                            fontSize: 28,
-                            height: 36 / 28,
-                            color: AppColors.textStrong,
-                            fontWeight: FontWeight.w700,
-                          ),
+                  Flexible(
+                    child: Text(
+                      dDayLabel ?? '물주기 예정 정보 없음',
+                      textAlign: TextAlign.center,
+                      style: dDayLabel == null
+                          ? AppTextStyles.size14Medium.copyWith(
+                              color: AppColors.iconInactive,
+                            )
+                          : AppTextStyles.size24Medium.copyWith(
+                              fontSize: 28,
+                              height: 36 / 28,
+                              color: AppColors.textStrong,
+                              fontWeight: FontWeight.w700,
+                            ),
+                    ),
                   ),
                 ],
               ),
@@ -140,26 +143,42 @@ class _PlantDateSummary extends StatelessWidget {
             _plantDateSummaryMinGap +
             (_plantDateSummaryMaxGap - _plantDateSummaryMinGap) * widthProgress;
 
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Text('처음 함께한 날', style: textStyle),
-                Text('마지막으로 물 준 날짜', style: textStyle),
-              ],
-            ),
-            SizedBox(key: const ValueKey('plant-date-summary-gap'), width: gap),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(startDate ?? '정보 없음', style: textStyle),
-                Text(lastWateredDate ?? '정보 없음', style: textStyle),
-              ],
-            ),
-          ],
+        // 날짜 열의 너비는 유지하고 긴 설명만 같은 행 안에서 줄바꿈한다.
+        return IntrinsicWidth(
+          child: Table(
+            columnWidths: {
+              0: const IntrinsicColumnWidth(flex: 1),
+              1: FixedColumnWidth(gap),
+              2: const IntrinsicColumnWidth(),
+            },
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            children: [
+              TableRow(
+                children: [
+                  Text(
+                    '처음 함께한 날',
+                    textAlign: TextAlign.center,
+                    style: textStyle,
+                  ),
+                  const SizedBox.shrink(
+                    key: ValueKey('plant-date-summary-gap'),
+                  ),
+                  Text(startDate ?? '정보 없음', style: textStyle),
+                ],
+              ),
+              TableRow(
+                children: [
+                  Text(
+                    '마지막으로 물 준 날짜',
+                    textAlign: TextAlign.center,
+                    style: textStyle,
+                  ),
+                  const SizedBox.shrink(),
+                  Text(lastWateredDate ?? '정보 없음', style: textStyle),
+                ],
+              ),
+            ],
+          ),
         );
       },
     );

@@ -102,8 +102,10 @@ class _AddressSearchResultTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ColoredBox(
       color: result.highlighted ? AppColors.surfaceDisabled : AppColors.white,
-      child: SizedBox(
-        height: _addressSearchResultHeight,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: _addressSearchResultHeight,
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.x20,

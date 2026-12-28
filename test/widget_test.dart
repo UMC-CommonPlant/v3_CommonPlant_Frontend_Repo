@@ -13,9 +13,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'helpers/golden_test_helper.dart';
 import 'helpers/test_app.dart';
 
 void main() {
+  // 요청 버튼의 기본 크기는 실제 앱의 Pretendard 글자 폭을 기준으로 검증한다.
+  setUpAll(loadGoldenTestFonts);
+
   testWidgets('앱이 초기 홈 화면을 표시한다', (WidgetTester tester) async {
     await tester.pumpWidget(_buildCompletedOnboardingApp());
     await tester.pumpAndSettle();

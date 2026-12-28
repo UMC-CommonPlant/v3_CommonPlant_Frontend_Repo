@@ -9,6 +9,9 @@ import 'package:commonplant_frontend/shared/widgets/common_svg_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+const double _greetingTop = 76;
+const double _nameGap = 6;
+
 class HomeHero extends StatelessWidget {
   const HomeHero({
     required this.topInset,
@@ -38,12 +41,16 @@ class HomeHero extends StatelessWidget {
         Positioned(
           left: AppSpacing.x20,
           right: AppSpacing.x20,
-          top: topInset + 48,
-          child: const _HomeCurrentUserName(),
+          top: topInset,
+          height: _greetingTop - _nameGap,
+          child: const Align(
+            alignment: Alignment.bottomLeft,
+            child: _HomeCurrentUserName(),
+          ),
         ),
         Positioned(
           left: AppSpacing.x20,
-          top: topInset + 76,
+          top: topInset + _greetingTop,
           child: Stack(
             children: [
               Positioned(
@@ -119,6 +126,7 @@ class _HomeCurrentUserName extends ConsumerWidget {
     return currentUser.when(
       skipLoadingOnRefresh: false,
       loading: () => Align(
+        heightFactor: 1,
         alignment: Alignment.centerLeft,
         child: Semantics(
           label: '사용자 정보 불러오는 중',
