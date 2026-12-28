@@ -1,5 +1,4 @@
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
-import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_name_field.dart';
@@ -41,73 +40,26 @@ class PlaceCreateScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.white,
-      body: SafeArea(
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-          child: Column(
-            children: [
-              CommonNavigationBar(
-                title: '장소 등록',
-                titleStyle: AppTextStyles.size18Medium.copyWith(
-                  color: AppColors.textStrong,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Expanded(
-                child: Stack(
-                  children: [
-                    SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.x20,
-                        AppSpacing.x24,
-                        AppSpacing.x20,
-                        AppSizes.buttonHeight + AppSpacing.x40,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Center(
-                            child:
-                                imageField ??
-                                CommonPlaceImageAddButton(onTap: onImageTap),
-                          ),
-                          const SizedBox(height: AppSpacing.x32),
-                          PlaceNameField(
-                            name: name,
-                            hintText: '장소의 이름을 입력해 주세요',
-                            serverErrorMessage: nameErrorMessage,
-                            onChanged: onNameChanged,
-                          ),
-                          const SizedBox(height: AppSpacing.x32),
-                          CommonAddressOrPlaceField(
-                            label: '주소',
-                            value: address,
-                            errorText: addressErrorMessage,
-                            onTap: onAddressTap,
-                            onClear: onAddressClear,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Positioned(
-                      left: AppSpacing.x20,
-                      right: AppSpacing.x20,
-                      bottom: AppSpacing.x16,
-                      child: CommonButton(
-                        label: '다음',
-                        isLoading: isSubmitting,
-                        onPressed: canSubmit ? onNext : null,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+    return _PlaceFormLayout(
+      title: '장소 등록',
+      image: imageField ?? CommonPlaceImageAddButton(onTap: onImageTap),
+      nameField: PlaceNameField(
+        name: name,
+        hintText: '장소의 이름을 입력해 주세요',
+        serverErrorMessage: nameErrorMessage,
+        onChanged: onNameChanged,
+      ),
+      addressField: CommonAddressOrPlaceField(
+        label: '주소',
+        value: address,
+        errorText: addressErrorMessage,
+        onTap: onAddressTap,
+        onClear: onAddressClear,
+      ),
+      action: CommonButton(
+        label: '다음',
+        isLoading: isSubmitting,
+        onPressed: canSubmit ? onNext : null,
       ),
     );
   }
@@ -145,6 +97,54 @@ class PlaceEditScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return _PlaceFormLayout(
+      title: '장소 수정',
+      image:
+          imageField ??
+          CommonPlaceImageAddButton(
+            imageSemanticsLabel: '장소 대표 이미지',
+            onTap: onImageTap,
+          ),
+      nameField: PlaceNameField(
+        name: name,
+        hintText: '장소 이름을 입력해 주세요',
+        serverErrorMessage: nameErrorMessage,
+        forceFocusedDecoration: true,
+        onChanged: onNameChanged,
+      ),
+      addressField: CommonAddressOrPlaceField(
+        label: '주소',
+        value: address,
+        errorText: addressErrorMessage,
+        onTap: onAddressTap,
+        onClear: onAddressClear,
+      ),
+      action: CommonButton(
+        label: '완료',
+        isLoading: isSubmitting,
+        onPressed: canSubmit ? onComplete : null,
+      ),
+    );
+  }
+}
+
+class _PlaceFormLayout extends StatelessWidget {
+  const _PlaceFormLayout({
+    required this.title,
+    required this.image,
+    required this.nameField,
+    required this.addressField,
+    required this.action,
+  });
+
+  final String title;
+  final Widget image;
+  final Widget nameField;
+  final Widget addressField;
+  final Widget action;
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.white,
       body: SafeArea(
@@ -154,64 +154,38 @@ class PlaceEditScaffold extends StatelessWidget {
           child: Column(
             children: [
               CommonNavigationBar(
-                title: '장소 수정',
+                title: title,
                 titleStyle: AppTextStyles.size18Medium.copyWith(
                   color: AppColors.textStrong,
                   fontWeight: FontWeight.w700,
                 ),
               ),
               Expanded(
-                child: Stack(
-                  children: [
-                    SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.x20,
-                        AppSpacing.x24,
-                        AppSpacing.x20,
-                        AppSizes.buttonHeight + AppSpacing.x40,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Center(
-                            child:
-                                imageField ??
-                                CommonPlaceImageAddButton(
-                                  imageSemanticsLabel: '장소 대표 이미지',
-                                  onTap: onImageTap,
-                                ),
-                          ),
-                          const SizedBox(height: AppSpacing.x32),
-                          PlaceNameField(
-                            name: name,
-                            hintText: '장소 이름을 입력해 주세요',
-                            serverErrorMessage: nameErrorMessage,
-                            forceFocusedDecoration: true,
-                            onChanged: onNameChanged,
-                          ),
-                          const SizedBox(height: AppSpacing.x32),
-                          CommonAddressOrPlaceField(
-                            label: '주소',
-                            value: address,
-                            errorText: addressErrorMessage,
-                            onTap: onAddressTap,
-                            onClear: onAddressClear,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Positioned(
-                      left: AppSpacing.x20,
-                      right: AppSpacing.x20,
-                      bottom: AppSpacing.x16,
-                      child: CommonButton(
-                        label: '완료',
-                        isLoading: isSubmitting,
-                        onPressed: canSubmit ? onComplete : null,
-                      ),
-                    ),
-                  ],
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.x20,
+                    vertical: AppSpacing.x24,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(child: image),
+                      const SizedBox(height: AppSpacing.x32),
+                      nameField,
+                      const SizedBox(height: AppSpacing.x32),
+                      addressField,
+                    ],
+                  ),
                 ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.x20,
+                  0,
+                  AppSpacing.x20,
+                  AppSpacing.x16,
+                ),
+                child: action,
               ),
             ],
           ),
