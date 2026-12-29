@@ -4,11 +4,14 @@ import 'dart:typed_data';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_client.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/features/place/presentation/pages/place_friend_add_page.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_friend_request_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_friend_selection_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_invitation_controller.dart';
+import 'package:commonplant_frontend/features/user/data/repositories/user_repository.dart';
 import 'package:commonplant_frontend/features/user/presentation/providers/user_search_provider.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -40,6 +43,65 @@ void main() {
         .updateQuery('초록');
     await container.read(userSearchProvider('초록').future);
   }
+
+  test('닉네임 검색의 빈 배열은 빈 결과다', () async {
+    adapter.users = [];
+    await search();
+    expect(
+      container.read(placeFriendSearchProvider).result.requireValue,
+      isEmpty,
+    );
+  });
+
+  testWidgets('검색 404 U101은 빈 결과를 표시하고 다른 닉네임을 다시 검색할 수 있다', (tester) async {
+    adapter.getError = (404, 'U101');
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: PlaceFriendAddPage()),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), '없는친구');
+    await tester.pumpAndSettle();
+    expect(find.text('검색 결과가 없어요'), findsOneWidget);
+    expect(find.text('다른 닉네임으로 검색해 주세요'), findsOneWidget);
+    expect(find.text('다시 시도'), findsNothing);
+
+    adapter.getError = null;
+    await tester.enterText(find.byType(TextField), '초록');
+    await tester.pumpAndSettle();
+    expect(find.text('검색 결과가 없어요'), findsNothing);
+    expect(find.byIcon(Icons.radio_button_unchecked), findsNWidgets(2));
+  });
+
+  for (final (status, code) in [(404, 'P101'), (404, null), (500, 'U101')]) {
+    test('닉네임 검색의 HTTP $status / $code 오류를 유지한다', () async {
+      adapter.getError = (status, code);
+      await expectLater(
+        search(),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.statusCode, 'status', status)
+              .having((e) => e.code, 'code', code),
+        ),
+      );
+    });
+  }
+
+  test('내 정보와 받은 요청의 404 U101은 빈 결과로 바꾸지 않는다', () async {
+    adapter.getError = (404, 'U101');
+    final failure = throwsA(
+      isA<ApiException>().having((e) => e.code, 'code', 'U101'),
+    );
+    await expectLater(
+      container.read(userRepositoryProvider).fetchMe(),
+      failure,
+    );
+    await expectLater(
+      container.read(remotePlaceInvitationsProvider.future),
+      failure,
+    );
+  });
 
   test('검색 결과의 동명이인은 서로 다른 ID로 선택하고 해제한다', () async {
     await search();
@@ -153,6 +215,7 @@ class _InviteAdapter implements HttpClientAdapter {
   ];
   int status = 200;
   final writes = <Map<String, Object?>>[];
+  (int, String?)? getError;
 
   @override
   Future<ResponseBody> fetch(
@@ -160,6 +223,10 @@ class _InviteAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    if (options.method == 'GET' && getError != null) {
+      final (status, code) = getError!;
+      return _json({'code': code}, status);
+    }
     if (options.method == 'GET' &&
         Uri.decodeComponent(options.path) == '/users/초록') {
       return _json({'result': users}, 200);
