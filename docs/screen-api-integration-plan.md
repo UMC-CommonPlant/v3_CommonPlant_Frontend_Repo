@@ -33,7 +33,7 @@
 | 2 | #271 Home 친구 요청 배지 조회 실패 상태 | 현재 `placeInvitationRequestCountProvider` 오류가 0건으로 보이는 동작 재현 | #271 / PR #272에서 완료 |
 | 3 | #273 Plant 소속 장소 code·식물 검색 잔여 동선 | `PLANT-01`, `SEARCH-02` 확인 | Place API의 정확한 plant ID로 Home 진입 code 복원 완료. 검색은 backend #92 대기, #364에서 직접 등록 경로 제공 |
 | 4 | #275 공통 API 오류 메시지·토큰 만료 처리 | `ERROR-01~02` 확인, `TOKEN-01~02` endpoint 부재 확인 | 표준 오류·field 메시지와 `A003/A004/A009` 로컬 세션 종료 완료. refresh-only 초기 복원은 배포 계약 확인 후 #311에서 연결. 활성 요청 재전송·서버 logout은 후속 |
-| 5 | #277 Place 멤버·Friend 식별자 기반 쓰기 | `PLACE-05~06`, `FRIEND-05`, 멤버 고유 ID·변경 endpoint, Friend 고유 대상·부분 결과 계약 | Place ID·팀짱 위임·탈퇴 연결. Friend 고유 대상·부분 결과와 멤버 추가·제거는 backend #150 후속 계약 대기 |
+| 5 | #277 Place 멤버·Friend 식별자 기반 쓰기 | `PLACE-05~06`, `FRIEND-05`, 멤버 고유 ID·변경 endpoint, Friend 고유 대상·부분 결과 계약 | 팀짱 위임·탈퇴와 친구 ID 초대·삭제 연결. 재시도 규칙과 멤버 추가·제거 확인 필요 |
 | 6 | #283·#364 Memo 텍스트 CRUD와 목록 | 백엔드 #199가 #198을 통해 develop에 병합됨 | 작성자·페이지·사진 1장 관리 연결, 개발 서버 QA는 별도 |
 
 선행 계약이 없는 단계는 편의를 위해 fixture·첫 항목·표시 이름을 원격 값으로 사용하지 않습니다. 답변 대기 중인 사실을 기록하고 다음 단계의 계약 확인을 병행할 수는 있지만, 순서를 완료한 것으로 표시하지 않습니다.
@@ -88,10 +88,10 @@ P1은 Home 화면이 실제 로그인 직후 첫 진입점이라는 점을 기�
 | --- | --- | --- | --- | --- | --- |
 | Home | Home `/` | 소속 장소와 전체 식물 페이지, User·Friend 요청 수 연결, #249 계정별 캐시 격리, #271 배지 조회 상태 구분, #333 장소·식물 개별 재시도 | 인증된 원격 smoke | Friend 요청 목록 source 계약 #241 반영 | #271 Provider·widget 회귀 검증 완료 |
 | User | 마이페이지 `/me`, 설정 `/me/settings`, 회원 정보 수정 `/me/edit` | 조회·이름 수정·탈퇴와 세 화면 연결, #249 세션 격리·#250 제출 잠금 병합 | 실기기 이미지 QA·알림 영속화 | `GET/PUT/DELETE /users` 연결, Image·알림 API/정책 필요 | 연결·세션 격리·제출 잠금 PR 병합 |
-| Place | 장소 친구 요청 | API 목록·프로필·loading/empty/error와 수락·거절 연결, fixture 모드 유지 | 원격 인증 smoke | `GET /friends/requests`, `POST /friends/accept`, `POST /friends/decline` #241 반영 | #241 연결 |
+| Place | 장소 친구 요청 | 받은 요청 목록·프로필·수락·삭제 연결 | 원격 인증 smoke | `GET /friends/requests`, `POST /friends/accept`, `DELETE /friends/request/{friendId}` | #241, #277 연결 |
 | Place | 장소 등록 | create API·생성 code·친구 추가 route 연결, #250 잠금 병합, #253 / PR #263 주소 결과·검증·요청 연결 | 실제 주소 검색·이미지 실기기 QA | 결과 계약은 테스트로 검증, API 모드 fixture 주소 차단 | 실제 검색 미연결로 새 주소가 필요한 생성 동선 미완료 |
 | Place | 주소 검색 | #253 / PR #263 typed 결과 반환·취소 보존, 로컬 fixture 검색·empty, API 모드 미연결 안내 | 외부 검색 서비스·키·과금·adapter | `AddressSearchResult` 출처와 세션·화면 수명 검증 | 결과 전달 수정, 실서비스 검색은 미연결 |
-| Place | 장소 등록 중 친구 추가 | User 검색, 생성된 place code, 선택 사용자 요청 submit 연결 | 고유 사용자 식별자와 대상별 결과 검증 | `GET /users/{keyword}`, `POST /friends/request`; 동명이인 위험은 별도 등록 | #243 위험 수용 연결 |
+| Place | 장소 등록 중 친구 추가 | User 검색, 생성된 place code, 선택 사용자 요청 submit 연결 | 실계정 재시도 검증 | `GET /users/{keyword}`, `POST /friends/request` | #277 nanoId 전송 |
 | Place | 장소 수정 | #248 사진 수정 차단·#250 잠금·#253 / PR #263 주소 결과 연결 병합, 취소 시 서버 주소 보존 | key 계약 후 제한 해제, 실제 주소 검색 | imageKey 생략은 삭제 의미, 상세에는 key 미제공 | 기존 주소 수정 유지, 새 주소 검색·사진 있는 장소 수정은 제한 |
 | Place | 장소 상세 | API 장소·owner·멤버·식물 연결, 날씨 API·상태 UI 구현, #309 좌표 없으면 조회 불가, #354 물주기 기록 연결 | 실제 장소 좌표 연결·기기 QA, dev API 물주기 저장 확인 | PLACE-07 최종 좌표 계약 필요, 물주기 기록은 식물 수정 API 사용 | 날씨 계층·UI 구현 및 공공데이터 실제 응답 검증 완료, 장소 좌표 연결 대기 |
 | Place | 친구 관리 | 실제 멤버 ID·팀짱 조회, 검색·상태 UI, 팀짱 위임 확인·제출·재조회 | 멤버 추가·삭제 | `GET /place/{code}/members`, `PUT /place/{code}/owner/{targetNanoId}` | #277 연결, 실제 서버 쓰기 QA 별도 |
@@ -232,10 +232,7 @@ Controller의 조회 재시도는 원본 하나만 무효화합니다. 원본 Pr
   전달합니다.
 - 수정 성공은 서버가 반환한 canonical code를 보존하고 기존 목록·상세 Provider
   invalidate 정책을 유지합니다.
-- 선택한 프로필의 표시 이름과 생성된 place code로 `POST /friends/request`를
-  호출하고 전송 중 중복 submit과 실패 재시도를 처리합니다.
-- 이름 기반 오초대와 일괄 요청의 부분 성공 위험은
-  `docs/accepted-implementation-risks.md`에 수용 상태와 중단 조건을 기록합니다.
+- 선택한 프로필의 `id` 배열과 생성된 장소 코드로 `POST /friends/request`를 호출합니다. 전송 중 중복 제출을 막고 실패 시 선택을 유지합니다.
 - 실제 주소 검색 adapter는 미연결이며 이미지 선택은 #295에서 도메인 multipart에 연결했습니다. 주소 선택 결과 전달은 #253에서 구현·검증했지만 API 모드의 실제 검색은 미연결입니다. 샘플 결과를 원격 폼에 반영하지 않고 기존 주소를 보존합니다([검증·제한](archive/work-history/place-address-result-253.md)). #248의 사진 보존 가드는 유지하며 #295에서 새 사진 파일을 명시적으로 선택한 교체만 허용합니다. 파일 미선택 정보 수정은 key 조회 계약 확보가 필요합니다.
 
 ## Friend 수신 요청 수직 슬라이스
@@ -247,20 +244,16 @@ Controller의 조회 재시도는 원본 하나만 무효화합니다. 원본 Pr
   장소 code·이름·주소, 상태를 가진 `FriendInvitation`으로 변환합니다.
 - 요청 화면은 API 모드에서 loading·empty·error·success를 구분하고 조회 오류의
   재시도 action을 제공합니다.
-- 수락·거절은 목록의 `friendId`를 `POST /friends/accept` 또는
-  `POST /friends/decline`에 전달하며 항목별 중복 submit을 막습니다.
+- 수락은 `POST /friends/accept` 본문에, 삭제는 `DELETE /friends/request/{friendId}` 경로에 요청 번호를 넣습니다. 항목별 중복 제출을 막습니다.
 - 성공한 원격 요청은 화면에서 제거하고 목록을 invalidate하며, Home 요청 배지도
   동일한 미처리 요청 수로 갱신합니다.
 - API 비사용 모드는 Figma 처리 결과와 Android smoke를 위해 기존 fixture 흐름을
   유지합니다.
-- 신규 요청 전송은 #243에서 우선 연결했습니다. 표시 이름 부분 검색의 첫 결과를
-  사용하는 서버 정책으로 인한 오초대 위험은 해결되지 않았으며 별도 위험 등록부의
-  `FRIEND-RISK-01`로 추적합니다.
 
 #271은 Home의 파생 요청 수가 가진 `AsyncValue` 상태를 그대로 렌더링합니다. 최초
 loading은 진행 표시, 조회 오류는 정상 0건과 다른 재시도 버튼, 정상 응답은 0건과
 양수 count로 구분합니다. 재시도는 요청 목록 화면과 같은 원격 Provider를
-무효화하며 API 비사용 fixture와 수락·거절 뒤 count 갱신은 유지합니다.
+무효화하며 API 비사용 fixture와 수락·삭제 뒤 count 갱신은 유지합니다.
 
 ## Place 친구 관리 조회 수직 슬라이스
 
@@ -312,7 +305,7 @@ active access-token 요청의 `A003`, `A004`, `A009`는 한 세션에서 한 번
 
 2026-11-05 live OpenAPI(22 paths·30 operations)와 backend develop `03ece0e`를 다시 대조했습니다. `GET /place/{code}/members`의 Swagger 성공 schema·예시는 불완전하지만 소스는 `{nanoId,name,image,owner}[]`를 반환합니다. #277은 이 식별자·역할을 검증하고 동명이인·가입 순서를 보존해 조회와 팀짱 표시를 연결합니다([API별 이력](archive/work-history/place-members-contract-277.md)). [팀짱 위임](archive/work-history/place-owner-api-277.md)·[탈퇴](archive/work-history/place-leave-api-277.md)도 API별 커밋과 문서로 연결합니다.
 
-`POST /friends/request`는 여전히 `receiverName[]`을 사용하며 대상별 결과·전체 원자성 계약이 없습니다. [백엔드 #150](https://github.com/UMC-CommonPlant/v3_CommonPlant_Backend_Repo/issues/150)의 Friend 고유 ID·부분 결과와 멤버 추가·제거 후속 계약은 남아 있으므로 #277 전체를 완료로 표시하지 않습니다. 임시 화면 key·표시 이름·fixture·목록 첫 항목을 고유 ID 쓰기의 대체값으로 사용하지 않습니다.
+[백엔드 #195 전환 기록](work-history/friend-invite-contract-277.md)에 따라 `receiverNanoId`로 전송하고 받은 요청의 삭제와 거절을 구분합니다. 중복·재시도 처리와 멤버 추가·제거는 #277에 남깁니다.
 
 ## 완료 기준
 
