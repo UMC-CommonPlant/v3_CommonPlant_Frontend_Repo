@@ -51,6 +51,17 @@ void main() {
       expect(adapter.latestOptions.method, 'POST');
       expect(adapter.latestOptions.path, '/friends/decline');
     });
+
+    test('받은 친구 요청 삭제는 본문 없이 요청 ID를 경로에 담는다', () async {
+      final adapter = _CapturingAdapter();
+      final dataSource = FriendRemoteDataSource(_dioWith(adapter));
+
+      await dataSource.deleteRequest(const FriendDecisionRequest(friendId: 41));
+
+      expect(adapter.latestOptions.method, 'DELETE');
+      expect(adapter.latestOptions.path, '/friends/request/41');
+      expect(adapter.latestOptions.data, isNull);
+    });
   });
 }
 

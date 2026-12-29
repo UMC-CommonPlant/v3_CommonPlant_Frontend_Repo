@@ -25,10 +25,10 @@ List<FriendInvitation> friendInvitationsFromResponse(Object? data) {
 }
 
 FriendInvitation friendInvitationFromJson(JsonMap json) {
-  final id = readOptionalInt(json, const ['friendId']);
+  final id = json['friendId'];
 
-  if (id == null) {
-    throw const ApiException(message: '친구 요청 ID 필드가 응답에 없습니다: friendId');
+  if (id is! int || id <= 0) {
+    throw const ApiException(message: '친구 요청 ID를 확인할 수 없습니다: friendId');
   }
 
   return FriendInvitation(

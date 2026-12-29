@@ -96,7 +96,7 @@ class PlaceInvitationController extends Notifier<PlaceInvitationState> {
       friendId: friendId,
       result: PlaceInvitationResult.deleted,
       remoteAction: (request) =>
-          ref.read(friendRepositoryProvider).declineRequest(request),
+          ref.read(friendRepositoryProvider).deleteRequest(request),
     );
   }
 
@@ -137,6 +137,11 @@ class PlaceInvitationController extends Notifier<PlaceInvitationState> {
       }
     } catch (error) {
       if (!isCurrentUserDataSession(requestRef, session)) return;
+      if (error is ApiException && error.code == 'F201') {
+        _setActionFailure('이미 처리되었거나 삭제된 친구 요청이에요', invitationId);
+        ref.invalidate(remotePlaceInvitationsProvider);
+        return;
+      }
       _setActionFailure(
         apiUserMessage(error, fallback: '친구 요청을 처리하지 못했어요'),
         invitationId,

@@ -135,7 +135,7 @@ void main() {
     });
   }
 
-  test('받은 초대의 수락과 삭제는 각각 초대 번호로 수락과 거절을 요청한다', () async {
+  test('받은 초대를 수락할 때는 POST 본문에, 삭제할 때는 DELETE 경로에 요청 번호를 넣는다', () async {
     container.listen(placeInvitationControllerProvider, (_, _) {});
     final controller = container.read(
       placeInvitationControllerProvider.notifier,
@@ -147,10 +147,7 @@ void main() {
         'path': '/friends/accept',
         'body': {'friendId': 41},
       },
-      {
-        'path': '/friends/decline',
-        'body': {'friendId': 42},
-      },
+      {'path': '/friends/request/42', 'body': null},
     ]);
   });
 }
@@ -174,6 +171,10 @@ class _InviteAdapter implements HttpClientAdapter {
     if (options.method == 'GET' &&
         Uri.decodeComponent(options.path) == '/users/초록') {
       return _json({'result': users}, 200);
+    }
+    if (options.method == 'DELETE' && requestStream == null) {
+      writes.add({'path': options.path, 'body': null});
+      return _json({'success': true, 'result': null}, 200);
     }
     if (options.method != 'POST' || requestStream == null) {
       throw StateError('예상하지 않은 요청: ${options.method} ${options.path}');

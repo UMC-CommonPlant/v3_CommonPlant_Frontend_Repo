@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:commonplant_frontend/core/assets/app_image_assets.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/features/friend/data/datasources/friend_remote_data_source.dart';
 import 'package:commonplant_frontend/features/friend/data/dtos/friend_requests.dart';
@@ -219,7 +220,30 @@ void main() {
     expect(find.text('받은 장소 요청이 없어요'), findsOneWidget);
   });
 
-  testWidgets('원격 요청 처리 실패는 요청과 사용자용 오류를 유지한다', (WidgetTester tester) async {
+  testWidgets('마지막 요청이 이미 사라졌으면 목록을 비우고 이유를 표시한다', (tester) async {
+    final dataSource = _InvitationDataSource();
+    await _pumpPage(
+      tester,
+      scopeBuilder: (child) => ProviderScope(
+        overrides: [
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          friendRemoteDataSourceProvider.overrideWithValue(dataSource),
+        ],
+        child: child,
+      ),
+    );
+
+    dataSource._resolved = true;
+    await tester.tap(find.bySemanticsLabel('거실 정원 삭제'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('거실 정원'), findsNothing);
+    expect(find.text('받은 장소 요청이 없어요'), findsOneWidget);
+    expect(find.text('이미 처리되었거나 삭제된 친구 요청이에요'), findsOneWidget);
+  });
+
+  testWidgets('받은 요청 삭제 실패는 요청과 사용자용 오류를 유지한다', (WidgetTester tester) async {
     final dataSource = _InvitationDataSource(shouldFailDecision: true);
 
     await _pumpPage(
@@ -237,6 +261,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('거실 정원 삭제'));
     await tester.pumpAndSettle();
 
+    expect(dataSource.deletedFriendId, 41);
     expect(find.text('친구 요청을 처리하지 못했어요'), findsOneWidget);
     expect(find.text('거실 정원'), findsOneWidget);
     expect(find.bySemanticsLabel('거실 정원 삭제'), findsOneWidget);
@@ -271,6 +296,7 @@ class _InvitationDataSource extends FriendRemoteDataSource {
   final bool shouldFailDecision;
   final Completer<void> _decisionCompleter = Completer<void>();
   int? acceptedFriendId;
+  int? deletedFriendId;
   bool _resolved = false;
 
   @override
@@ -301,11 +327,19 @@ class _InvitationDataSource extends FriendRemoteDataSource {
   }
 
   @override
-  Future<void> declineRequest(FriendDecisionRequest request) {
+  Future<void> deleteRequest(FriendDecisionRequest request) {
+    deletedFriendId = request.friendId;
     return _resolve();
   }
 
   Future<void> _resolve() async {
+    if (_resolved) {
+      throw const ApiException(
+        statusCode: 404,
+        code: 'F201',
+        message: 'not found',
+      );
+    }
     if (shouldFailDecision) {
       throw StateError('decision failed');
     }
