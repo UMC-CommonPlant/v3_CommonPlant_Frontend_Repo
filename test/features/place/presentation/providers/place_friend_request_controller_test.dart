@@ -14,11 +14,11 @@ import '../../../../helpers/user_data_session.dart';
 
 void main() {
   const friends = [
-    PlaceFriendProfile(id: 'user-1', name: ' 커먼맘 '),
+    PlaceFriendProfile(id: ' user-1 ', name: '커먼맘'),
     PlaceFriendProfile(id: 'user-2', name: '커먼파파'),
   ];
 
-  test('선택한 이름과 장소 코드로 원격 친구 요청을 전송한다', () async {
+  test('선택한 ID와 장소 코드로 원격 친구 요청을 전송한다', () async {
     final repository = _FakeFriendRepository();
     final container = _remoteContainer(repository);
     addTearDown(container.dispose);
@@ -29,13 +29,38 @@ void main() {
 
     expect(succeeded, isTrue);
     expect(repository.sendCalls, 1);
-    expect(repository.latestRequest?.receiverNames, ['커먼맘', '커먼파파']);
+    expect(repository.latestRequest?.receiverNanoIds, ['user-1', 'user-2']);
     expect(repository.latestRequest?.placeCode, 'place-code');
     expect(
       container.read(placeFriendRequestControllerProvider).isSubmitting,
       isFalse,
     );
   });
+
+  for (final invalidId in ['  ', 'user-1']) {
+    test('수신자 ID가 비거나 중복되면 전체 전송을 막는다 (ID "$invalidId")', () async {
+      final repository = _FakeFriendRepository();
+      final container = _remoteContainer(repository);
+      addTearDown(container.dispose);
+
+      final sent = await container
+          .read(placeFriendRequestControllerProvider.notifier)
+          .submit(
+            placeCode: 'place-code',
+            friends: [
+              friends.first,
+              PlaceFriendProfile(id: invalidId, name: '커먼파파'),
+            ],
+          );
+
+      expect(sent, isFalse);
+      expect(repository.sendCalls, 0);
+      expect(
+        container.read(placeFriendRequestControllerProvider).errorMessage,
+        '선택한 사용자 정보를 확인할 수 없어요',
+      );
+    });
+  }
 
   test('선택한 친구가 없으면 원격 요청 없이 완료한다', () async {
     final repository = _FakeFriendRepository();

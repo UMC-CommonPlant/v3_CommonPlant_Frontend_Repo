@@ -69,26 +69,36 @@ void main() {
     );
   });
 
-  test('ID가 누락된 검색 결과는 이름으로 대체하거나 선택 목록에 넣지 않는다', () async {
-    adapter.users = [
-      {'name': '초록'},
-    ];
-    await expectLater(search(), throwsA(isA<ApiException>()));
-    expect(container.read(placeFriendSearchProvider).result.hasError, isTrue);
-    expect(
-      container.read(placeFriendSelectionControllerProvider).selectedFriends,
-      isEmpty,
-    );
-    expect(adapter.writes, isEmpty);
-  });
-
-  for (final status in [200, 400]) {
-    test('현행 서버에는 선택한 이름과 장소 코드만 한 번 전송한다 (HTTP $status)', () async {
+  for (final invalidId in [null, '  ', 123, true]) {
+    test('잘못된 검색 ID를 이름이나 다른 필드로 대체하지 않는다 ($invalidId)', () async {
       adapter.users = [
-        {'id': 'nano-a', 'name': '초록'},
-        {'id': 'nano-b', 'name': '초록이'},
+        {
+          if (invalidId != null) 'id': invalidId,
+          'name': '초록',
+          'userId': 'other',
+        },
       ];
+      await expectLater(search(), throwsA(isA<ApiException>()));
+      expect(container.read(placeFriendSearchProvider).result.hasError, isTrue);
+      expect(
+        container.read(placeFriendSelectionControllerProvider).selectedFriends,
+        isEmpty,
+      );
+      expect(adapter.writes, isEmpty);
+    });
+  }
+
+  for (final (status, code, message) in [
+    (200, null, null),
+    (409, 'F202', '이미 이 장소에 참여 중인 친구를 제외해 주세요.'),
+    (403, 'F203', '이 장소의 멤버만 친구를 초대할 수 있어요.'),
+    (400, 'F204', '초대할 친구를 한 명 이상 선택해 주세요.'),
+    (400, 'F205', '장소 정보를 확인할 수 없어요'),
+    (400, 'UNKNOWN', '입력 내용을 확인해 주세요.'),
+  ]) {
+    test('동명이인의 ID를 선택 순서대로 한 번 전송하고 결과를 반영한다 ($status/$code)', () async {
       adapter.status = status;
+      adapter.errorCode = code;
       await search();
       final selection = container.read(
         placeFriendSelectionControllerProvider.notifier,
@@ -110,14 +120,14 @@ void main() {
 
       expect(sent, status == 200);
       expect(
-        container.read(placeFriendRequestControllerProvider).hasError,
-        status == 400,
+        container.read(placeFriendRequestControllerProvider).errorMessage,
+        message,
       );
       expect(adapter.writes, [
         {
           'path': '/friends/request',
           'body': {
-            'receiverName': ['초록이', '초록'],
+            'receiverNanoId': ['nano-b', 'nano-a'],
             'placeCode': 'aBcDeF',
           },
         },
@@ -147,11 +157,12 @@ void main() {
 
 // 실제 직렬화 결과를 확인하되 외부 계정으로 초대가 나가지 않도록 전송 계층만 교체한다.
 class _InviteAdapter implements HttpClientAdapter {
-  List<Map<String, String>> users = [
+  List<Map<String, Object?>> users = [
     {'id': 'nano-a', 'name': '초록'},
     {'id': 'nano-b', 'name': '초록'},
   ];
   int status = 200;
+  String? errorCode;
   final writes = <Map<String, Object?>>[];
 
   @override
@@ -170,7 +181,18 @@ class _InviteAdapter implements HttpClientAdapter {
 
     final body = await utf8.decoder.bind(requestStream).join();
     writes.add({'path': options.path, 'body': jsonDecode(body)});
-    return _json({'isSuccess': status == 200}, status);
+    if (errorCode != null) {
+      return _json({'code': errorCode, 'message': 'server detail'}, status);
+    }
+    return _json({
+      'success': true,
+      'result': options.path == '/friends/request'
+          ? {
+              'placeCode': 'aBcDeF',
+              'receiverList': ['nano-b', 'nano-a'],
+            }
+          : null,
+    }, status);
   }
 
   ResponseBody _json(Object body, int code) => ResponseBody.fromString(

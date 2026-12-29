@@ -39,7 +39,7 @@ void main() {
       final dataSource = _RecordingFriendRemoteDataSource();
       final repository = FriendRepository(dataSource);
       final request = SendFriendRequest(
-        receiverNames: const ['커먼2'],
+        receiverNanoIds: const ['nano-2'],
         placeCode: 'aBcDeF',
       );
 

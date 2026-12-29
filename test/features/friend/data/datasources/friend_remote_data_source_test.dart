@@ -22,7 +22,10 @@ void main() {
       final dataSource = FriendRemoteDataSource(_dioWith(adapter));
 
       await dataSource.sendRequest(
-        SendFriendRequest(receiverNames: const ['커먼2'], placeCode: 'aBcDeF'),
+        SendFriendRequest(
+          receiverNanoIds: const ['nano-2'],
+          placeCode: 'aBcDeF',
+        ),
       );
 
       expect(adapter.latestOptions.method, 'POST');
