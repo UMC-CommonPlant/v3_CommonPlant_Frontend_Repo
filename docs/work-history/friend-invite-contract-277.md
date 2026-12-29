@@ -1,4 +1,14 @@
-# 친구 초대 식별자 전환 준비 #277
+# 친구 초대 식별자 전환 #277
+
+## 2026-12-29 전환 계획
+
+백엔드 [#195](https://github.com/UMC-CommonPlant/v3_CommonPlant_Backend_Repo/pull/195)가 develop `0b74b32`에 병합됐다. [dev OpenAPI](https://commonplant-dev.okbear.dev/api/v1/api-docs/json)에서 `receiverNanoId` 배열과 받은 요청 삭제 경로를 확인했다. 아래 12월 27일 기록은 전환 전 기준이다.
+
+1. 검색 결과의 `id`로만 초대한다. 동명이인의 선택 순서, 잘못된 ID 차단, 중복 제출 방지, F202~F205 안내와 실패 시 이름 재전송이 없음을 검증한다.
+2. 받은 요청 화면의 ‘삭제’는 본인이 받은 요청의 숫자 `friendId`로 `DELETE /friends/request/{friendId}`를 호출한다. 기존 수락과 거절 API를 보존하고 삭제 성공 시 목록·배지가 갱신되는지, 실패 시 항목이 유지되는지 확인한다.
+3. FVM으로 포맷·분석·전체 테스트와 `git diff --check`를 실행한다. 실계정 발송·수락·삭제 및 기존 요청 이관 여부는 #388의 별도 Android QA로 남긴다.
+
+## 2026-12-27 사전 조사
 
 2026-12-27 · 프론트 `develop 3bd0ad4`에서 서버 [PR #195](https://github.com/UMC-CommonPlant/v3_CommonPlant_Backend_Repo/pull/195)의 변경 영향을 확인한다. 서버 develop에 아직 반영되지 않은 계약이므로 현재 앱의 네트워크 요청은 변경하지 않는다.
 
