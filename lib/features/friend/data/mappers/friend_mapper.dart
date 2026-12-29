@@ -34,7 +34,7 @@ FriendInvitation friendInvitationFromJson(JsonMap json) {
   return FriendInvitation(
     id: id,
     senderName: readRequiredString(json, const ['senderName'], '친구 요청 발신자 이름'),
-    senderImageUrl: readOptionalString(json, const ['senderImgUrl']),
+    senderImageUrl: _senderImageUrl(json),
     placeCode: readRequiredString(json, const ['placeCode'], '친구 요청 장소 코드'),
     placeName: readRequiredString(json, const ['placeName'], '친구 요청 장소 이름'),
     placeAddress: readRequiredString(json, const [
@@ -42,6 +42,16 @@ FriendInvitation friendInvitationFromJson(JsonMap json) {
     ], '친구 요청 장소 주소'),
     status: readRequiredString(json, const ['status'], '친구 요청 상태'),
   );
+}
+
+String? _senderImageUrl(JsonMap json) {
+  final url = readNonBlankString(json, const ['senderImgUrl']);
+  if (url == null) return null;
+
+  // 저장 키만 내려오면 공개 주소를 알 수 없으므로 기본 프로필을 사용한다.
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.host.isEmpty) return null;
+  return uri.scheme == 'https' || uri.scheme == 'http' ? url : null;
 }
 
 JsonMap _requireJsonMap(Object? value, {required String context}) {
