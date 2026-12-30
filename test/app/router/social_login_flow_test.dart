@@ -129,22 +129,8 @@ void main() {
         'token': '${provider.name}-sdk-token',
       });
 
-      await tester.enterText(find.byType(TextField), '초록');
-      await tester.tapAt(const Offset(24, 24));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('만 14세 이상입니다.'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('보기'));
-      await tester.tap(find.text('보기'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('동의합니다'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('확인'));
-      await tester.tap(find.text('확인'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('완료'));
-      await tester.tap(find.text('완료'));
-      await tester.pumpAndSettle();
+      await _fillProfile(tester, '초록');
+      await _tapText(tester, '완료');
       expect(server.registration, {
         'signupToken': 'signup-token',
         'name': '초록',
@@ -350,45 +336,23 @@ void main() {
               Headers.contentTypeHeader: [Headers.jsonContentType],
             },
           );
-        final container = _container(
-          store,
-          server,
-          imageGateway: FakeImageSelectionGateway(
-            () async => testSelectedImage(),
-          ),
-        );
-        addTearDown(container.dispose);
-        await _pumpApp(tester, container);
-        await tester.tap(find.text('카카오로 로그인'));
-        await tester.pumpAndSettle();
-
-        await tester.enterText(find.byType(TextField), initialName);
-        await tester.tap(find.bySemanticsLabel('사진 선택'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('만 14세 이상입니다.'));
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('보기'));
-        await tester.tap(find.text('보기'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('동의합니다'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('확인'));
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('완료'));
-        await tester.tap(find.text('완료'));
-        await tester.pumpAndSettle();
+        await _openSignup(tester, server, store);
+        await _fillProfile(tester, initialName, withImage: true);
+        await _tapText(tester, '완료');
 
         expect(store.saveCalls, 0);
         expect(server.registration, {
           'signupToken': 'signup-token',
           'name': initialName,
         });
+        expect(server.registrations, hasLength(1));
+        expect(find.text(initialName), findsOneWidget);
+        expect(find.bySemanticsLabel('사진 교체'), findsOneWidget);
+        expect(find.bySemanticsLabel('개인정보 이용약관 동의됨'), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
         server.registrationFailure = null;
         if (rejectsNickname) {
           expect(find.text(nicknameError).hitTestable(), findsOneWidget);
-          expect(find.text(initialName), findsOneWidget);
-          expect(find.bySemanticsLabel('사진 교체'), findsOneWidget);
-          expect(find.bySemanticsLabel('개인정보 이용약관 동의됨'), findsOneWidget);
           await tester.enterText(find.byType(TextField), '초록');
           await tester.tapAt(const Offset(24, 24));
           await tester.pumpAndSettle();
@@ -397,10 +361,12 @@ void main() {
           await tester.tap(find.text('완료'));
         } else {
           expect(find.text('서버에 문제가 발생했어요. 잠시 후 다시 시도해 주세요.'), findsOneWidget);
-          await tester.tap(find.text('완료'));
+          await tester.tap(find.text('다시 시도'));
         }
         await tester.pumpAndSettle();
 
+        expect(server.registrations, hasLength(2));
+        expect(server.registrationImages, [true, true]);
         expect(server.registration, {
           'signupToken': 'signup-token',
           'name': '초록',
@@ -410,6 +376,134 @@ void main() {
       },
     );
   }
+
+  for (final (code, action) in [
+    ('A011', '로그인하러 가기'),
+    ('A004', '다시 시작하기'),
+    ('A013', '계정 다시 선택하기'),
+  ]) {
+    testWidgets('가입 응답 유실 후 $code이면 이전 가입 인증을 폐기하고 계정을 다시 선택한다', (
+      tester,
+    ) async {
+      final store = _TokenStore();
+      final server = _AuthAdapter()
+        ..registrationFailure = _registrationError(500);
+      final container = await _openSignup(tester, server, store);
+      await _fillProfile(tester, '초록', withImage: true);
+      await _tapText(tester, '완료');
+      expect(server.registrations, hasLength(1));
+
+      final registered = code == 'A011';
+      server
+        ..registered = registered
+        ..registrationFailure = _registrationError(
+          registered ? 409 : 401,
+          code,
+        );
+      await _tapText(tester, '다시 시도');
+      const original = {'signupToken': 'signup-token', 'name': '초록'};
+      expect(server.registrations, [original, original]);
+      expect(server.registrationImages, [true, true]);
+      expect(find.text('다시 시도'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(store.saveCalls, 0);
+      // 인증을 새로 받아야 하는 안내는 뒤로가기로 닫고 재제출할 수 없다.
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      if (code == 'A004') {
+        expect(find.text('가입 인증 시간이 지났어요.'), findsOneWidget);
+        expect(find.text('회원가입을 처음부터 다시 시작해 주세요.'), findsOneWidget);
+      }
+      await _tapText(tester, action);
+      final session = container
+          .read(authSessionControllerProvider)
+          .requireValue;
+      expect(session.isUnauthenticated, isTrue);
+      expect(session.signupToken, isNull);
+      expect(server.logins, hasLength(1));
+      expect(find.text('카카오로 로그인'), findsOneWidget);
+
+      server
+        ..registrationFailure = null
+        ..signupToken = 'new-signup-token';
+      await _tapText(tester, '카카오로 로그인');
+      expect(server.logins, hasLength(2));
+      expect(server.registrations, hasLength(2));
+      if (!registered) {
+        expect(find.text('초록'), findsNothing);
+        expect(find.bySemanticsLabel('사진 선택'), findsOneWidget);
+        expect(find.bySemanticsLabel('개인정보 이용약관 동의 필요'), findsOneWidget);
+        expect(store.saveCalls, 0);
+        await _fillProfile(tester, '새싹');
+        await _tapText(tester, '완료');
+        expect(server.registrations, hasLength(3));
+        expect(server.registration, {
+          'signupToken': 'new-signup-token',
+          'name': '새싹',
+        });
+        expect(server.registrationImages.last, isFalse);
+      }
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(store.saveCalls, 1);
+      expect(
+        store.accessToken,
+        registered ? 'existing-access' : 'registered-access',
+      );
+    });
+  }
+
+  testWidgets(
+    '약관에서 돌아오면 프로필이 유지되고 작성 중인 가입만 중단 여부를 확인한다',
+    (tester) async {
+      final server = _AuthAdapter();
+      await _openSignup(tester, server, _TokenStore());
+      await tester.enterText(find.byType(TextField), '초록');
+      await _tapText(tester, '보기');
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('초록'), findsOneWidget);
+      expect(find.text('가입 중단'), findsNothing);
+
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      await _tapText(tester, '계속 작성하기');
+      expect(find.text('초록'), findsOneWidget);
+      await tester.tap(find.byTooltip('뒤로가기'));
+      await tester.pumpAndSettle();
+      await _tapText(tester, '가입 중단');
+      expect(find.text('카카오로 로그인'), findsOneWidget);
+
+      await _tapText(tester, '구글로 로그인');
+      expect(find.text('초록'), findsNothing);
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('가입 중단'), findsNothing);
+      expect(find.text('구글로 로그인'), findsOneWidget);
+      expect(server.registrations, isEmpty);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets('제출 중 뒤로가기는 막고 서버 장애 후 로그인 복귀는 중단을 확인한다', (tester) async {
+    final response = Completer<ResponseBody>();
+    final server = _AuthAdapter()..registrationFailure = response.future;
+    await _openSignup(tester, server, _TokenStore());
+    await _fillProfile(tester, '초록');
+    await tester.tap(find.text('완료'));
+    await tester.pump();
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.tap(find.byTooltip('뒤로가기'));
+    await tester.pump();
+    expect(find.text('가입 중단'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    response.complete(_registrationError(500));
+    await tester.pumpAndSettle();
+    await _tapText(tester, '로그인으로 돌아가기');
+    await _tapText(tester, '가입 중단');
+    expect(find.text('카카오로 로그인'), findsOneWidget);
+    expect(server.registrations, hasLength(1));
+  });
 
   testWidgets('회원탈퇴의 자동 시도 3회 후 계정 단계만 수동으로 재시도한다', (tester) async {
     final store = _TokenStore()
@@ -603,6 +697,54 @@ void main() {
   });
 }
 
+ResponseBody _registrationError(int status, [String? code]) =>
+    ResponseBody.fromString(
+      jsonEncode({'code': code}),
+      status,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+
+Future<ProviderContainer> _openSignup(
+  WidgetTester tester,
+  _AuthAdapter server,
+  _TokenStore store,
+) async {
+  final container = _container(
+    store,
+    server,
+    imageGateway: FakeImageSelectionGateway(() async => testSelectedImage()),
+  );
+  addTearDown(container.dispose);
+  await _pumpApp(tester, container);
+  await _tapText(tester, '카카오로 로그인');
+  return container;
+}
+
+Future<void> _tapText(WidgetTester tester, String text) async {
+  final target = find.text(text);
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _fillProfile(
+  WidgetTester tester,
+  String name, {
+  bool withImage = false,
+}) async {
+  await tester.enterText(find.byType(TextField), name);
+  if (withImage) {
+    await tester.tap(find.bySemanticsLabel('사진 선택'));
+    await tester.pumpAndSettle();
+  }
+  await _tapText(tester, '만 14세 이상입니다.');
+  await _tapText(tester, '보기');
+  await _tapText(tester, '동의합니다');
+  await _tapText(tester, '확인');
+}
+
 Future<void> _pumpApp(
   WidgetTester tester,
   ProviderContainer container, {
@@ -657,8 +799,11 @@ class _AuthAdapter implements HttpClientAdapter {
   bool registered = false;
   String? failure;
   final logins = <Object?>[];
-  Object? registration;
-  ResponseBody? registrationFailure;
+  String signupToken = 'signup-token';
+  final registrations = <Object?>[];
+  final registrationImages = <bool>[];
+  Object? get registration => registrations.last;
+  FutureOr<ResponseBody>? registrationFailure;
   int refreshCalls = 0;
   int accountDeletionCalls = 0;
   final withdrawalRequests = <String>[];
@@ -704,7 +849,7 @@ class _AuthAdapter implements HttpClientAdapter {
               }
             : {
                 'isNewUser': true,
-                'signupToken': 'signup-token',
+                'signupToken': signupToken,
                 'accessToken': 'must-not-save',
                 'refreshToken': 'must-not-save',
               },
@@ -737,11 +882,14 @@ class _AuthAdapter implements HttpClientAdapter {
       final part = data.files
           .singleWhere((entry) => entry.key == 'register')
           .value;
-      registration = jsonDecode(
-        utf8.decode(
-          await part.clone().finalize().expand((bytes) => bytes).toList(),
+      registrations.add(
+        jsonDecode(
+          utf8.decode(
+            await part.clone().finalize().expand((bytes) => bytes).toList(),
+          ),
         ),
       );
+      registrationImages.add(data.files.any((file) => file.key == 'image'));
       if (registrationFailure case final failure?) return failure;
       registered = true;
       body = {

@@ -55,7 +55,7 @@ class ProfileSetupLayout extends StatelessWidget {
   final ValueChanged<String> onNicknameChanged;
   final VoidCallback? onAgeCheckPressed;
   final VoidCallback? onTermsPressed;
-  final VoidCallback onTermsViewPressed;
+  final VoidCallback? onTermsViewPressed;
   final Future<void> Function() onComplete;
 
   @override
