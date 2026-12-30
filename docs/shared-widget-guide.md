@@ -32,6 +32,21 @@ CommonScaffold(
 
 상단 네비게이션 바가 필요 없는 샘플 또는 특수 화면은 `showNavigationBar: false`를 사용할 수 있습니다.
 
+### CommonFormBottomBar
+
+저장이나 완료처럼 화면 아래에 고정하는 버튼은 `Scaffold.bottomNavigationBar`에 배치합니다. 고정 Snackbar가 버튼 위에 표시되고, 키보드 높이와 하단 안전 여백 중 큰 값이 한 번만 적용됩니다.
+
+```dart
+Scaffold(
+  body: SafeArea(child: formBody),
+  bottomNavigationBar: CommonFormBottomBar(
+    child: CommonButton(label: '완료', onPressed: onSubmit),
+  ),
+)
+```
+
+기본 여백은 좌우 `AppSpacing.x20`, 위 `AppSpacing.x8`, 아래 `AppSpacing.x16`입니다. 화면별 여백은 `padding`으로 지정합니다. 내부 버튼에 키보드 높이나 하단 안전 여백을 다시 더하지 않습니다. 여러 버튼을 함께 배치할 때는 같은 바의 `Row`에 넣습니다. [오류 안내 중 재시도 검증](archive/work-history/form-snackbar-403.md)을 참고합니다.
+
 ### CommonSectionHeader
 
 섹션 제목과 우측 액션을 나란히 배치하는 작은 헤더입니다.
