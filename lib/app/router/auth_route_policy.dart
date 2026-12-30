@@ -42,7 +42,7 @@ String? authRedirectLocation({
               redirect: _preservedRedirect(currentUri),
             ),
     AuthSessionStatus.signupRequired =>
-      isSignupRoute ? null : AppRoutePaths.profileSetup,
+      isSignupRoute ? null : _signupLocation(currentUri),
     AuthSessionStatus.authenticated =>
       isEntryRoute || isSignupRoute ? _authenticatedTarget(currentUri) : null,
   };
@@ -60,12 +60,33 @@ String _authenticatedTarget(Uri currentUri) {
   return AppRoutePaths.home;
 }
 
-String? _preservedRedirect(Uri currentUri) {
-  if (currentUri.path == AppRoutePaths.login ||
-      currentUri.path == AppRoutePaths.onboarding) {
-    final redirect = currentUri.queryParameters['redirect'];
-    return redirect != null && redirect.startsWith('/') ? redirect : null;
+String _signupLocation(Uri currentUri) {
+  final target = _preservedRedirect(currentUri);
+  if (target == null || target == AppRoutePaths.home) {
+    return AppRoutePaths.profileSetup;
   }
+  return Uri(
+    path: AppRoutePaths.profileSetup,
+    queryParameters: {'redirect': target},
+  ).toString();
+}
 
-  return currentUri.toString();
+const _authPaths = {
+  AppRoutePaths.login,
+  AppRoutePaths.onboarding,
+  AppRoutePaths.profileSetup,
+  AppRoutePaths.terms,
+};
+
+String? _preservedRedirect(Uri currentUri) {
+  if (!_authPaths.contains(currentUri.path)) return currentUri.toString();
+
+  // 가입 중단 후 다시 인증할 때 프로필·약관으로 되돌아가지 않는다.
+  final target = currentUri.queryParameters['redirect'];
+  if (target == null || !target.startsWith('/')) return null;
+  final uri = Uri.tryParse(target);
+  if (uri == null || uri.hasAuthority || _authPaths.contains(uri.path)) {
+    return null;
+  }
+  return target;
 }
