@@ -1,5 +1,6 @@
 import 'package:commonplant_frontend/core/network/api_client.dart';
 import 'package:commonplant_frontend/core/network/api_response_parser.dart';
+import 'package:commonplant_frontend/core/network/confirmed_response.dart';
 import 'package:commonplant_frontend/features/user/data/datasources/user_remote_data_source.dart';
 import 'package:commonplant_frontend/features/user/data/dtos/user_requests.dart';
 import 'package:commonplant_frontend/features/user/data/mappers/user_mapper.dart';
@@ -44,7 +45,15 @@ class UserRepository {
     return userProfileFromJson(object);
   }
 
-  Future<void> deleteMe() async {
-    await _remoteDataSource.deleteMe();
+  Future<void> deleteMe() => _remoteDataSource.deleteMe();
+
+  // 삭제 재시도 전에는 일반 프로필 조회의 호환 필드나 타입 변환을 사용하지 않는다.
+  Future<void> verifyActiveAccount() async {
+    final user = await _remoteDataSource.getWithdrawalUser();
+    if (user is! JsonMap ||
+        readNonBlankString(user, const ['id']) == null ||
+        readNonBlankString(user, const ['name']) == null) {
+      throw const UnconfirmedResponseException();
+    }
   }
 }
