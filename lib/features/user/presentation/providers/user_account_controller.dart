@@ -1,5 +1,6 @@
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/core/network/confirmed_response.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/login/presentation/providers/auth_session_controller.dart';
 import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
@@ -20,17 +21,19 @@ final userAccountControllerProvider =
       UserAccountController.new,
     );
 
+enum _AccountCheck { none, pending, stillActive }
+
 class UserAccountController extends Notifier<FormSubmitState> {
   static const _maxDeletionAttempts = 3;
 
   bool _hasLeftAllPlaces = false;
-  bool _needsAccountStatusCheck = false;
+  var _accountCheck = _AccountCheck.none;
 
   @override
   FormSubmitState build() {
     if (ref.watch(useRemoteApiProvider)) ref.watch(userDataSessionProvider);
     _hasLeftAllPlaces = false;
-    _needsAccountStatusCheck = false;
+    _accountCheck = _AccountCheck.none;
     return const FormSubmitState.idle();
   }
 
@@ -62,13 +65,23 @@ class UserAccountController extends Notifier<FormSubmitState> {
           _refreshPlaceData(requestRef);
         }
 
-        await _deleteAccountWithRetry(requestRef, session);
+        try {
+          await _deleteAccountWithRetry(requestRef, session);
+        } on ApiException catch (error) {
+          // 계정 삭제나 상태 확인에서만 U101을 탈퇴 완료로 해석한다.
+          if (error.statusCode != 404 || error.code != 'U101') rethrow;
+        }
       },
       onFailure: (error) {
         if (_hasLeftAllPlaces) {
-          final message = _needsAccountStatusCheck
-              ? '계정 탈퇴 결과를 확인하지 못했어요. 다시 시도해 주세요.'
-              : apiUserMessage(error, fallback: '계정 탈퇴를 완료하지 못했어요.');
+          final message = switch (_accountCheck) {
+            _AccountCheck.pending => '계정 탈퇴 결과를 확인하지 못했어요. 다시 시도해 주세요.',
+            _AccountCheck.stillActive => '계정이 아직 남아 있어요. 다시 시도해 주세요.',
+            _AccountCheck.none => apiUserMessage(
+              error,
+              fallback: '계정 탈퇴를 완료하지 못했어요.',
+            ),
+          };
           return FormSubmitState.failure('모든 장소에서 나갔어요. $message');
         }
         return FormSubmitState.failureFrom(
@@ -92,26 +105,33 @@ class UserAccountController extends Notifier<FormSubmitState> {
       if (!isCurrentUserDataSession(requestRef, session)) return;
 
       try {
-        if (_needsAccountStatusCheck) {
-          await repository.fetchMe();
+        if (_accountCheck != _AccountCheck.none) {
+          _accountCheck = _AccountCheck.pending;
+          await repository.verifyActiveAccount();
           if (!isCurrentUserDataSession(requestRef, session)) return;
-          _needsAccountStatusCheck = false;
+          _accountCheck = _AccountCheck.none;
         }
 
         await repository.deleteMe();
         return;
+      } on UnconfirmedResponseException {
+        if (!isCurrentUserDataSession(requestRef, session)) return;
+        // 조회 자체가 불확실하면 중단한다. 비정상 삭제 응답은 조회만 한 번 한다.
+        if (_accountCheck == _AccountCheck.pending) rethrow;
+        _accountCheck = _AccountCheck.pending;
+        await repository.verifyActiveAccount();
+        if (!isCurrentUserDataSession(requestRef, session)) return;
+        _accountCheck = _AccountCheck.stillActive;
+        rethrow;
       } on ApiException catch (error) {
         if (!isCurrentUserDataSession(requestRef, session)) return;
-        // 유효한 세션에서 현재 사용자를 찾지 못하면 이미 비활성 상태다.
-        if (error.statusCode == 404 && error.code == 'U101') return;
-
         final isTransient =
             error.kind == ApiFailureKind.timeout ||
             error.kind == ApiFailureKind.network ||
             const {408, 500, 502, 503, 504}.contains(error.statusCode);
         if (!isTransient) rethrow;
 
-        _needsAccountStatusCheck = true;
+        _accountCheck = _AccountCheck.pending;
         if (attempt == _maxDeletionAttempts) rethrow;
       }
     }
