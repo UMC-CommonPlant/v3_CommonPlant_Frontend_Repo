@@ -9,6 +9,7 @@ import 'package:commonplant_frontend/features/place/presentation/providers/place
 import 'package:commonplant_frontend/features/place/presentation/providers/place_form_state.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_list_provider.dart';
 import 'package:commonplant_frontend/shared/forms/form_submit_state.dart';
+import 'package:commonplant_frontend/shared/forms/pending_creation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 const String placeFormAddressRequiredMessage = '장소 주소를 입력해 주세요.';
@@ -42,8 +43,11 @@ class PlaceFormController extends Notifier<PlaceFormState> {
 
   int _imageGeneration = 0;
 
+  final _creation = PendingCreation();
+
   @override
   PlaceFormState build() {
+    _creation.clear();
     _imageGeneration++;
     if (ref.watch(useRemoteApiProvider)) {
       ref.watch(userDataSessionProvider);
@@ -190,6 +194,7 @@ class PlaceFormController extends Notifier<PlaceFormState> {
     try {
       final result = isEdit ? await _update() : await _create();
       if (!isCurrentUserDataSession(requestRef, session)) return null;
+      if (!isEdit) _creation.clear();
       state = state.copyWith(submitState: const FormSubmitState.idle());
       if (isRemote) {
         ref.invalidate(remotePlaceListProvider);
@@ -229,12 +234,18 @@ class PlaceFormController extends Notifier<PlaceFormState> {
     if (ref.read(useRemoteApiProvider)) {
       final requiredAddress = _requiredAddress(address);
 
+      final image = state.selectedImage;
       placeCode = await ref
           .read(placeRepositoryProvider)
           .createPlace(
             name: name,
             address: requiredAddress,
-            image: state.selectedImage?.toMultipartFile(),
+            image: image?.toMultipartFile(),
+            idempotencyKey: _creation.keyFor([
+              name,
+              requiredAddress,
+              image?.contentType,
+            ], imageBytes: image?.bytes),
           );
     } else {
       placeCode = ref
