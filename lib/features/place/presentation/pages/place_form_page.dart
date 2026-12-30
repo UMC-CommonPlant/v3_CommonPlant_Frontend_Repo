@@ -149,6 +149,7 @@ class PlaceFormPage extends ConsumerWidget {
   }
 
   Future<void> _submit(BuildContext context, WidgetRef ref) async {
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final provider = placeFormControllerProvider(placeId);
     final result = await ref.read(provider.notifier).submit();
 

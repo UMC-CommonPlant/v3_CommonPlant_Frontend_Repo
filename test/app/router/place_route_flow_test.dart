@@ -21,6 +21,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../helpers/form_retry.dart';
 import '../../helpers/test_app.dart';
 import '../../helpers/test_viewport.dart';
 import '../../helpers/user_data_session.dart';
@@ -91,10 +92,9 @@ void main() {
           await tester.pumpAndSettle();
           expect(source.requests, isEmpty);
           expect(find.text(placeFormAddressRequiredMessage), findsOneWidget);
-          await tester.pump(
-            tester.widget<SnackBar>(find.byType(SnackBar)).duration,
-          );
-          await tester.pumpAndSettle();
+          await tapRetryDuringSnackBar(tester, button);
+          expect(source.requests, isEmpty);
+          expect(find.text(placeFormAddressRequiredMessage), findsOneWidget);
 
           await tester.tap(find.text('주소'));
           await tester.pumpAndSettle();
@@ -119,6 +119,7 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(source.requests, hasLength(1));
+          expect(find.text(placeFormAddressRequiredMessage), findsNothing);
           expect(source.requests.single.code, isEdit ? 'place-1' : null);
           expect(source.requests.single.payload, {
             'name': '테스트 장소',
@@ -266,15 +267,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final fails in [false, true]) {
+  for (final (isEdit, fails) in [(false, false), (false, true), (true, true)]) {
     testWidgets(
-      '제출 중 주소 재선택은 잠금을 유지하고 ${fails ? '실패 후 새 주소로 재시도한다' : '처음 주소만 저장한다'}',
+      '장소 ${isEdit ? '수정' : '등록'} 중 주소를 바꿔도 잠금을 유지하고 ${fails ? '실패 후 새 주소로 즉시 재시도한다' : '처음 주소만 저장한다'}',
       (tester) async {
         configureTestViewport(tester, TestViewports.reference);
         final source = _AddressPlaceDataSource()..barrier = Completer<void>();
         final (router, container) = await _pumpAddressRoutes(
           tester,
           source,
+          isEdit: isEdit,
           searchResults: const [_serviceAddress, _nextServiceAddress],
         );
         await tester.pumpAndSettle();
@@ -283,7 +285,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('선택').first);
         await tester.pumpAndSettle();
-        final button = find.widgetWithText(FilledButton, '다음');
+        final button = find.widgetWithText(FilledButton, isEdit ? '완료' : '다음');
         final staleSubmit = tester.widget<FilledButton>(button).onPressed!;
         await tester.tap(button);
         await tester.pump();
@@ -296,7 +298,7 @@ void main() {
         staleSubmit();
         await tester.pump();
 
-        final form = placeFormControllerProvider(null);
+        final form = placeFormControllerProvider(isEdit ? 'place-1' : null);
         expect(
           container.read(form).currentAddress,
           _nextServiceAddress.address,
@@ -311,16 +313,15 @@ void main() {
         if (fails) {
           source.barrier!.completeError(StateError('쓰기 실패'));
           await tester.pumpAndSettle();
-          expect(find.text('장소 생성에 실패했어요'), findsOneWidget);
-          expect(find.text(_nextServiceAddress.address), findsOneWidget);
-          await tester.pump(
-            tester.widget<SnackBar>(find.byType(SnackBar)).duration,
+          expect(
+            find.text(isEdit ? '장소 수정에 실패했어요' : '장소 생성에 실패했어요'),
+            findsOneWidget,
           );
-          await tester.pumpAndSettle();
+          expect(find.text(_nextServiceAddress.address), findsOneWidget);
           source.barrier = null;
-          await tester.tap(button);
-          await tester.pumpAndSettle();
+          await tapRetryDuringSnackBar(tester, button);
           expect(source.requests, hasLength(2));
+          expect(find.byType(SnackBar), findsNothing);
           expect(
             source.requests.last.payload['address'],
             _nextServiceAddress.address,
@@ -330,7 +331,10 @@ void main() {
           await tester.pumpAndSettle();
           expect(source.requests, hasLength(1));
         }
-        expect(router.state.uri.path, AppRoutePaths.placeFriendAdd);
+        expect(
+          router.state.uri.path,
+          isEdit ? AppRoutePaths.home : AppRoutePaths.placeFriendAdd,
+        );
         expect(tester.takeException(), isNull);
       },
     );
