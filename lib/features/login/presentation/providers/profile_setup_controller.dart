@@ -201,7 +201,8 @@ ProfileSetupRecovery? _signupRecovery(Object error) => switch (error) {
   ApiException(statusCode: 409, code: 'A011') =>
     ProfileSetupRecovery.alreadyRegistered,
   ApiException(statusCode: 401, code: 'A004') => ProfileSetupRecovery.expired,
-  ApiException(statusCode: 401, code: 'A013') => ProfileSetupRecovery.invalid,
+  ApiException(statusCode: 401, code: 'A003' || 'A013') =>
+    ProfileSetupRecovery.invalid,
   ApiException(statusCode: (>= 500 && < 600)?) ||
   ApiException(
     kind: ApiFailureKind.timeout ||

@@ -96,6 +96,7 @@ void main() {
 
   for (final (status, code, recovery) in const [
     (401, 'A004', ProfileSetupRecovery.expired),
+    (401, 'A003', ProfileSetupRecovery.invalid),
     (401, 'A013', ProfileSetupRecovery.invalid),
     (409, 'A011', ProfileSetupRecovery.alreadyRegistered),
     (409, 'A007', null),
