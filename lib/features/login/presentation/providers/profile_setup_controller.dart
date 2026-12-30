@@ -43,6 +43,7 @@ class ProfileSetupController extends Notifier<ProfileSetupState> {
   }
 
   void updateNickname(String nickname) {
+    if (state.requiresNewSession) return;
     state = state.copyWith(
       nickname: nickname,
       submitStatus: state.isSubmitting
@@ -56,12 +57,12 @@ class ProfileSetupController extends Notifier<ProfileSetupState> {
   void resetProfileImage() => clearSelectedImage();
 
   void toggleAgeConfirmed() {
-    if (state.isSubmitting) return;
+    if (state.isSubmitting || state.requiresNewSession) return;
     state = state.copyWith(isAgeConfirmed: !state.isAgeConfirmed);
   }
 
   void setPrivacyTermsAccepted(bool isAccepted) {
-    if (state.isSubmitting) return;
+    if (state.isSubmitting || state.requiresNewSession) return;
     state = state.copyWith(isPrivacyTermsAccepted: isAccepted);
   }
 
@@ -70,7 +71,7 @@ class ProfileSetupController extends Notifier<ProfileSetupState> {
   }
 
   Future<String?> selectImage() async {
-    if (state.isSubmitting || state.isPickingImage) return null;
+    if (!state.canChangeImage) return null;
     final requestRef = ref;
     final generation = _imageGeneration;
     final session = ref.read(userDataSessionProvider);
@@ -106,7 +107,7 @@ class ProfileSetupController extends Notifier<ProfileSetupState> {
   }
 
   void clearSelectedImage() {
-    if (state.isSubmitting || state.isPickingImage) return;
+    if (!state.canChangeImage) return;
     state = state.copyWith(
       clearSelectedImage: true,
       submitStatus: ProfileSetupSubmitStatus.idle,
@@ -141,14 +142,24 @@ class ProfileSetupController extends Notifier<ProfileSetupState> {
       return true;
     } catch (error) {
       if (!isCurrentUserDataSession(requestRef, dataSession)) return false;
-      final apiError = error is ApiException ? error : null;
+      final recovery = _signupRecovery(error);
+      final fields = recovery == null && error is ApiException
+          ? error.fieldErrorMessages
+          : null;
+      final nameError = fields?['name'] ?? fields?['nickname'];
+      final showMessage =
+          nameError == null &&
+          (recovery == null || recovery == ProfileSetupRecovery.retry);
       state = state.copyWith(
         submitStatus: ProfileSetupSubmitStatus.failure,
-        errorMessage: apiUserMessage(
-          error,
-          fallback: profileSetupSubmitFailureMessage,
-        ),
-        nicknameErrorMessage: apiError?.fieldErrorMessages['name'],
+        recovery: recovery,
+        errorMessage: showMessage
+            ? apiUserMessage(error, fallback: profileSetupSubmitFailureMessage)
+            : null,
+        // 제출 이후 고친 닉네임에는 이전 값에 대한 오류를 표시하지 않는다.
+        nicknameErrorMessage: state.nickname.trim() == nickname
+            ? nameError
+            : null,
       );
       return false;
     }
@@ -185,3 +196,17 @@ class ProfileSetupController extends Notifier<ProfileSetupState> {
     return true;
   }
 }
+
+ProfileSetupRecovery? _signupRecovery(Object error) => switch (error) {
+  ApiException(statusCode: 409, code: 'A011') =>
+    ProfileSetupRecovery.alreadyRegistered,
+  ApiException(statusCode: 401, code: 'A004') => ProfileSetupRecovery.expired,
+  ApiException(statusCode: 401, code: 'A013') => ProfileSetupRecovery.invalid,
+  ApiException(statusCode: (>= 500 && < 600)?) ||
+  ApiException(
+    kind: ApiFailureKind.timeout ||
+        ApiFailureKind.network ||
+        ApiFailureKind.server,
+  ) => ProfileSetupRecovery.retry,
+  _ => null,
+};
