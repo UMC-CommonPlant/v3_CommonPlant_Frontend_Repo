@@ -8,7 +8,7 @@ class CommonFormBottomBar extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.fromLTRB(
       AppSpacing.x20,
-      0,
+      AppSpacing.x8,
       AppSpacing.x20,
       AppSpacing.x16,
     ),

@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../../helpers/form_retry.dart';
 import '../../../../helpers/test_viewport.dart';
 import '../../../../helpers/user_data_session.dart';
 
@@ -240,7 +241,8 @@ void main() {
     });
   }
 
-  testWidgets('식물 등록 실패는 사용자 오류를 표시하고 재시도할 수 있다', (tester) async {
+  testWidgets('식물 등록 실패 안내가 떠 있어도 입력을 유지하고 즉시 다시 등록한다', (tester) async {
+    configureTestViewport(tester, TestViewports.compactWidth);
     final repository = _FailingPlantCreateRepository();
 
     await tester.pumpWidget(
@@ -258,19 +260,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    final button = find.widgetWithText(FilledButton, '등록');
     await tester.enterText(find.byType(TextField).first, '반려식물');
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, '등록'));
+    await tester.tap(button);
     await tester.pumpAndSettle();
 
     expect(repository.createCalls, 1);
     expect(find.text('식물 등록에 실패했어요'), findsOneWidget);
     expect(find.textContaining('raw failure'), findsNothing);
 
-    final submitButton = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, '등록'),
-    );
-    expect(submitButton.onPressed, isNotNull);
+    expect(find.text('반려식물'), findsOneWidget);
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+    await tapRetryDuringSnackBar(tester, button);
+    expect(repository.createCalls, 2);
   });
 
   for (final viewport in [
@@ -329,7 +332,8 @@ void main() {
     });
   }
 
-  testWidgets('식물 수정 실패는 공통 제출 오류 메시지를 표시하고 재시도 가능하다', (tester) async {
+  testWidgets('식물 수정 실패 안내가 떠 있어도 입력을 유지하고 즉시 다시 저장한다', (tester) async {
+    configureTestViewport(tester, TestViewports.reference);
     final repository = _FailingPlantUpdateRepository();
 
     await tester.pumpWidget(
@@ -346,19 +350,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    final button = find.widgetWithText(FilledButton, '완료');
     await tester.enterText(find.byType(TextField).first, '몬테라');
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, '완료'));
+    await tester.tap(button);
     await tester.pumpAndSettle();
 
     expect(repository.updateCalls, 1);
     expect(find.text('식물 수정에 실패했어요'), findsOneWidget);
     expect(find.textContaining('raw failure'), findsNothing);
 
-    final completeButton = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, '완료'),
-    );
-    expect(completeButton.onPressed, isNotNull);
+    expect(find.text('몬테라'), findsOneWidget);
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+    await tapRetryDuringSnackBar(tester, button);
+    expect(repository.updateCalls, 2);
   });
 
   testWidgets('remote loading 상태는 식물 수정 폼 대신 로딩 안내를 표시한다', (tester) async {

@@ -5,8 +5,8 @@ import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../helpers/text_layout.dart';
 import '../../helpers/test_viewport.dart';
+import '../../helpers/text_layout.dart';
 
 void main() {
   testWidgets('안내 교체와 키보드 표시·해제 중 하단 여백을 한 번만 적용하고 버튼을 노출한다', (tester) async {

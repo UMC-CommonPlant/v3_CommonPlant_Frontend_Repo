@@ -8,6 +8,7 @@ import 'package:commonplant_frontend/features/user/presentation/providers/user_p
 import 'package:commonplant_frontend/features/user/presentation/providers/user_profile_edit_state.dart';
 import 'package:commonplant_frontend/features/user/presentation/widgets/user_profile_name_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
+import 'package:commonplant_frontend/shared/widgets/common_form_bottom_bar.dart';
 import 'package:commonplant_frontend/shared/widgets/common_form_image_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
@@ -61,6 +62,20 @@ class _UserProfileEditForm extends ConsumerWidget {
     return Scaffold(
       backgroundColor: AppColors.canvas,
       resizeToAvoidBottomInset: true,
+      bottomNavigationBar: CommonFormBottomBar(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.x20,
+          AppSpacing.x12,
+          AppSpacing.x20,
+          AppSpacing.x40,
+        ),
+        child: CommonButton(
+          label: '수정 완료',
+          fullWidth: true,
+          isLoading: formState.isSubmitting,
+          onPressed: formState.canSubmit ? () => _submit(context, ref) : null,
+        ),
+      ),
       body: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
@@ -112,22 +127,6 @@ class _UserProfileEditForm extends ConsumerWidget {
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.x20,
-                  AppSpacing.x12,
-                  AppSpacing.x20,
-                  AppSpacing.x40,
-                ),
-                child: CommonButton(
-                  label: '수정 완료',
-                  fullWidth: true,
-                  isLoading: formState.isSubmitting,
-                  onPressed: formState.canSubmit
-                      ? () => _submit(context, ref)
-                      : null,
-                ),
-              ),
             ],
           ),
         ),
@@ -146,6 +145,7 @@ class _UserProfileEditForm extends ConsumerWidget {
   }
 
   Future<void> _submit(BuildContext context, WidgetRef ref) async {
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final provider = userProfileEditControllerProvider(_args);
     final succeeded = await ref.read(provider.notifier).submit();
 
