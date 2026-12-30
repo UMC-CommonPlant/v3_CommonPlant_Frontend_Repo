@@ -30,6 +30,34 @@
 | 3 | 장소 정리 실패 시 계정 요청을 막고 계정 확인 실패 시 탈퇴 화면에 오류를 표시한다. | 모의 HTTP와 실제 앱 라우터로 호출 순서, 토큰 유지·정리, 재진입과 재시도 확인 |
 | 4 | 검증 결과와 실서버 확인 절차를 구분해 기록한다. | FVM 포맷·분석·전체 테스트, Android 모의 응답, Git diff 검사 |
 
+### 재시도와 화면 재진입
+
+- `DELETE /place/leave`의 성공을 확인하지 못하면 그 자리에서 멈춘다. 장소 요청의 404 U101은 계정 삭제의 근거로 쓰지 않는다.
+- `DELETE /users`가 비정상 본문을 반환하면 `GET /users`를 한 번만 요청한다. 활성 계정이 확인되면 계정이 남았다고 안내하고, 조회도 실패하면 결과를 확인할 수 없다고 안내한다. 두 경우 모두 사용자가 다시 시도할 때 활성 계정을 재확인한 뒤 삭제한다.
+- 정상 계정 삭제 응답 또는 계정 삭제·조회에서 받은 404 U101로 완료를 확인한다. 일반 404는 완료로 처리하지 않는다. 기존 인증 만료 처리와 일시 장애 시 최대 3회 시도는 유지한다.
+- 같은 탈퇴 화면에서는 성공한 장소 정리를 반복하지 않는다. 설정에서 탈퇴 화면을 다시 열고 제출하면 이전에 불확실했던 계정 상태를 먼저 확인한 뒤 활성 계정의 장소를 다시 정리한다. 새 로그인 세션에는 이전 응답을 적용하지 않는다.
+
+### #401 커밋별 검증
+
+| GitHub / 로컬 커밋 | 변경 범위 | 검증 명령 및 결과 |
+| --- | --- | --- |
+| `d6f4039` / `913c20d` | 재현 결과와 단계별 완료 조건 | `git diff --check` 통과 |
+| `a5c9810` / `476e43f` | 두 DELETE의 성공 형식과 계정 확인용 GET 검증 | `fvm flutter test --no-pub -r expanded test/features/{user,place}/data/datasources/` 41개 통과 |
+| `ef450ff` / `4553b4c` | 비정상 삭제 응답 후 조회, 중복 제출과 세션 전환 보호 | 아래 상태·화면 테스트 55개 통과 |
+| `6b2245b` / `685397d` | 화면 재진입 시 계정 확인과 장소 정리, 오류 표시 | 아래 상태·화면 테스트 57개 및 전체 검사 통과 |
+
+```bash
+fvm flutter test --no-pub -r expanded \
+  test/features/user/presentation/providers/user_account_controller_test.dart \
+  test/app/router/social_login_flow_test.dart \
+  test/app/router/withdrawal_response_flow_test.dart \
+  test/features/login/presentation/providers/session_action_isolation_test.dart
+```
+
+- `fvm dart format --output=none --set-exit-if-changed .` 394개 파일 변경 없음. `fvm flutter analyze`와 `git diff --check` 통과.
+- `fvm flutter test -r expanded`에서 macOS 1,048개 통과. Linux 전용 온보딩 화면 비교 1개는 건너뛰었다.
+- Android API 36 에뮬레이터에서 임시 통합 테스트 진입점으로 `withdrawal_response_flow_test.dart`의 14개 시나리오를 실행해 모두 통과했다. 실제 앱 라우터와 Dio를 사용하고 HTTP 어댑터와 토큰 저장소를 대체했다. 실서버 요청, 실제 계정과 장소 삭제는 수행하지 않았다.
+
 ### 실제 환경 후속 확인
 
 | 대상 | 계약과 변경 지점 | 재검증 |
