@@ -256,11 +256,12 @@ CommonAddressOrPlaceField(
 
 확인/삭제 등 기본 알림 다이얼로그입니다.
 
-- 크기: 270x148
+- 기본 크기: 270×148
 - radius: 14
 - title: 16/700
 - message: 14/500
-- action 영역 높이: 44
+- 버튼 행의 기본 높이는 44입니다. 긴 문구나 확대 글자는 제목·본문·버튼 모두 줄바꿈하고 필요한 만큼 높이를 늘립니다.
+- 화면이나 키보드 위의 남은 공간이 부족하면 카드 안에서 버튼까지 스크롤할 수 있습니다.
 - 우측 확인 버튼은 `CommonDialogActionButton.confirm` 사용
 
 ### showCommonSnackBar

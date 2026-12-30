@@ -42,30 +42,33 @@ class CommonDialogCard extends StatelessWidget {
     return Dialog(
       backgroundColor: tokens.surfaceBase,
       clipBehavior: Clip.antiAlias,
-      constraints: const BoxConstraints(),
+      constraints: const BoxConstraints.tightFor(width: AppSizes.dialogWidth),
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.x20),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.dialog),
       ),
-      child: SizedBox(
-        width: AppSizes.dialogWidth,
-        height: AppSizes.dialogHeight,
+      child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              height: AppSizes.dialogContentHeight,
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: actions.isEmpty
+                    ? AppSizes.dialogHeight
+                    : AppSizes.dialogContentHeight,
+              ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x20),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.x20,
+                  vertical: AppSpacing.x12,
+                ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
                       title,
                       textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.size16Bold.copyWith(
                         color: AppColors.textHeadline,
                       ),
@@ -75,8 +78,6 @@ class CommonDialogCard extends StatelessWidget {
                       Text(
                         message!,
                         textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.size14Medium.copyWith(
                           color: AppColors.textStrong,
                         ),
@@ -94,22 +95,26 @@ class CommonDialogCard extends StatelessWidget {
                   alpha: 0.36,
                 ),
               ),
-              SizedBox(
-                height: AppSizes.dialogActionHeight,
-                child: Row(
-                  children: [
-                    for (var index = 0; index < actions.length; index++) ...[
-                      if (index > 0)
-                        VerticalDivider(
-                          width: 1,
-                          thickness: 1,
-                          color: AppColorPrimitives.separatorColors.withValues(
-                            alpha: 0.36,
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: AppSizes.dialogActionHeight,
+                ),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (index, action) in actions.indexed) ...[
+                        if (index > 0)
+                          VerticalDivider(
+                            width: 1,
+                            thickness: 1,
+                            color: AppColorPrimitives.separatorColors
+                                .withValues(alpha: 0.36),
                           ),
-                        ),
-                      Expanded(child: actions[index]),
+                        Expanded(child: action),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ],
@@ -153,16 +158,21 @@ class CommonDialogActionButton extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onPressed,
-        child: Center(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style:
-                (isEmphasized
-                        ? AppTextStyles.size16Bold
-                        : AppTextStyles.size16Medium)
-                    .copyWith(color: textColor),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.x4,
+            vertical: AppSpacing.x8,
+          ),
+          child: Center(
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style:
+                  (isEmphasized
+                          ? AppTextStyles.size16Bold
+                          : AppTextStyles.size16Medium)
+                      .copyWith(color: textColor),
+            ),
           ),
         ),
       ),
