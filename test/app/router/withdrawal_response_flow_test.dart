@@ -57,6 +57,7 @@ void main() {
       final container = await _submitWithdrawal(tester, server);
       expect(server.requests, [_leave, _delete, _get]);
       _expectRetry(container, server);
+      expect(find.textContaining('계정이 아직 남아 있어요.'), findsOneWidget);
       await _tap(tester, '다시 시도');
       expect(server.requests, [_leave, _delete, _get, _get, _delete]);
       _expectSignedOut(container, server);
@@ -88,10 +89,59 @@ void main() {
     for (var retry = 0; retry < 3; retry++) {
       expect(server.requests, expected);
       _expectRetry(container, server);
+      expect(find.textContaining('계정 탈퇴 결과를 확인하지 못했어요.'), findsOneWidget);
       await _tap(tester, '다시 시도');
       expected.add(_get);
     }
     expect(server.requests, expected);
+    _expectSignedOut(container, server);
+  });
+
+  testWidgets('탈퇴 화면에 다시 들어오면 계정과 장소 정리를 다시 확인한다', (tester) async {
+    final server = _Server([
+      _response(_success),
+      _response('{"success":false}'),
+      _response(_active),
+      _response('{}'),
+      _response(_active),
+      _response('{"code":"U101"}', status: 404),
+      _response(_success),
+      _response(_success),
+    ]);
+    final container = await _submitWithdrawal(tester, server);
+    _expectRetry(container, server);
+    await _reenterWithdrawal(tester);
+    expect(server.requests, [_leave, _delete, _get, _get]);
+    _expectRetry(container, server);
+    expect(find.textContaining('모든 장소에서 나갔어요.'), findsNothing);
+    await _tap(tester, '다시 시도');
+    expect(server.requests, [_leave, _delete, _get, _get, _get, _leave]);
+    _expectRetry(container, server);
+    await _tap(tester, '다시 시도');
+    expect(server.requests, [
+      _leave,
+      _delete,
+      _get,
+      _get,
+      _get,
+      _leave,
+      _leave,
+      _delete,
+    ]);
+    _expectSignedOut(container, server);
+  });
+
+  testWidgets('재진입 후 이미 탈퇴한 계정이면 장소와 계정 삭제를 반복하지 않는다', (tester) async {
+    final server = _Server([
+      _response(_success),
+      _response(''),
+      _response('{}'),
+      _response('{"code":"U101"}', status: 404),
+    ]);
+    final container = await _submitWithdrawal(tester, server);
+    _expectRetry(container, server);
+    await _reenterWithdrawal(tester);
+    expect(server.requests, [_leave, _delete, _get, _get]);
     _expectSignedOut(container, server);
   });
 }
@@ -153,10 +203,20 @@ Future<ProviderContainer> _submitWithdrawal(
   await tester.pumpAndSettle();
   container.read(appRouterProvider).go(AppRoutePaths.userSettings);
   await tester.pumpAndSettle();
+  await _submitFromSettings(tester);
+  return container;
+}
+
+Future<void> _reenterWithdrawal(WidgetTester tester) async {
+  await tester.binding.handlePopRoute();
+  await tester.pumpAndSettle();
+  await _submitFromSettings(tester);
+}
+
+Future<void> _submitFromSettings(WidgetTester tester) async {
   await _tap(tester, '회원탈퇴');
   await _tap(tester, '유의사항을 모두 확인하였습니다.');
   await _tap(tester, '계정 삭제하기');
-  return container;
 }
 
 ResponseBody _response(String body, {int status = 200}) =>

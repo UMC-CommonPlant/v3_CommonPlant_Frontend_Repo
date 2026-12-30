@@ -117,10 +117,11 @@ class _UserAccountWithdrawalPageState
   }
 
   Future<void> _deleteAccount() async {
+    final isRetry = _hasSubmitted;
     setState(() => _hasSubmitted = true);
     final succeeded = await ref
         .read(userAccountControllerProvider.notifier)
-        .deleteAccount();
+        .deleteAccount(isRetry: isRetry);
     if (succeeded && mounted) context.go(AppRoutePaths.login);
   }
 }

@@ -45,7 +45,7 @@ class UserAccountController extends Notifier<FormSubmitState> {
     );
   }
 
-  Future<bool> deleteAccount() async {
+  Future<bool> deleteAccount({bool isRetry = false}) async {
     return _run(
       action: (requestRef, session) async {
         if (!requestRef.read(useRemoteApiProvider)) return;
@@ -58,7 +58,18 @@ class UserAccountController extends Notifier<FormSubmitState> {
           );
         }
 
+        // 설정 화면도 이 컨트롤러를 구독한다. 재진입 사이에 장소가 바뀔 수 있다.
+        if (!isRetry) _hasLeftAllPlaces = false;
         if (!_hasLeftAllPlaces) {
+          if (_accountCheck != _AccountCheck.none) {
+            final active = await _checkAccount(
+              requestRef.read(userRepositoryProvider),
+            );
+            if (!active || !isCurrentUserDataSession(requestRef, session)) {
+              return;
+            }
+            _accountCheck = _AccountCheck.none;
+          }
           await requestRef.read(placeRepositoryProvider).leaveAllPlaces();
           if (!isCurrentUserDataSession(requestRef, session)) return;
           _hasLeftAllPlaces = true;
@@ -68,12 +79,11 @@ class UserAccountController extends Notifier<FormSubmitState> {
         try {
           await _deleteAccountWithRetry(requestRef, session);
         } on ApiException catch (error) {
-          // 계정 삭제나 상태 확인에서만 U101을 탈퇴 완료로 해석한다.
-          if (error.statusCode != 404 || error.code != 'U101') rethrow;
+          if (!_isDeletedAccount(error)) rethrow;
         }
       },
       onFailure: (error) {
-        if (_hasLeftAllPlaces) {
+        if (_hasLeftAllPlaces || _accountCheck != _AccountCheck.none) {
           final message = switch (_accountCheck) {
             _AccountCheck.pending => '계정 탈퇴 결과를 확인하지 못했어요. 다시 시도해 주세요.',
             _AccountCheck.stillActive => '계정이 아직 남아 있어요. 다시 시도해 주세요.',
@@ -82,7 +92,9 @@ class UserAccountController extends Notifier<FormSubmitState> {
               fallback: '계정 탈퇴를 완료하지 못했어요.',
             ),
           };
-          return FormSubmitState.failure('모든 장소에서 나갔어요. $message');
+          return FormSubmitState.failure(
+            _hasLeftAllPlaces ? '모든 장소에서 나갔어요. $message' : message,
+          );
         }
         return FormSubmitState.failureFrom(
           error,
@@ -90,6 +102,21 @@ class UserAccountController extends Notifier<FormSubmitState> {
         );
       },
     );
+  }
+
+  // 계정 삭제나 상태 확인에서만 U101을 탈퇴 완료로 해석한다.
+  bool _isDeletedAccount(ApiException error) =>
+      error.statusCode == 404 && error.code == 'U101';
+
+  Future<bool> _checkAccount(UserRepository repository) async {
+    _accountCheck = _AccountCheck.pending;
+    try {
+      await repository.verifyActiveAccount();
+      return true;
+    } on ApiException catch (error) {
+      if (_isDeletedAccount(error)) return false;
+      rethrow;
+    }
   }
 
   Future<void> _deleteAccountWithRetry(
@@ -106,9 +133,8 @@ class UserAccountController extends Notifier<FormSubmitState> {
 
       try {
         if (_accountCheck != _AccountCheck.none) {
-          _accountCheck = _AccountCheck.pending;
-          await repository.verifyActiveAccount();
-          if (!isCurrentUserDataSession(requestRef, session)) return;
+          final active = await _checkAccount(repository);
+          if (!active || !isCurrentUserDataSession(requestRef, session)) return;
           _accountCheck = _AccountCheck.none;
         }
 
@@ -118,9 +144,8 @@ class UserAccountController extends Notifier<FormSubmitState> {
         if (!isCurrentUserDataSession(requestRef, session)) return;
         // 조회 자체가 불확실하면 중단한다. 비정상 삭제 응답은 조회만 한 번 한다.
         if (_accountCheck == _AccountCheck.pending) rethrow;
-        _accountCheck = _AccountCheck.pending;
-        await repository.verifyActiveAccount();
-        if (!isCurrentUserDataSession(requestRef, session)) return;
+        final active = await _checkAccount(repository);
+        if (!active || !isCurrentUserDataSession(requestRef, session)) return;
         _accountCheck = _AccountCheck.stillActive;
         rethrow;
       } on ApiException catch (error) {
