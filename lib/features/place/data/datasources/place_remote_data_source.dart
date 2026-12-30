@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/core/network/idempotency.dart';
 import 'package:commonplant_frontend/features/place/data/dtos/place_requests.dart';
 import 'package:dio/dio.dart';
 
@@ -20,6 +21,7 @@ abstract interface class PlaceRemoteDataSource {
 
   Future<Object?> createPlace(
     CreatePlaceRequest request, {
+    String? idempotencyKey,
     MultipartFile? image,
   });
 
@@ -104,11 +106,13 @@ class DioPlaceRemoteDataSource implements PlaceRemoteDataSource {
   @override
   Future<Object?> createPlace(
     CreatePlaceRequest request, {
+    String? idempotencyKey,
     MultipartFile? image,
   }) async {
     try {
       final response = await _dio.post<Object?>(
         '/place/create',
+        options: Options(headers: idempotencyHeaders(idempotencyKey)),
         data: FormData.fromMap({
           'place': MultipartFile.fromString(
             jsonEncode(request.toJson()),

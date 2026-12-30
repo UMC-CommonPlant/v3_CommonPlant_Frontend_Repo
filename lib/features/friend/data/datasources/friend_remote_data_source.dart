@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/core/network/idempotency.dart';
 import 'package:commonplant_frontend/features/friend/data/dtos/friend_requests.dart';
 import 'package:dio/dio.dart';
 
@@ -17,9 +18,16 @@ class FriendRemoteDataSource {
     }
   }
 
-  Future<void> sendRequest(SendFriendRequest request) async {
+  Future<void> sendRequest(
+    SendFriendRequest request, {
+    String? idempotencyKey,
+  }) async {
     try {
-      await _dio.post<Object?>('/friends/request', data: request.toJson());
+      await _dio.post<Object?>(
+        '/friends/request',
+        options: Options(headers: idempotencyHeaders(idempotencyKey)),
+        data: request.toJson(),
+      );
     } on DioException catch (error) {
       throw ApiException.fromDio(error);
     }

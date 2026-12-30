@@ -76,7 +76,10 @@ class _RecordingFriendRemoteDataSource extends FriendRemoteDataSource {
   }
 
   @override
-  Future<void> sendRequest(SendFriendRequest request) async {
+  Future<void> sendRequest(
+    SendFriendRequest request, {
+    String? idempotencyKey,
+  }) async {
     latestSendRequest = request;
   }
 

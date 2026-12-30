@@ -59,12 +59,17 @@ class PlaceRepositoryImpl implements PlaceRepository {
 
   @override
   Future<String> createPlace({
+    String? idempotencyKey,
     required String name,
     required String address,
     MultipartFile? image,
   }) async {
     final request = CreatePlaceRequest(name: name, address: address);
-    final data = await _remoteDataSource.createPlace(request, image: image);
+    final data = await _remoteDataSource.createPlace(
+      request,
+      image: image,
+      idempotencyKey: idempotencyKey,
+    );
 
     return placeCodeFromCreateResponse(data);
   }

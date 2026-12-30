@@ -643,6 +643,7 @@ class _RecordingPlaceRepository extends Fake implements PlaceRepository {
 
   @override
   Future<String> createPlace({
+    String? idempotencyKey,
     MultipartFile? image,
     required String name,
     required String address,

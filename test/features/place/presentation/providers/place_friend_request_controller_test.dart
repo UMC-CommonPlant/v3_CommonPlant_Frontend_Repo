@@ -136,7 +136,10 @@ class _FakeFriendRepository extends FriendRepository {
   SendFriendRequest? latestRequest;
 
   @override
-  Future<void> sendRequest(SendFriendRequest request) async {
+  Future<void> sendRequest(
+    SendFriendRequest request, {
+    String? idempotencyKey,
+  }) async {
     sendCalls++;
     latestRequest = request;
 

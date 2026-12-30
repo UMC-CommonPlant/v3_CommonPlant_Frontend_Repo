@@ -39,12 +39,14 @@ class MemoRepositoryImpl implements MemoRepository {
 
   @override
   Future<void> saveMemo({
+    String? idempotencyKey,
     required String plantId,
     String? memoId,
     required String content,
     String? imageKey,
     MultipartFile? image,
   }) => _source.save(
+    idempotencyKey: idempotencyKey,
     plantId: plantId,
     memoId: memoId,
     content: content,

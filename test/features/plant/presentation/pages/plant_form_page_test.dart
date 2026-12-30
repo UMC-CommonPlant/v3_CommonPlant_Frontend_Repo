@@ -454,6 +454,7 @@ class _PendingPlantCreateRepository extends Fake implements PlantRepository {
 
   @override
   Future<void> createPlant({
+    String? idempotencyKey,
     MultipartFile? image,
     required String placeCode,
     required String nickname,
@@ -472,6 +473,7 @@ class _FailingPlantCreateRepository extends Fake implements PlantRepository {
 
   @override
   Future<void> createPlant({
+    String? idempotencyKey,
     MultipartFile? image,
     required String placeCode,
     required String nickname,
