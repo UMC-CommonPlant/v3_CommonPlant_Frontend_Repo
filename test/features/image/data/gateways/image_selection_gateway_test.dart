@@ -4,6 +4,7 @@ import 'dart:typed_data' show Endian;
 import 'dart:ui' as ui;
 
 import 'package:commonplant_frontend/core/config/image_upload_limits.dart';
+import 'package:commonplant_frontend/features/image/data/gateways/image_metadata.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -85,47 +86,70 @@ void main() {
     expect(await _photoUpload(withLocation, 'garden.png'), original);
   });
 
-  test('WebP XMP와 EXIF를 제거하고 RIFF 길이와 플래그를 갱신한다', () async {
-    final original = base64Decode(
-      'UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA',
-    );
-    final header = [
-      ...ascii.encode('VP8X'),
-      10,
+  test('JPEG 스캔 중 이스케이프·재시작 마커는 남기고 스캔 사이 주석과 XMP는 제거한다', () {
+    // 압축 구간의 마커 경계만 확인하는 합성 스트림이다.
+    const scan = [0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0];
+    const pixels = [1, 0xff, 0, 0xe1, 0xff, 0xd0, 2, 0xff, 0xd7, 3];
+    final xmp = ascii.encode('http://ns.adobe.com/xap/1.0/\x00GPS');
+    final input = Uint8List.fromList([
+      0xff,
+      0xd8,
+      ...scan,
+      ...pixels,
+      0xff,
+      0xfe,
       0,
+      5,
+      ...ascii.encode('GPS'),
+      0xff,
+      0xe1,
       0,
-      0,
-      0x0c,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-    ];
-    final withLocation = Uint8List.fromList([
-      ...original.take(12),
-      ...header,
-      ...original.skip(12),
-      ...ascii.encode('XMP '),
-      4,
-      0,
-      0,
-      0,
-      ...ascii.encode('GPS!'),
-      ...ascii.encode('EXIF'),
-      4,
-      0,
-      0,
-      0,
-      ...ascii.encode('GPS!'),
+      xmp.length + 2,
+      ...xmp,
+      ...scan,
+      ...pixels,
+      0xff,
+      0xd9,
+      ...ascii.encode('GPS'),
     ]);
-    ByteData.sublistView(
-      withLocation,
-    ).setUint32(4, withLocation.length - 8, Endian.little);
+    expect(stripImageLocationMetadata(input, 'image/jpeg'), [
+      0xff,
+      0xd8,
+      ...scan,
+      ...pixels,
+      ...scan,
+      ...pixels,
+      0xff,
+      0xd9,
+    ]);
+  });
+
+  test('PNG iTXt·zTXt는 지우고 eXIf는 방향만 남겨 CRC와 함께 다시 쓴다', () async {
+    final original = testSelectedImage().bytes;
+    Uint8List withChunks(List<int> metadata) => Uint8List.fromList([
+      ...original.take(33),
+      ...metadata,
+      ...original.skip(33),
+    ]);
+    // IHDR 다음에 GPS 문자열을 담은 국제·압축 텍스트와 TIFF를 넣는다.
+    final input = withChunks([
+      ...base64Decode('AAAADGlUWHROYW1lAAAAAABHUFMlkiqG'),
+      ...base64Decode('AAAAFHpUWHROYW1lAAB4AQEDAPz/R1BTAcsA61iYuIc='),
+      ...base64Decode(_pngLocationExif),
+    ]);
+    final expected = withChunks(base64Decode(_pngOrientationExif));
+    expect(await _photoUpload(input, 'garden.png'), expected);
+    expect(stripImageLocationMetadata(expected, 'image/png'), expected);
+  });
+
+  test('WebP XMP와 EXIF를 제거하고 RIFF 길이와 플래그를 갱신한다', () async {
+    final original = base64Decode(_singlePixelWebp);
+    final withLocation = _riff([
+      ..._riffChunk('VP8X', [0x0c, ...Uint8List(9)]),
+      ...original.skip(12),
+      ..._riffChunk('XMP ', ascii.encode('GPS!')),
+      ..._riffChunk('EXIF', ascii.encode('GPS!')),
+    ]);
 
     final upload = await _photoUpload(withLocation, 'garden.webp');
 
@@ -136,6 +160,83 @@ void main() {
     expect(upload[20], 0);
     expect(upload.skip(30), original.skip(12));
     expect(withLocation[20], 0x0c);
+  });
+
+  for (final hasPrefix in [false, true]) {
+    test('WebP의 홀수 길이 XMP 패딩을 제거하고 방향을 보존한다 (Exif 접두사 $hasPrefix)', () {
+      final prefix = hasPrefix ? ascii.encode('Exif\x00\x00') : <int>[];
+      final pixels = base64Decode(_singlePixelWebp).skip(12);
+      Uint8List webp(String exif, {required bool includeXmp}) {
+        return _riff([
+          ..._riffChunk('VP8X', [includeXmp ? 0x0c : 0x08, ...Uint8List(9)]),
+          ...pixels,
+          ..._riffChunk('EXIF', [...prefix, ..._tiffPayload(exif)]),
+          if (includeXmp) ..._riffChunk('XMP ', ascii.encode('GPS')),
+        ]);
+      }
+
+      final input = webp(_pngLocationExif, includeXmp: true);
+      final original = Uint8List.fromList(input);
+      final upload = stripImageLocationMetadata(input, 'image/webp');
+      expect(upload, webp(_pngOrientationExif, includeXmp: false));
+      expect(input, original);
+    });
+  }
+
+  test('TIFF 디렉터리 범위나 방향 값이 잘못되면 EXIF를 통째로 버리고 사진은 유지한다', () {
+    final pixels = base64Decode(_singlePixelWebp).skip(12);
+    final cleaned = _riff([..._riffChunk('VP8X', Uint8List(10)), ...pixels]);
+    for (final tiff in [
+      _tiffPayload(_pngLocationExif)..[4] = 255, // 디렉터리 시작 위치
+      _tiffPayload(_pngLocationExif)..[8] = 255, // 디렉터리 항목 수
+      _tiffPayload(_pngLocationExif)..[30] = 9, // 유효한 방향 범위 초과
+    ]) {
+      final input = _riff([
+        ..._riffChunk('VP8X', [0x08, ...Uint8List(9)]),
+        ...pixels,
+        ..._riffChunk('EXIF', tiff),
+      ]);
+      expect(stripImageLocationMetadata(input, 'image/webp'), cleaned);
+    }
+  });
+
+  test('메타데이터만 있는 WebP는 거부하되 원본 RIFF 길이는 수정하지 않는다', () async {
+    final input = _riff(_riffChunk('XMP ', ascii.encode('GPS')));
+    final original = Uint8List.fromList(input);
+    final picker = _Picker(
+      () async => XFile.fromData(input, name: 'empty.webp'),
+    );
+    await expectLater(
+      ImageSelectionGateway(picker: picker).pickImage(),
+      throwsA(
+        isA<ImageSelectionException>().having(
+          (error) => error.message,
+          'message',
+          '손상된 사진이에요. 다른 사진을 선택해 주세요.',
+        ),
+      ),
+    );
+    expect(input, original);
+  });
+
+  test('구간 길이 또는 끝 표시가 잘린 JPEG·PNG·WebP를 정제된 사진으로 반환하지 않는다', () {
+    final png = testSelectedImage().bytes;
+    final webp = base64Decode(_singlePixelWebp);
+    final cases = [
+      ('image/jpeg', Uint8List.fromList([0xff, 0xd8, 0xff, 0xe1, 0, 1])),
+      ('image/jpeg', Uint8List.fromList([0xff, 0xd8, 0xff, 0xda, 0, 2, 0xff])),
+      ('image/png', png.sublist(0, png.length - 12)),
+      ('image/png', png.sublist(0, png.length - 1)),
+      ('image/webp', webp.sublist(0, webp.length - 1)),
+      ('image/webp', _riff([...ascii.encode('XMP '), 1, 0, 0, 0, 0])),
+    ];
+    for (final (type, bytes) in cases) {
+      expect(
+        () => stripImageLocationMetadata(bytes, type),
+        throwsFormatException,
+        reason: '$type (${bytes.length}바이트)',
+      );
+    }
   });
 
   test('빈 파일·10MB 초과·미지원 형식·손상된 파일은 거부한다', () async {
@@ -181,11 +282,19 @@ void main() {
       await expectLater(
         gateway.pickImage(),
         throwsA(
-          isA<ImageSelectionException>().having(
-            (e) => e.message,
-            'message',
-            isNot(contains('private path')),
-          ),
+          isA<ImageSelectionException>()
+              .having(
+                (e) => e.message,
+                'message',
+                isNot(contains('private path')),
+              )
+              .having(
+                (e) => e.message,
+                'message',
+                code == 'unknown'
+                    ? imageSelectionFailureMessage
+                    : '사진 접근이 제한되어 있어요. 기기 설정에서 접근 권한을 확인해 주세요.',
+              ),
         ),
       );
       await expectLater(
@@ -195,6 +304,40 @@ void main() {
       expect(picker.calls, 2);
     }
   });
+}
+
+// 리틀엔디언 TIFF의 설명(GPS)·방향(8)과 방향만 남긴 표준 eXIf 청크.
+const _pngLocationExif =
+    'AAAAJmVYSWZJSSoACAAAAAIADgECAAQAAABHUFMAEgEDAAEAAAAIAAAAAAAAAPfFbMo=';
+const _pngOrientationExif =
+    'AAAAGmVYSWZNTQAqAAAACAABARIAAwAAAAEACAAAAAAAAIZYMDQ=';
+const _singlePixelWebp =
+    'UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA';
+
+Uint8List _tiffPayload(String exif) {
+  // PNG 청크의 길이·이름·CRC를 제외한 TIFF 본문을 WebP에서도 사용한다.
+  final chunk = base64Decode(exif);
+  return chunk.sublist(8, chunk.length - 4);
+}
+
+List<int> _riffChunk(String name, List<int> payload) {
+  final size = ByteData(4)..setUint32(0, payload.length, Endian.little);
+  return [
+    ...ascii.encode(name),
+    ...size.buffer.asUint8List(),
+    ...payload,
+    if (payload.length.isOdd) 0,
+  ];
+}
+
+Uint8List _riff(List<int> chunks) {
+  final size = ByteData(4)..setUint32(0, chunks.length + 4, Endian.little);
+  return Uint8List.fromList([
+    ...ascii.encode('RIFF'),
+    ...size.buffer.asUint8List(),
+    ...ascii.encode('WEBP'),
+    ...chunks,
+  ]);
 }
 
 Future<Uint8List> _photoUpload(Uint8List bytes, String name) async {
