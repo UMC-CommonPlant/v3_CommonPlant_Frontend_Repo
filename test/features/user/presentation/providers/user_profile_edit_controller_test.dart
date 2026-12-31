@@ -385,6 +385,51 @@ void main() {
     );
   }
 
+  test('프로필 PUT이 다른 사용자 ID를 반환하면 기존 사용자와 이름·사진 초안을 보존해 재시도한다', () async {
+    final repository = _RecordingUserRepository(initialUser: initialUser)
+      ..updateResponse = const UserProfile(id: 'other', name: '다른집사');
+    final gateway = FakeImageSelectionGateway(() async => testSelectedImage());
+    final container = ProviderContainer.test(
+      overrides: [
+        authenticatedUserDataSession,
+        useRemoteApiProvider.overrideWithValue(true),
+        userRepositoryProvider.overrideWithValue(repository),
+        imageSelectionGatewayProvider.overrideWithValue(gateway),
+      ],
+    );
+    final profile = container.listen(currentUserProvider, (_, _) {});
+    expect(await container.read(currentUserProvider.future), initialUser);
+    final provider = userProfileEditControllerProvider(args);
+    final form = container.listen(provider, (_, _) {});
+    final controller = container.read(provider.notifier);
+    controller.updateName('초록집사');
+    await controller.selectImage();
+
+    expect(await controller.submit(), isFalse);
+    expect(repository.updateCalls, 1);
+    expect(profile.read().requireValue, initialUser);
+    expect(form.read().submitState.hasError, isTrue);
+    expect(form.read().initialName, initialUser.name);
+    expect(form.read().currentName, '초록집사');
+    expect(form.read().selectedImage?.bytes, testSelectedImage().bytes);
+    expect(form.read().canSubmit, isTrue);
+
+    repository.updateResponse = null;
+    expect(await controller.submit(), isTrue);
+    expect(profile.read().requireValue, initialUser.copyWith(name: '초록집사'));
+    expect(repository.updateCalls, 2);
+    expect(gateway.calls, 1);
+    for (final image in repository.images) {
+      expect(
+        await image!.finalize().expand((bytes) => bytes).toList(),
+        testSelectedImage().bytes,
+      );
+    }
+    expect(form.read().selectedImage, isNull);
+    expect(form.read().submitState.hasError, isFalse);
+    expect(form.read().canSubmit, isFalse);
+  });
+
   test('수정 API 오류는 사용자용 실패 상태로 변환한다', () async {
     final repository = _RecordingUserRepository(
       initialUser: initialUser,
@@ -432,6 +477,7 @@ class _RecordingUserRepository extends Fake implements UserRepository {
   final Object? updateError;
   Completer<void>? writeBarrier;
   Completer<void>? readBarrier;
+  UserProfile? updateResponse;
   UserProfile? _saved;
   int fetchCalls = 0;
   final images = <MultipartFile?>[];
@@ -460,6 +506,7 @@ class _RecordingUserRepository extends Fake implements UserRepository {
       return Future<UserProfile>.error(updateError!);
     }
 
+    if (updateResponse case final response?) return response;
     final saved = initialUser.copyWith(name: request.name);
     _saved = saved;
     return saved;

@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:commonplant_frontend/features/user/data/dtos/user_requests.dart';
@@ -107,6 +108,9 @@ class UserProfileEditController extends Notifier<UserProfileEditState> {
     try {
       final updatedUser = await _updateUser(submittedName);
       if (!isCurrentUserDataSession(requestRef, session)) return false;
+      if (updatedUser.id != args.user.id) {
+        throw const ApiException(message: '회원 정보 수정 응답을 확인할 수 없습니다.');
+      }
       state = state.copyWith(
         clearSelectedImage: true,
         initialName: updatedUser.name.trim(),
