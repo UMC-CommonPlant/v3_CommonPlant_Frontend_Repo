@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../helpers/form_retry.dart';
 import '../../helpers/test_viewport.dart';
 import '../../helpers/user_data_session.dart';
 
@@ -195,13 +196,13 @@ void main() {
     expect(router.routeInformationProvider.value.uri.path, '/plants/1/edit');
     expect(repository.detailReads, 0);
     expect(repository.editReads, 1);
-    await tester.pump(tester.widget<SnackBar>(find.byType(SnackBar)).duration);
-    await tester.pumpAndSettle();
     repository.barrier = null;
     await tester.enterText(find.byType(TextField).first, '재시도 수정');
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, '완료'));
-    await tester.pumpAndSettle();
+    await tapRetryDuringSnackBar(
+      tester,
+      find.widgetWithText(FilledButton, '완료'),
+    );
 
     expect(repository.requests.map((request) => request.name), [
       '첫 수정',
@@ -209,6 +210,7 @@ void main() {
     ]);
     expect(router.routeInformationProvider.value.uri.path, '/plants/1');
     expect(find.byType(PlantFormPage), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

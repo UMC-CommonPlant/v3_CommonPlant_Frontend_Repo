@@ -16,6 +16,7 @@ import 'package:commonplant_frontend/features/place/presentation/widgets/place_f
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_friend_selected_strip.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_dialog.dart';
+import 'package:commonplant_frontend/shared/widgets/common_form_bottom_bar.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
 import 'package:commonplant_frontend/shared/widgets/common_search_text_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
@@ -159,6 +160,19 @@ class FriendManagementPage extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppColors.white,
+      bottomNavigationBar: state.isReadOnly
+          ? CommonFormBottomBar(
+              child: CommonButton(
+                label: '확인',
+                size: CommonButtonSize.medium,
+                fullWidth: true,
+                onPressed: () => _leavePage(context),
+              ),
+            )
+          : PlaceFriendBottomActions(
+              onCancel: () => _leavePage(context),
+              onComplete: () => _leavePage(context),
+            ),
       body: SafeArea(
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
@@ -226,26 +240,6 @@ class FriendManagementPage extends ConsumerWidget {
                   isTransferring: ownerAction.isSubmitting,
                 ),
               ),
-              if (state.isReadOnly)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.x20,
-                    0,
-                    AppSpacing.x20,
-                    AppSpacing.x16,
-                  ),
-                  child: CommonButton(
-                    label: '확인',
-                    size: CommonButtonSize.medium,
-                    fullWidth: true,
-                    onPressed: () => _leavePage(context),
-                  ),
-                )
-              else
-                PlaceFriendBottomActions(
-                  onCancel: () => _leavePage(context),
-                  onComplete: () => _leavePage(context),
-                ),
             ],
           ),
         ),

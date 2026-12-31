@@ -22,13 +22,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../helpers/form_retry.dart';
 import '../../../helpers/image_selection.dart';
 import '../../../helpers/test_app.dart';
 import '../../../helpers/user_data_session.dart';
 
 void main() {
-  testWidgets('식물 상세에서 작성 완료 후 서버의 최신 메모를 다시 조회한다', (tester) async {
-    final repository = _Repository();
+  testWidgets('메모 작성 실패 안내 중 초안을 바로 다시 저장하고 성공하면 최신 메모를 조회한다', (tester) async {
+    final repository = _Repository()..failWrite = true;
     final router = createAppRouter(
       initialLocation: AppRoutePaths.plantDetailLocation('7'),
     );
@@ -56,13 +57,22 @@ void main() {
     await tester.enterText(find.byType(TextField), '새로 작성한 기록');
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '완료'));
+    final button = find.widgetWithText(FilledButton, '완료');
+    await tester.tap(button);
     await tester.pumpAndSettle();
 
+    expect(repository.writes, 1);
+    expect(repository.reads, 1);
+    expect(find.text(memoWriteSubmitFailureMessage), findsOneWidget);
+    expect(find.text('새로 작성한 기록'), findsOneWidget);
+    repository.failWrite = false;
+    await tapRetryDuringSnackBar(tester, button);
+
+    expect(find.byType(SnackBar), findsNothing);
     expect(find.text('작성하기'), findsOneWidget);
     expect(find.text('새로 작성한 기록'), findsOneWidget);
     expect(find.text('나의 기록'), findsNothing);
-    expect(repository.writes, 1);
+    expect(repository.writes, 2);
     expect(repository.reads, 2);
   });
 
@@ -122,8 +132,17 @@ void main() {
     expect(find.text('나의 기록'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '새로운 기록');
     await tester.pump();
-    await tester.tap(find.text('완료'));
+    repository.failWrite = true;
+    final button = find.widgetWithText(FilledButton, '완료');
+    await tester.tap(button);
     await tester.pumpAndSettle();
+    expect(repository.writes, 1);
+    expect(find.text(memoWriteSubmitFailureMessage), findsOneWidget);
+    expect(find.text('새로운 기록'), findsOneWidget);
+    repository.failWrite = false;
+    await tapRetryDuringSnackBar(tester, button);
+    expect(repository.writes, 2);
+    expect(find.byType(SnackBar), findsNothing);
     expect(repository.key, 'original');
     expect(repository.savedId, '2');
     expect(find.text('새로운 기록'), findsOneWidget);

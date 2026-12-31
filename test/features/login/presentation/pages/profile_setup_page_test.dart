@@ -1,14 +1,60 @@
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:commonplant_frontend/features/login/presentation/pages/profile_setup_page.dart';
 import 'package:commonplant_frontend/features/login/presentation/providers/profile_setup_controller.dart';
+import 'package:commonplant_frontend/features/login/presentation/widgets/profile_setup_layout.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
+import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../../helpers/form_retry.dart';
 import '../../../../helpers/image_selection.dart';
+import '../../../../helpers/text_layout.dart';
 
 void main() {
+  testWidgets('가입 안내가 표시되는 동안 키보드 위의 동의 항목과 완료 버튼에 접근한다', (tester) async {
+    await configureTextLayout(tester, scale: 1.3);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    var calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => ProfileSetupLayout(
+            nickname: '새싹',
+            hasImage: false,
+            isAgeConfirmed: true,
+            isTermsAccepted: true,
+            isCompleteEnabled: true,
+            isSubmitting: false,
+            onBack: () {},
+            onImagePressed: () {},
+            onNicknameChanged: (_) {},
+            onAgeCheckPressed: () {},
+            onTermsPressed: () {},
+            onTermsViewPressed: () {},
+            onComplete: () async {
+              if (++calls == 1) {
+                showCommonSnackBar(context, '네트워크 연결을 확인한 뒤 다시 시도해 주세요.');
+              }
+            },
+          ),
+        ),
+      ),
+    );
+    final button = find.byKey(const ValueKey('profileCompleteButton'));
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+    expect(tester.getBottomLeft(button).dy, lessThanOrEqualTo(340));
+    expect(find.text('만 14세 이상입니다.').hitTestable(), findsOneWidget);
+    expect(find.text('보기').hitTestable(), findsOneWidget);
+    await tapRetryDuringSnackBar(tester, button);
+    expect(calls, 2);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
   testWidgets('프로필 설정 기본 화면은 Figma 기준 빈 입력 상태를 표시한다', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(375, 812);

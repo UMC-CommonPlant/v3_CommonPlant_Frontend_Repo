@@ -44,6 +44,7 @@ class PlaceFriendAddPage extends ConsumerWidget {
     WidgetRef ref,
     List<PlaceFriendProfile> friends,
   ) async {
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final succeeded = await ref
         .read(placeFriendRequestControllerProvider.notifier)
         .submit(placeCode: placeCode, friends: friends);
@@ -76,6 +77,12 @@ class PlaceFriendAddPage extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppColors.white,
+      bottomNavigationBar: PlaceFriendBottomActions(
+        onCancel: () => _cancel(context),
+        onComplete: () =>
+            _complete(context, ref, selectionState.selectedFriends),
+        isSubmitting: requestState.isSubmitting,
+      ),
       body: SafeArea(
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
@@ -111,12 +118,6 @@ class PlaceFriendAddPage extends ConsumerWidget {
                   onToggle: controller.toggle,
                   onRetry: controller.retrySearch,
                 ),
-              ),
-              PlaceFriendBottomActions(
-                onCancel: () => _cancel(context),
-                onComplete: () =>
-                    _complete(context, ref, selectionState.selectedFriends),
-                isSubmitting: requestState.isSubmitting,
               ),
             ],
           ),

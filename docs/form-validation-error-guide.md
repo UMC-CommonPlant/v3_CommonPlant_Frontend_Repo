@@ -137,6 +137,8 @@ UX-02는 [#279](https://github.com/UMC-CommonPlant/v3_CommonPlant_Frontend_Repo/
 
 Toast 외부 의존성은 추가하지 않습니다. Snackbar는 화면을 가리는 영속 오류 저장소가 아니므로 Controller가 사용자용 메시지를 상태로 관리하고 화면이 한 번 표시합니다. 새 메시지는 기존 Snackbar를 교체합니다.
 
+고정 제출 버튼은 [CommonFormBottomBar](shared-widget-guide.md#commonformbottombar)로 오류 안내와 분리합니다. 다시 제출할 때 현재 안내를 닫아 이전 실패 문구가 성공 화면에 따라가지 않도록 합니다. 테스트에서는 안내가 표시된 상태로 버튼을 직접 탭해 초안과 요청 횟수를 확인합니다.
+
 피드백을 공통 서비스, Provider, event queue, success/warning/error enum으로 감싸지 않습니다. 공통 함수는 현재 반복되는 `message` 표시와 교체 동작만 담당합니다. action, duration, style 같은 요구가 여러 feature에서 실제로 반복되기 전에는 API를 확장하지 않습니다.
 
 ## 서버 에러 처리
