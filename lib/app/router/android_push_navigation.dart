@@ -81,17 +81,22 @@ final androidPushNavigationProvider = Provider.autoDispose<void>((ref) {
   });
   ref.onDispose(() => _channel.setMethodCallHandler(null));
   unawaited(
-    _startListening((notification) {
+    _startListening(ref, (notification) {
       if (acceptInitialNotification) openNotification(notification);
     }),
   );
 });
 
-Future<void> _startListening(void Function(Object?) openNotification) async {
+Future<void> _startListening(
+  Ref ref,
+  void Function(Object?) openNotification,
+) async {
   try {
-    openNotification(
-      await _channel.invokeMethod<Object>('takeInitialNotification'),
+    final initial = await _channel.invokeMethod<Object>(
+      'takeInitialNotification',
     );
+    if (!ref.mounted) return;
+    openNotification(initial);
     if (kDebugMode && _testRegistrationEnabled) {
       final status = await _channel.invokeMethod<String>('registerTestDevice');
       debugPrint('CommonPlant Android push test registration: $status');

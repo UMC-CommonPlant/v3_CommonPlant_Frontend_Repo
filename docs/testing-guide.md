@@ -294,6 +294,17 @@ gh run view <run-id> --log
 
 연속 3회 성공과 로그 구분 조건은 충족했습니다. emulator 설치·cold boot와 실제 `flutter test` 명령이 같은 smoke step 안에서도 구분되어 runner 인프라와 앱 assertion의 실패 지점을 판별할 수 있습니다. #224에서 기본 `Flutter CI / quality`만 `develop` required check로 설정하고, 5분 1초~7분 32초가 걸리는 Android smoke는 관련 변경과 release candidate에서 선택 실행하는 수동 workflow로 유지하기로 결정했습니다.
 
+### Android 알림 채널 대역 검사
+
+호스트에서 등록 플래그를 켜고 아래 파일만 실행합니다. 이 테스트는 해당 파일 안에서 Android 채널을 대역으로 바꾸며 실제 기기 등록이나 발송은 하지 않습니다.
+
+```bash
+fvm flutter test test/app/router/android_push_navigation_test.dart \
+  --dart-define=COMMONPLANT_ANDROID_PUSH_TEST=true
+```
+
+기본 검사에서는 등록 호출이 없어야 합니다. 플래그를 켜면 등록 성공·거절·미지원·플랫폼 오류 뒤의 알림 탭과 구독 종료 후 늦은 응답을 확인합니다. Android 권한 대화상자와 실제 FCM 수신은 기기에서 별도로 검증합니다.
+
 ### Android 인증·탈퇴·사진 회귀 검사
 
 `integration_test/session_regression_test.dart`는 기기에서 기존 가입·세션 복원, 탈퇴 오류 복구, 이미지 입력 검사를 함께 실행합니다. 인증 SDK와 HTTP 응답은 테스트 대역이고 사진 입력에는 합성 파일을 씁니다. 계정이나 서버 데이터를 변경하지 않습니다. 실제 로그인과 시스템 사진 선택기, dev 저장 결과는 별도로 검증합니다.
