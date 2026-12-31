@@ -1,7 +1,6 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
-import 'package:commonplant_frontend/core/theme/app_radius.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_view_data.dart';
@@ -38,26 +37,19 @@ class PlacePlantList extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.x20,
-        AppSpacing.x24,
+        0,
         AppSpacing.x20,
         120,
       ),
       child: Column(
         children: [
-          _WateringSummary(
+          PlacePlantControls(
+            placeId: placeId,
             total: overview.rows.length,
             watered: overview.wateredCount,
+            resultCount: rows.length,
+            options: options,
           ),
-          if (overview.rows.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.x8),
-            PlacePlantControls(
-              options: options,
-              resultCount: rows.length,
-              onSort: controller.changeSort,
-              onFilter: controller.filterUnrecorded,
-            ),
-          ],
-          const SizedBox(height: AppSpacing.x16),
           if (rows.isEmpty && overview.rows.isNotEmpty) ...[
             const Text('모든 식물에 물주기 기록이 있어요.'),
             TextButton(
@@ -83,47 +75,6 @@ class PlacePlantList extends ConsumerWidget {
             ),
             if (row != rows.last) const SizedBox(height: AppSpacing.x16),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _WateringSummary extends StatelessWidget {
-  const _WateringSummary({required this.total, required this.watered});
-  final int total;
-  final int watered;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.x16,
-        vertical: AppSpacing.x12,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.brandSoft,
-        borderRadius: BorderRadius.circular(AppRadius.medium),
-      ),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: AppSpacing.x8,
-        runSpacing: AppSpacing.x4,
-        children: [
-          Text(
-            '전체 식물 $total개',
-            style: AppTextStyles.size14Medium.copyWith(
-              color: AppColors.textStrong,
-            ),
-          ),
-          Text(
-            '오늘 물준 식물 $watered개',
-            style: AppTextStyles.size16Bold.copyWith(
-              color: AppColors.textHeadline,
-            ),
-          ),
         ],
       ),
     );

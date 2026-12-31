@@ -28,6 +28,30 @@ import '../../../../helpers/text_layout.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
+  testWidgets('멤버와 첫 식물 카드 사이에 현황과 조절 버튼을 한 줄로 배치한다', (tester) async {
+    await configureTextLayout(
+      tester,
+      scale: 1,
+      viewport: TestViewports.reference,
+    );
+    await tester.pumpWidget(
+      buildPageTestApp(const PlaceDetailPage(placeId: 'place-1')),
+    );
+    await tester.pumpAndSettle();
+
+    final members = tester.getRect(find.bySemanticsLabel('친구 관리'));
+    final summary = tester.getRect(find.textContaining('오늘 물줌 '));
+    final tune = tester.getRect(find.byIcon(Icons.tune));
+    final card = tester.getRect(find.byType(CommonPlacePlantCard).first);
+    expect(card.top - members.bottom, 44);
+    expect(summary.left, card.left);
+    expect(summary.center.dy, tune.center.dy);
+    expect(summary.top, greaterThan(members.bottom));
+    expect(summary.bottom, lessThan(card.top));
+    expect(tune.right, card.right);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final scale in [1.3, 1.5, 2.0]) {
     testWidgets('장소 카드의 물주기 버튼과 날짜가 카드 안에 남는다 ($scale)', (tester) async {
       await configureTextLayout(tester, scale: scale);
@@ -282,14 +306,14 @@ void main() {
     expect(find.text('2026.11.28'), findsOneWidget);
     expect(repository.fetchCalls, 1);
 
-    expect(find.text('오늘 물준 식물 0개'), findsOneWidget);
+    expect(find.text('오늘 물줌 0/1'), findsOneWidget);
     repository.pendingSave.complete();
     await tester.pumpAndSettle();
 
     expect(find.text('2026.11.29'), findsOneWidget);
     expect(find.text('오늘 물주기를 기록했어요.'), findsOneWidget);
     expect(repository.fetchCalls, 2);
-    expect(find.text('오늘 물준 식물 1개'), findsOneWidget);
+    expect(find.text('오늘 물줌 1/1'), findsOneWidget);
     expect(button, findsNothing);
   });
 
@@ -303,7 +327,7 @@ void main() {
     await tester.pump();
     repository.pendingSave.completeError(StateError('저장 실패'));
     await tester.pumpAndSettle();
-    expect(find.text('오늘 물준 식물 0개'), findsOneWidget);
+    expect(find.text('오늘 물줌 0/1'), findsOneWidget);
     expect(tester.widget<CommonWateringButton>(button).onPressed, isNotNull);
   });
 
@@ -372,8 +396,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('등록된 식물이 없어요'), findsOneWidget);
-    expect(find.text('전체 식물 0개'), findsOneWidget);
-    expect(find.text('오늘 물준 식물 0개'), findsOneWidget);
+    expect(find.text('오늘 물줌 0/0'), findsOneWidget);
+    expect(find.byTooltip('정렬 및 필터'), findsNothing);
   });
 
   testWidgets('remote error 상태는 재시도 후 상세 정보를 표시한다', (tester) async {

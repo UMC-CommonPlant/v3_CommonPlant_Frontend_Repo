@@ -57,13 +57,16 @@ final placePlantOptionsProvider = NotifierProvider.autoDispose
     );
 
 class PlacePlantOptionsController extends Notifier<PlacePlantOptions> {
-  PlacePlantOptionsController(String placeId);
+  PlacePlantOptionsController(this.placeId);
+  final String placeId;
 
   @override
   PlacePlantOptions build() {
     ref.watch(userDataSessionProvider);
     return const PlacePlantOptions();
   }
+
+  void replace(PlacePlantOptions options) => state = options;
 
   void changeSort(PlacePlantSort sort) {
     state = PlacePlantOptions(sort: sort, unrecordedOnly: state.unrecordedOnly);
@@ -72,4 +75,19 @@ class PlacePlantOptionsController extends Notifier<PlacePlantOptions> {
   void filterUnrecorded(bool enabled) {
     state = PlacePlantOptions(sort: state.sort, unrecordedOnly: enabled);
   }
+}
+
+// 시트가 열려 있는 동안에만 임시 선택을 보관한다. 취소하면 적용된 조건은 그대로다.
+final placePlantDraftProvider = NotifierProvider.autoDispose
+    .family<PlacePlantDraftController, PlacePlantOptions, String>(
+      PlacePlantDraftController.new,
+    );
+
+class PlacePlantDraftController extends PlacePlantOptionsController {
+  PlacePlantDraftController(super.placeId);
+
+  @override
+  PlacePlantOptions build() => ref.watch(placePlantOptionsProvider(placeId));
+
+  void reset() => state = const PlacePlantOptions();
 }
