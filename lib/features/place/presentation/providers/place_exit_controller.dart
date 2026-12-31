@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
@@ -24,11 +26,17 @@ class PlaceExitController extends Notifier<FormSubmitState> {
     return const FormSubmitState.idle();
   }
 
-  Future<bool> exit(String placeId) => _submit(placeId, isLeaving: false);
+  Future<bool> exit(String placeId, {Future<void>? detailClosed}) =>
+      _submit(placeId, isLeaving: false, detailClosed: detailClosed);
 
-  Future<bool> leave(String placeId) => _submit(placeId, isLeaving: true);
+  Future<bool> leave(String placeId, {Future<void>? detailClosed}) =>
+      _submit(placeId, isLeaving: true, detailClosed: detailClosed);
 
-  Future<bool> _submit(String placeId, {required bool isLeaving}) async {
+  Future<bool> _submit(
+    String placeId, {
+    required bool isLeaving,
+    required Future<void>? detailClosed,
+  }) async {
     if (state.isSubmitting) {
       return false;
     }
@@ -68,7 +76,15 @@ class PlaceExitController extends Notifier<FormSubmitState> {
       if (!isCurrentUserDataSession(requestRef, session)) return false;
 
       state = const FormSubmitState.idle();
-      ref.invalidate(detailProvider);
+      // 홈 전환 중에는 아직 화면이 구독 중이므로 접근을 잃은 장소를 다시 조회할 수 있다.
+      Future<void> clearDetail() async {
+        if (detailClosed != null) await detailClosed;
+        if (isCurrentUserDataSession(requestRef, session)) {
+          requestRef.invalidate(detailProvider);
+        }
+      }
+
+      unawaited(clearDetail());
       ref.invalidate(placeSummaryProvider(code));
       ref.invalidate(remoteFriendManagementMembersProvider(code));
       ref.invalidate(remotePlaceListProvider);

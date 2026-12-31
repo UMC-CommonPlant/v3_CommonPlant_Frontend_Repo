@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/time/local_day_provider.dart';
@@ -484,8 +485,7 @@ void main() {
 
     expect(repository.deleteCalls, 1);
     expect(repository.latestDeleteCode, 'remote-place');
-    expect(find.text('홈'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+    await _expectExitedPlaceClosed(tester, repository);
   });
 
   for (final isOwner in [false, true]) {
@@ -523,34 +523,42 @@ void main() {
       expect(repository.leaveCalls, 1);
       expect(repository.latestLeaveCode, 'remote-place');
       expect(repository.deleteCalls, 0);
-      expect(find.text('홈'), findsOneWidget);
-      expect(tester.takeException(), isNull);
+      await _expectExitedPlaceClosed(tester, repository);
     });
   }
 
-  testWidgets('탈퇴 실패는 상세를 유지하고 오류 안내 뒤 재시도한다', (tester) async {
-    final repository = _DeletablePlaceRepository(_detail(false))
-      ..failLeave = true;
-    await tester.pumpWidget(_remotePlaceDetailApp(repository));
-    await tester.pumpAndSettle();
-    Future<void> leave() async {
-      await tester.tap(find.bySemanticsLabel('장소 상세 메뉴'));
+  for (final deleting in [false, true]) {
+    final action = deleting ? '장소 삭제' : '장소 나가기';
+    testWidgets('$action 실패는 상세를 유지하고 오류 안내 뒤 재시도한다', (tester) async {
+      final repository = _DeletablePlaceRepository(_detail(deleting))
+        ..failExit = true;
+      await tester.pumpWidget(_remotePlaceDetailApp(repository));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('장소 나가기'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('나가기'));
-      await tester.pumpAndSettle();
-    }
+      Future<void> submit() async {
+        await tester.tap(find.bySemanticsLabel('장소 상세 메뉴'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(deleting ? '장소 삭제하기' : '장소 나가기'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(deleting ? '삭제' : '나가기'));
+        await tester.pumpAndSettle();
+      }
 
-    await leave();
-    expect(find.text('장소 나가기에 실패했어요'), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_back_ios_new), findsOneWidget);
-    expect(find.text('홈'), findsNothing);
-    repository.failLeave = false;
-    await leave();
-    expect(repository.leaveCalls, 2);
-    expect(find.text('홈'), findsOneWidget);
-  });
+      await submit();
+      expect(find.text('$action에 실패했어요'), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_back_ios_new), findsOneWidget);
+      expect(find.text(repository.detail.name), findsOneWidget);
+      expect(repository.detailFetchCalls, 1);
+      expect(find.text('홈'), findsNothing);
+
+      repository.failExit = false;
+      await submit();
+      expect(repository.leaveCalls, deleting ? 0 : 2);
+      expect(repository.deleteCalls, deleting ? 2 : 0);
+      expect(find.text('홈'), findsOneWidget);
+      expect(repository.detailFetchCalls, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('확인 전 계정 전환은 이전 탈퇴 확인을 무효화한다', (tester) async {
     final repository = _DeletablePlaceRepository(_detail(false));
@@ -572,6 +580,27 @@ void main() {
     expect(repository.deleteCalls, 0);
     expect(tester.takeException(), isNull);
   });
+}
+
+Future<void> _expectExitedPlaceClosed(
+  WidgetTester tester,
+  _DeletablePlaceRepository repository,
+) async {
+  expect(find.text('홈'), findsOneWidget);
+  expect(
+    repository.detailFetchCalls,
+    1,
+    reason: '홈 전환 중 종료한 장소의 추가 조회는 없어야 한다.',
+  );
+  expect(tester.takeException(), isNull);
+
+  // 같은 경로로 다시 들어가면 이전 상세 대신 현재 접근 가능 여부를 확인한다.
+  GoRouter.of(tester.element(find.text('홈'))).push('/places/remote-place');
+  await tester.pumpAndSettle();
+  expect(repository.detailFetchCalls, 2);
+  expect(find.text(repository.detail.name), findsNothing);
+  expect(find.text('장소 정보를 불러오지 못했어요'), findsOneWidget);
+  expect(tester.takeException(), isNull);
 }
 
 Future<void> _expectExitLocked(WidgetTester tester) async {
@@ -608,6 +637,7 @@ Widget _remotePlaceDetailApp(PlaceRepository repository) {
       ),
     ],
   );
+  addTearDown(router.dispose);
 
   return ProviderScope(
     overrides: [
@@ -750,23 +780,32 @@ class _DeletablePlaceRepository extends Fake implements PlaceRepository {
   _DeletablePlaceRepository(this.detail);
 
   final PlaceDetail detail;
+  int detailFetchCalls = 0;
   int deleteCalls = 0;
   String? latestDeleteCode;
   int leaveCalls = 0;
   String? latestLeaveCode;
-  bool failLeave = false;
+  bool failExit = false;
+  bool _exited = false;
   Completer<void>? pending;
 
   @override
   Future<void> leavePlace(String code) async {
     leaveCalls++;
     latestLeaveCode = code;
-    await pending?.future;
-    if (failLeave) throw StateError('leave failed');
+    await _completeExit();
   }
 
   @override
   Future<PlaceDetail> fetchPlaceDetail(String code) async {
+    detailFetchCalls++;
+    if (_exited) {
+      throw ApiException(
+        message: '접근할 수 없는 장소',
+        statusCode: deleteCalls > 0 ? 404 : 403,
+        code: deleteCalls > 0 ? 'P101' : 'P103',
+      );
+    }
     return detail;
   }
 
@@ -774,6 +813,12 @@ class _DeletablePlaceRepository extends Fake implements PlaceRepository {
   Future<void> deletePlace(String code) async {
     deleteCalls++;
     latestDeleteCode = code;
+    await _completeExit();
+  }
+
+  Future<void> _completeExit() async {
     await pending?.future;
+    if (failExit) throw StateError('exit failed');
+    _exited = true;
   }
 }

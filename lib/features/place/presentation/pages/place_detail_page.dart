@@ -122,9 +122,10 @@ class PlaceDetailPage extends ConsumerWidget {
   ) async {
     final session = ref.read(userDataSessionProvider);
     final controller = ref.read(placeExitControllerProvider.notifier);
+    final detailClosed = ModalRoute.of(context)?.completed;
     final didExit = await (mode == PlaceRemovalMode.leave
-        ? controller.leave(placeId)
-        : controller.exit(placeId));
+        ? controller.leave(placeId, detailClosed: detailClosed)
+        : controller.exit(placeId, detailClosed: detailClosed));
 
     if (!context.mounted ||
         !identical(ref.read(userDataSessionProvider), session)) {
