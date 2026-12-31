@@ -10,6 +10,7 @@ import 'package:commonplant_frontend/features/place/presentation/providers/place
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_invitation_list_item.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
+import 'package:commonplant_frontend/shared/widgets/common_submission_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -24,7 +25,7 @@ class PlaceInvitationsPage extends ConsumerWidget {
     final state = ref.watch(placeInvitationControllerProvider);
     final usesRemoteApi = ref.watch(useRemoteApiProvider);
 
-    return CommonScaffold(
+    final page = CommonScaffold(
       title: '장소 친구 요청',
       navigationTitleStyle: AppTextStyles.size18Medium.copyWith(
         color: AppColors.textStrong,
@@ -52,6 +53,10 @@ class PlaceInvitationsPage extends ConsumerWidget {
           isLoading: true,
         ),
       ),
+    );
+    return CommonSubmissionGuard(
+      isSubmitting: state.submittingIds.isNotEmpty,
+      child: page,
     );
   }
 }

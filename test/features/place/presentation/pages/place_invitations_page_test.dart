@@ -210,11 +210,15 @@ void main() {
 
     expect(find.bySemanticsLabel('거실 정원 요청 처리 중'), findsOneWidget);
     expect(find.bySemanticsLabel('거실 정원 확인'), findsNothing);
+    expect(find.byIcon(Icons.arrow_back_ios_new), findsNothing);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pump();
 
     dataSource.completeDecision();
     await tester.pumpAndSettle();
 
     expect(dataSource.acceptedFriendId, 41);
+    expect(find.byIcon(Icons.arrow_back_ios_new), findsOneWidget);
     expect(find.text('거실 정원'), findsNothing);
     expect(find.text('받은 장소 요청이 없어요'), findsOneWidget);
   });
@@ -238,6 +242,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('친구 요청을 처리하지 못했어요'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_ios_new), findsOneWidget);
     expect(find.text('거실 정원'), findsOneWidget);
     expect(find.bySemanticsLabel('거실 정원 삭제'), findsOneWidget);
   });

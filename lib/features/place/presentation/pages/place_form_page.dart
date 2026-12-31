@@ -9,6 +9,7 @@ import 'package:commonplant_frontend/features/place/presentation/widgets/place_f
 import 'package:commonplant_frontend/shared/widgets/common_form_image_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_image_action_sheet.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
+import 'package:commonplant_frontend/shared/widgets/common_submission_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -22,7 +23,7 @@ class PlaceFormPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final formState = ref.watch(placeFormControllerProvider(placeId));
 
-    return switch (formState.loadStatus) {
+    final page = switch (formState.loadStatus) {
       PlaceFormLoadStatus.loading => const PlaceFormStatusScaffold(
         title: '장소 정보를 불러오고 있어요',
         message: '장소 수정 정보를 준비하고 있어요',
@@ -41,6 +42,10 @@ class PlaceFormPage extends ConsumerWidget {
       ),
       PlaceFormLoadStatus.ready => _buildForm(context, ref, formState),
     };
+    return CommonSubmissionGuard(
+      isSubmitting: formState.isSubmitting,
+      child: page,
+    );
   }
 
   Widget _buildForm(
@@ -160,6 +165,12 @@ class PlaceFormPage extends ConsumerWidget {
       case PlaceFormSubmitDestination.home:
         context.go(AppRoutePaths.home);
       case PlaceFormSubmitDestination.friendAdd:
+        // 제출 중 다시 연 주소 검색이 남아 있으면 먼저 닫고 원래 폼을 교체한다.
+        final router = GoRouter.of(context);
+        if (router.state.uri.path == AppRoutePaths.addressSearch &&
+            router.canPop()) {
+          router.pop();
+        }
         // 생성이 끝난 폼으로 돌아가 같은 장소를 다시 만들지 않는다.
         context.pushReplacement(
           AppRoutePaths.placeFriendAddLocation(result!.placeCode),

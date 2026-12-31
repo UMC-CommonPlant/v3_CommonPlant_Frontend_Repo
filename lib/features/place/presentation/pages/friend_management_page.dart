@@ -19,6 +19,7 @@ import 'package:commonplant_frontend/shared/widgets/common_dialog.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
 import 'package:commonplant_frontend/shared/widgets/common_search_text_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
+import 'package:commonplant_frontend/shared/widgets/common_submission_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -157,7 +158,7 @@ class FriendManagementPage extends ConsumerWidget {
       }
     });
 
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: AppColors.white,
       body: SafeArea(
         child: GestureDetector(
@@ -190,7 +191,6 @@ class FriendManagementPage extends ConsumerWidget {
                   onPressed: () => ref.invalidate(placeDetailProvider(placeId)),
                   child: const Text('팀짱 권한을 확인하지 못했어요. 다시 시도'),
                 ),
-              if (ownerAction.isSubmitting) const LinearProgressIndicator(),
               if (!state.isReadOnly && selectedFriends.isNotEmpty)
                 PlaceSelectedFriendMarkStrip(
                   friends: selectedFriends,
@@ -250,6 +250,11 @@ class FriendManagementPage extends ConsumerWidget {
           ),
         ),
       ),
+    );
+    return CommonSubmissionGuard.blocking(
+      isSubmitting: ownerAction.isSubmitting,
+      progressLabel: '팀짱 위임 중',
+      child: page,
     );
   }
 }

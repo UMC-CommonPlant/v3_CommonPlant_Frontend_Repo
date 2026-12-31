@@ -13,6 +13,7 @@ import 'package:commonplant_frontend/features/place/presentation/widgets/place_f
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
 import 'package:commonplant_frontend/shared/widgets/common_search_text_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
+import 'package:commonplant_frontend/shared/widgets/common_submission_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -74,7 +75,7 @@ class PlaceFriendAddPage extends ConsumerWidget {
       placeFriendSelectionControllerProvider.notifier,
     );
 
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: AppColors.white,
       body: SafeArea(
         child: GestureDetector(
@@ -122,6 +123,10 @@ class PlaceFriendAddPage extends ConsumerWidget {
           ),
         ),
       ),
+    );
+    return CommonSubmissionGuard(
+      isSubmitting: requestState.isSubmitting,
+      child: page,
     );
   }
 }
