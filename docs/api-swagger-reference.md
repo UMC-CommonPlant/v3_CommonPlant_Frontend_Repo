@@ -26,7 +26,7 @@
 - OpenAPI 버전: `3.1.0`
 - API title: `Common Plant API Document`
 - 서버 base path: `/api/v1`
-- Friend 재확인: 2026-12-29 dev OpenAPI와 backend develop `0b74b32`에서 [수신자 nanoId 전송과 받은 요청 삭제](work-history/friend-invite-contract-277.md)를 확인했다. 아래 전체 대조 이후 Friend만 갱신했다.
+- Friend는 #277에서 2026-12-29 기준으로 갱신했다. #407에서 dev OpenAPI 25개 경로와 백엔드 develop `0b74b32`를 대조해 독립 이미지 경로를 제외했다.
 - 전체 endpoint inventory: 2026-11-15 공개 OpenAPI HTTP 200, 22 paths, 30 operations. 2026-11-05 기록과 수치가 같다.
 - 전체 소스 대조: backend `develop` `03ece0e`. 아래 과거 날짜의 확인 기록은 당시 계약이며, 현행 계약은 최신 변경 요약을 우선한다. 실제 인증 응답·서버 쓰기는 이번 확인에 포함하지 않았다.
 - 기존 문서 비교 기준: `docs/api-swagger-summary-43` 브랜치의 `docs/api-swagger-reference.md` 확인일 2026-05-20
@@ -50,15 +50,15 @@
 - `/users`, `/users/{keyword}`는 operation에 bearer 인증이 명시되어 있다.
 - 그 외 operation은 별도 security가 없으므로 전역 bearer 인증이 상속되는 것으로 본다.
 - Auth, User, Plant 일부 API는 `timeStamp`, `success`, `status`, `message`, `result` 형태의 JSON response wrapper schema가 추가되었다.
-- Place, Image, Friend API는 live OpenAPI에 여전히 성공 response body schema가 없거나 `OK` 수준의 설명만 있다.
-- Place, Image, Friend는 백엔드 소스의 `JsonResponse.result` 반환 타입을 추가 근거로 사용한다. machine-readable Swagger가 아니라는 점과 실제 인증 응답 smoke가 남았다는 점은 구분한다.
+- Place, Friend 일부 API는 성공 응답 schema가 없거나 설명만 있다.
+- Place, Friend는 백엔드 소스의 `JsonResponse.result` 반환 타입을 추가 근거로 사용한다.
 
 ## Swagger 변경 요약
 
 ### 2026-11-15 배포 명세 대조 #323
 
 - 토큰 갱신, 장소 멤버 식별자, 팀짱 위임과 탈퇴는 `develop`의 PR #312·#315에 반영됐다.
-- Garage 이미지 조회·업로드·교체 응답은 백엔드 소스의 `result` 구조에 맞춰 파싱한다. 업로드·교체는 저장된 key를 돌려주며 공개 URL은 이미지 조회에서 받는다.
+- 당시 #323에서 추가한 독립 이미지 파서는 #407에서 제거했다.
 - 프로필 수정의 `user` JSON에는 `name`과 `introduction`만 보낸다. 프로필 사진 변경은 선택 파일 part `image`로 전송한다.
 - 검증 근거와 추가 계약이 필요한 항목은 [작업 기록](work-history/swagger-contract-sync-323.md)에 정리했다.
 
@@ -211,10 +211,6 @@ TEST-02-B의 backend/frontend/CI 준비 조건과 첫 read-only probe 범위는 
 | Plant | PUT | `/plants/{plantId}` | 식물 수정 | 필요 | `EditInfoJsonResponse` |
 | Plant | DELETE | `/plants/{plantId}` | 식물 삭제 | 필요 | `DeleteJsonResponse` |
 | Plant | GET | `/plants/{plantId}/edit` | 식물 수정 정보 조회 | 필요 | `EditInfoJsonResponse` |
-| Image | GET | `/s3/images` | 공개 이미지 URL 조회 | 필요 | Swagger 성공 본문 미기재. 소스 `result.imageUrl`과 메타데이터 |
-| Image | POST | `/s3/images` | 이미지 다중 업로드 | 필요 | Swagger 성공 본문 미기재. 소스 `result.images[]` |
-| Image | PUT | `/s3/images` | 이미지 수정 | 필요 | Swagger 성공 본문 미기재. 소스 `result`에 새 key와 메타데이터 |
-| Image | DELETE | `/s3/images` | 이미지 삭제 | 필요 | Swagger 성공 본문 미기재. 소스 `result: null` |
 
 ## 도메인별 최신 명세
 
@@ -617,57 +613,7 @@ TEST-02-B의 backend/frontend/CI 준비 조건과 첫 read-only probe 범위는 
 
 ### Image
 
-Swagger는 성공 본문 schema를 제공하지 않는다. 백엔드 `03ece0e`의 `S3Controller`, `S3Response.ImageInfo`, `GarageImageService`에 따르면 이미지 메타데이터는 `key`, `contentType`, `sizeBytes`, 선택적 `placeId`·`imageUrl`로 구성된다.
-
-#295는 최신 도메인 service와 대조하여 폼의 직접 multipart 파일 전송을 연결했다. [사진 선택 작업 기록](work-history/form-image-selection-295.md)에 보존·교체 조건과 실기기 미검증 항목을 정리했다.
-
-#### GET `/s3/images`
-
-- 이미지 key로 만료 없는 Garage 공개 URL을 조회한다.
-- Query parameter:
-  - `key`: 이미지 key, required
-- 성공 응답의 `result`는 `imageUrl`을 포함하는 `ImageInfo`다.
-- Error:
-  - `401`: 인증 실패
-  - `404`: 이미지 없음
-
-#### POST `/s3/images`
-
-- Content-Type: `multipart/form-data`
-- Form part:
-  - `images`: binary array, required
-- 업로드 개수는 1개 이상 5개 이하이다.
-- 허용 타입은 `jpeg`, `png`, `webp`이다.
-- 파일당 최대 크기는 10MB이다.
-- 성공 응답의 `result.images[]`가 업로드 순서대로 `ImageInfo`를 담는다. 공개 URL은 조회 API에서 받는다.
-- Error:
-  - `400`: 이미지 개수/파일 형식/크기 오류
-
-#### PUT `/s3/images`
-
-- 기존 이미지 key에 해당하는 이미지를 새 이미지 파일로 교체한다.
-- Content-Type: `multipart/form-data`
-- Query parameter:
-  - `key`: 교체 대상 이미지 key, required
-- Form part:
-  - `image`: binary, required
-- 허용 타입은 `jpeg`, `png`, `webp`이다.
-- 파일당 최대 크기는 10MB이다.
-- 성공 응답의 `result`는 교체 후 새 key를 가진 `ImageInfo`다. 공개 URL은 새 key로 조회한다.
-- Error:
-  - `400`: 이미지 파일 형식/크기 오류
-  - `401`: 인증 실패
-  - `404`: 이미지 없음
-
-#### DELETE `/s3/images`
-
-- 이미지 key에 해당하는 Garage 객체와 이미지 메타데이터를 삭제한다.
-- Query parameter:
-  - `key`: 이미지 key, required
-- 성공 응답의 `result`는 `null`이다.
-- Error:
-  - `401`: 인증 실패
-  - `404`: 이미지 없음
+가입·프로필·장소·식물·메모는 각 도메인의 multipart 요청에 사진을 첨부한다. 독립 `/s3/images`는 현재 명세에 없으며 로컬 POST는 404 C006이었다. [#407 검증 기록](work-history/form-image-selection-295.md#독립-이미지-클라이언트-정리-407)을 참고한다.
 
 ## 화면별 API 매핑 변경
 
@@ -715,7 +661,6 @@ refresh는 2026-11-03 `POST /auth/refresh` 배포를 확인했다. 아직 Swagge
 | `PUT /users` request schema 오연결 | `UserUpdateMultipartRequest`로 변경 | 해소 |
 | Place 조회/생성/수정/삭제 성공 응답 body 구조 | live Swagger schema는 없지만 backend source 반환 타입 확인 | source 기준 해소, 인증 smoke 남음 |
 | Plant 목록/상세/수정 화면 조회 성공 응답 body 구조 | 목록, 생성, 상세, 수정 정보, 삭제 schema 추가 | 해소 |
-| Image 업로드/조회/수정/삭제 성공 응답 body 구조 | 여전히 schema 없음 | 남음 |
 | `PUT /place/update/{code}` multipart 여부 | `multipart/form-data`로 변경 | 해소 |
 | multipart 요청 JSON part content type | Auth/User/Plant는 `application/json` 명시, Place create/update는 encoding 미표기 | 일부 남음 |
 | 장소 멤버 목록 API | backend `03ece0e`에서 `{nanoId,name,image,owner}[]`, 위임·탈퇴 endpoint 확인 | #277 조회·위임·탈퇴 연결, 멤버 추가·제거와 실서버 QA 남음 |
@@ -726,7 +671,7 @@ refresh는 2026-11-03 `POST /auth/refresh` 배포를 확인했다. 아직 Swagge
 | refresh token 재발급 API | 2026-11-03 `POST /auth/refresh`와 선택적 refresh 회전 확인 | #311 초기 복원 연결, TTL 정합성·동시 갱신/재시도 후속 |
 | 로그아웃 API | 없음 | 남음 |
 | pagination 응답 구조와 total count | `PlantPageContent`에 `items`, `totalCount`, `page`, `size` 추가 | 해소 |
-| 이미지 key 저장 주체와 업로드 후 반환 값 | Place/Plant 도메인 수정의 유지·교체·삭제 계약은 확인, 독립 Image 응답과 Place key 조회는 미확정 | #248 key 보존·안전 차단 구현, 계약 일부 미확정 |
+| 이미지 key 저장 주체와 업로드 후 반환 값 | Place/Plant 수정의 유지·교체·삭제 계약 확인 | #248 기존 key 보존, Place key 조회·동시 수정 보호 미확정 |
 | 앱 flavor별 full base URL 정책 | 프론트 환경 전략은 `docs/release-workflow.md`에서 flavor와 CI/CD 주입 분리로 정리. Swagger server는 여전히 `/api/v1`만 제공 | 일부 해소 |
 
 ## API 연계 코드에 반영 가능한 부분
@@ -764,7 +709,6 @@ refresh는 2026-11-03 `POST /auth/refresh` 배포를 확인했다. 아직 Swagge
 - 반영: #285에서 Auth login DTO는 실제 응답 `isNewUser`로 분기하고 `newUser`는 배포
   호환 입력으로만 허용한다. #293은 JSON bool과 비어 있지 않은 문자열 token을 검증한다. 결과 타입과 중복되는 boolean은 보존하지 않는다.
 - 반영: #277에서 친구 초대를 고유 ID로 전환했다. 재시도 위험은 [위험 등록부](accepted-implementation-risks.md)에서 추적한다.
-- 반영: #323에서 독립 이미지 조회·업로드·교체 응답을 `ImageRepository`의 `ImageInfo`로 변환한다. 삭제는 완료 여부만 사용한다.
 
 ### Image 화면 연결 판단
 
@@ -783,7 +727,7 @@ Place/Plant 수정 요청의 `imageKey`는 단순 optional 장식 필드가 아�
 
 [#248](https://github.com/UMC-CommonPlant/v3_CommonPlant_Frontend_Repo/issues/248)에서 Plant Form의 초기 key·URL을 보존하고 이름·날짜 수정 요청에 key를 전달한다. URL이 있지만 key가 없으면 요청을 차단한다. Place는 key를 조회할 수 없어 사진이 있는 장소의 수정 요청을 차단·안내하며 사진이 없는 장소는 기존 수정 동작을 유지한다. key 확보와 동시 수정의 조건부 보호 계약은 [IMAGE-04](backend-api-open-questions.md#image-04-이미지-key-생명주기)로 남기고, [작업 이력](archive/work-history/form-image-preservation-248.md)에 제한을 기록한다. URL에서 key를 추측하지 않는다.
 
-프로필·장소·식물 화면은 각 도메인의 multipart 요청으로 이미지를 전송하고 도메인 응답의 URL을 사용한다. 독립 이미지 API에서 반환된 key와 공개 URL은 `ImageRepository`에서 받을 수 있다.
+화면은 각 도메인 응답의 이미지 URL을 사용한다. URL에서 저장 키를 추측하지 않는다.
 
 현재 구현과 남은 범위:
 
@@ -801,7 +745,7 @@ Place/Plant 수정 요청의 `imageKey`는 단순 optional 장식 필드가 아�
 | 공통 Multipart | JSON part의 `Content-Type: application/json` 필요 여부 | Auth/Place/Plant/User multipart 전송 정책 정합성 |
 | Place | 멤버 추가·제거와 상세 schema, 실제 인증 응답 QA | #277에서 실제 ID·팀짱 위임·탈퇴 연결, 미제공 관리 계약은 backend #150 후속 |
 | Friend | 사용자 검색 정책과 중복 요청 처리 | #277에서 고유 ID 전송 연결, 재시도 규칙 확인 필요 |
-| Image | `/s3/images` 성공 응답의 Swagger schema와 실제 응답, 장소 이미지 key 조회·동시 수정 보호 | #323에서 소스 기반으로 응답 파싱. 실제 계정 QA와 장소 이미지 보존 계약은 후속 |
+| Image | 장소 이미지 key 조회·동시 수정 보호 | 기존 사진을 보존할 수 있는 경우에만 수정한다. |
 | Error | live/backend source와 dev 배포의 실제 인증 쓰기 오류 일치 여부 | #275 공통 사용자 메시지와 field error 매핑 완료, 원격 validation smoke 보류 |
 | Token | TTL 근거 불일치, 동시 갱신·원요청 재시도·서버 폐기 정책 | #311 초기 refresh-only 복원은 연결, 자동 401 재시도·서버 logout 제외 |
 | 검색 | 주소 검색, 식물 검색 API 제공 여부와 사용자 검색 매칭 정책 | 주소 검색은 보류, 식물 검색은 백엔드 #92 대기 중이며 API mode fixture 차단 |
