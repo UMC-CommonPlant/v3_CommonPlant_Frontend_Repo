@@ -1,3 +1,4 @@
+import 'package:commonplant_frontend/core/network/api_calendar_date.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/api_response_parser.dart';
 import 'package:commonplant_frontend/features/memo/domain/entities/plant_memo.dart';
@@ -9,15 +10,20 @@ List<PlantMemo> memosFromResponse(Object? data) => [
 
 PlantMemo memoFromJson(JsonMap item) {
   final id = readRequiredString(item, const ['memoId'], '메모 번호');
+  final number = int.tryParse(id, radix: 10);
   final writer = item['writer'];
   final mine = item['mine'];
-  final date = DateTime.tryParse(
-    readRequiredString(item, const ['createdAt'], '메모 작성 시각'),
-  );
+  final rawDate = readRequiredString(item, const ['createdAt'], '메모 작성 시각');
+  // 날짜 자동 이월만 차단하고 실제 작성 시각과 오프셋은 유지한다.
+  final date = parseApiCalendarDate(rawDate) == null
+      ? null
+      : DateTime.tryParse(rawDate.trim());
   if (writer is! JsonMap ||
       mine is! bool ||
       date == null ||
-      (int.tryParse(id) ?? 0) <= 0) {
+      number == null ||
+      number <= 0 ||
+      number.toString() != id) {
     throw const ApiException(message: '메모 응답을 확인할 수 없습니다.');
   }
   return PlantMemo(

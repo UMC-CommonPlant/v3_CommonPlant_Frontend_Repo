@@ -11,26 +11,28 @@ Future<List<T>> fetchPagedList<T>({
   int startPage = 0,
   int size = 20,
 }) async {
+  if (startPage < 0 || size <= 0) {
+    throw ApiException(message: '$context 요청 범위가 올바르지 않습니다.');
+  }
   final items = <String, T>{};
-  int? endPage;
+  int? firstTotal;
+  int? firstPageSize;
   for (var page = startPage; ; page++) {
-    final data = await fetch(page);
+    final data = decodeResponseData(await fetch(page));
     final batch = parse(data);
     final result = data is List
         ? null
         : unwrapJsonObject(data, context: context);
     final content = result?['content'];
     final info = content is JsonMap ? content : result;
-    final total = info == null
-        ? null
-        : readOptionalInt(info, const ['totalCount']);
-    final current = info == null ? null : readOptionalInt(info, const ['page']);
-    final pageSize = info == null
-        ? size
-        : readOptionalInt(info, const ['size']) ?? size;
+    final total = _pageInt(info, 'totalCount', context);
+    final current = _pageInt(info, 'page', context);
+    final pageSize = _pageInt(info, 'size', context) ?? firstPageSize ?? size;
     if ((current != null && current != page) ||
         pageSize <= 0 ||
-        (total != null && total < 0)) {
+        (firstPageSize != null && firstPageSize != pageSize) ||
+        (firstTotal != null && total == null) ||
+        (total != null && batch.isEmpty && total > page * pageSize)) {
       throw ApiException(message: '$context 페이지 정보가 올바르지 않습니다.');
     }
     final before = items.length;
@@ -42,8 +44,24 @@ Future<List<T>> fetchPagedList<T>({
       throw ApiException(message: '$context 페이지가 반복되었습니다.');
     }
     if (total == null) break;
-    endPage ??= (total / pageSize).ceil();
-    if (page + 1 >= endPage || (page + 1) * pageSize >= total) break;
+    firstPageSize ??= pageSize;
+    firstTotal ??= total;
+    final nextOffset = (page + 1) * pageSize;
+    if (nextOffset >= firstTotal || nextOffset >= total) break;
   }
   return List.unmodifiable(items.values);
+}
+
+// 생략된 페이지 정보만 구형 응답으로 인정한다. 소수를 잘라 쓰면 항목을 건너뛸 수 있다.
+int? _pageInt(JsonMap? info, String key, String context) {
+  if (info == null || !info.containsKey(key)) return null;
+  final value = switch (info[key]) {
+    final int number => number,
+    final String text => int.tryParse(text, radix: 10),
+    _ => null,
+  };
+  if (value == null || value < 0) {
+    throw ApiException(message: '$context $key 값이 올바르지 않습니다.');
+  }
+  return value;
 }
