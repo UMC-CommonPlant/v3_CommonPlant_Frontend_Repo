@@ -4,6 +4,7 @@ import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
+import 'package:commonplant_frontend/core/time/local_day_provider.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_list_provider.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_summary.dart';
@@ -13,7 +14,6 @@ import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail
 import 'package:commonplant_frontend/features/plant/domain/repositories/plant_repository.dart';
 import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/pages/plant_detail_page.dart';
-import 'package:commonplant_frontend/features/plant/presentation/providers/plant_detail_view_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_place_code_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_care_summary.dart';
 import 'package:flutter/material.dart';
@@ -288,7 +288,7 @@ void main() {
               ),
             ],
           ),
-          plantDetailNowProvider.overrideWithValue(() => DateTime(2026, 5, 25)),
+          localNowProvider.overrideWithValue(() => DateTime(2026, 5, 25)),
         ],
         child: const MaterialApp(
           home: PlantDetailPage(plantId: 'plant-remote'),

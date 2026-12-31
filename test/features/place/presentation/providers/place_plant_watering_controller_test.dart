@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
+import 'package:commonplant_frontend/core/time/local_day_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
 import 'package:commonplant_frontend/features/plant/domain/repositories/plant_repository.dart';
@@ -19,11 +20,31 @@ const _imageUrl = 'https://example.com/plant.png';
 const _imageKey = 'images/plant.png';
 
 void main() {
+  testWidgets('물주기 날짜는 기기 현지 자정에 윤일을 거쳐 다음 달로 전환한다', (tester) async {
+    var now = DateTime(2024, 2, 28, 23, 59, 55);
+    final container = ProviderContainer.test(
+      overrides: [localNowProvider.overrideWithValue(() => now)],
+    );
+    final today = container.listen(wateringTodayProvider, (_, _) {});
+    expect(today.read(), '2024-02-28');
+
+    now = DateTime(2024, 2, 29);
+    await tester.pump(const Duration(seconds: 5));
+    expect(today.read(), '2024-02-29');
+    final nextDay = DateTime(2024, 3);
+    final untilMidnight = nextDay.difference(now);
+    now = nextDay;
+    await tester.pump(untilMidnight);
+    expect(today.read(), '2024-03-01');
+    today.close();
+    await tester.pump(Duration.zero);
+  });
+
   test('샘플 날짜는 선택한 식물에서만 화면을 다시 열 때 유지된다', () async {
     final container = ProviderContainer.test(
       overrides: [
         useRemoteApiProvider.overrideWithValue(false),
-        wateringNowProvider.overrideWithValue(
+        localNowProvider.overrideWithValue(
           () => DateTime(2026, 11, 29, 23, 50),
         ),
       ],
@@ -113,6 +134,22 @@ void main() {
     expect(repository.updates, isEmpty);
   });
 
+  test('UTC 전날에 해당해도 오늘 날짜로 저장된 물주기를 다시 보내지 않는다', () async {
+    final repository = _WateringRepository()
+      ..editInfo = const PlantEditInfo(
+        name: '몬스테라',
+        lastWateredDate: '2026-11-29T00:01:00+09:00',
+      );
+    final container = _container(repository);
+    final message = await container
+        .read(_provider.notifier)
+        .recordWatering(displayedImageUrl: null);
+
+    expect(message, contains('기록했어요'));
+    expect(repository.editCalls, 1);
+    expect(repository.updates, isEmpty);
+  });
+
   test('저장 중 같은 식물의 중복 입력을 막고 기존 사진을 보존한다', () async {
     final repository = _WateringRepository()
       ..pendingEdit = Completer<PlantEditInfo>();
@@ -162,9 +199,7 @@ ProviderContainer _container(_WateringRepository repository) {
       authenticatedUserDataSession,
       useRemoteApiProvider.overrideWithValue(true),
       plantRepositoryProvider.overrideWithValue(repository),
-      wateringNowProvider.overrideWithValue(
-        () => DateTime(2026, 11, 29, 23, 50),
-      ),
+      localNowProvider.overrideWithValue(() => DateTime(2026, 11, 29, 23, 50)),
     ],
   );
   final subscription = container.listen(_provider, (_, _) {});

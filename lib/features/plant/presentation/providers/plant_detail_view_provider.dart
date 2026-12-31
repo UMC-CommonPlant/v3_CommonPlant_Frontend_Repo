@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/core/time/local_day_provider.dart';
+import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
 import 'package:commonplant_frontend/features/plant/plant_detail_lookup.dart';
 import 'package:commonplant_frontend/features/plant/presentation/fixtures/plant_detail_fixture.dart';
 import 'package:commonplant_frontend/features/plant/presentation/mappers/plant_detail_view_mapper.dart';
@@ -12,10 +14,6 @@ import 'package:commonplant_frontend/features/plant/presentation/providers/plant
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 typedef PlantDetailViewRequest = ({String plantId, String? placeCode});
-
-final plantDetailNowProvider = Provider<DateTime Function()>((ref) {
-  return DateTime.now;
-});
 
 final plantDetailViewProvider = Provider.autoDispose
     .family<AsyncValue<PlantDetailViewData?>, PlantDetailViewRequest>((
@@ -55,12 +53,18 @@ final plantLocalDetailViewProvider =
       );
     });
 
-final plantRemoteDetailViewProvider =
-    FutureProvider.family<PlantDetailViewData?, PlantDetailViewRequest>((
+typedef _PlantDetailLookup = ({
+  PlantDetail detail,
+  String? placeCode,
+  bool placeLookupFailed,
+});
+
+// 화면을 닫은 뒤 도착한 부분 실패도 다음 진입 시 한 번만 재시도하도록 보관한다.
+final _plantDetailLookupProvider =
+    FutureProvider.family<_PlantDetailLookup, PlantDetailViewRequest>((
       ref,
       request,
     ) async {
-      final now = ref.watch(plantDetailNowProvider);
       final detail = await ref.watch(
         remotePlantDetailProvider(request.plantId).future,
       );
@@ -80,12 +84,30 @@ final plantRemoteDetailViewProvider =
         }
       }
 
-      return mapPlantDetailToViewData(
+      return (
         detail: detail,
         placeCode: placeCode,
         placeLookupFailed: placeLookupFailed,
-        now: now(),
       );
+    }, retry: (retryCount, error) => null);
+
+// 물주기와 같은 현지 자정을 구독하되 화면을 닫으면 시계 구독만 해제한다.
+final plantRemoteDetailViewProvider = FutureProvider.autoDispose
+    .family<PlantDetailViewData?, PlantDetailViewRequest>((ref, request) {
+      final lookup = _plantDetailLookupProvider(request);
+      final response = ref.watch(lookup.future);
+      final cached = ref.read(lookup).unwrapPrevious().asData?.value;
+      final today = ref.watch(localDayProvider);
+
+      PlantDetailViewData? toView(_PlantDetailLookup value) =>
+          mapPlantDetailToViewData(
+            detail: value.detail,
+            placeCode: value.placeCode,
+            placeLookupFailed: value.placeLookupFailed,
+            now: today,
+          );
+
+      return cached == null ? response.then(toView) : toView(cached);
     }, retry: (retryCount, error) => null);
 
 final retryPlantDetailProvider = Provider((ref) {

@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
+import 'package:commonplant_frontend/core/time/local_day_provider.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
 import 'package:commonplant_frontend/features/place/domain/repositories/place_repository.dart';
 import 'package:commonplant_frontend/features/place/place_repository_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_role.dart';
 import 'package:commonplant_frontend/features/place/presentation/pages/place_detail_page.dart';
-import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
 import 'package:commonplant_frontend/features/plant/domain/repositories/plant_repository.dart';
 import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
@@ -625,7 +625,7 @@ Widget _wateringApp(_WateringPlaceRepository repository) => ProviderScope(
     useRemoteApiProvider.overrideWithValue(true),
     placeRepositoryProvider.overrideWithValue(repository),
     plantRepositoryProvider.overrideWithValue(repository),
-    wateringNowProvider.overrideWithValue(() => DateTime(2026, 11, 29)),
+    localNowProvider.overrideWithValue(() => DateTime(2026, 11, 29)),
   ],
   child: MaterialApp(
     initialRoute: '/detail',
