@@ -49,10 +49,7 @@ class PlaceDetailPage extends ConsumerWidget {
         mode: mode,
         showLeavePolicy: ref.read(useRemoteApiProvider),
         onConfirm: () {
-          if (!context.mounted ||
-              !identical(ref.read(userDataSessionProvider), session)) {
-            return;
-          }
+          if (!ref.isCurrentSession(session)) return;
           unawaited(_handleExitResult(context, ref, mode));
         },
       ),
@@ -152,6 +149,13 @@ class PlaceDetailPage extends ConsumerWidget {
     PlaceDetailViewData detail,
   ) {
     final usesRemoteApi = ref.watch(useRemoteApiProvider);
+    final session = ref.watch(userDataSessionProvider);
+    void confirmRemoval(PlaceRemovalMode mode) {
+      if (ref.isCurrentSession(session)) {
+        _showExitDialog(context, ref, mode: mode);
+      }
+    }
+
     final isOwner = detail.role == PlaceDetailRole.leader;
     final isExiting = ref.watch(placeExitControllerProvider).isSubmitting;
     final removalMode = usesRemoteApi && isOwner
@@ -171,11 +175,9 @@ class PlaceDetailPage extends ConsumerWidget {
         removalLabel: removalMode == PlaceRemovalMode.delete
             ? '장소 삭제하기'
             : '장소 나가기',
-        onRemove: !isExiting
-            ? () => _showExitDialog(context, ref, mode: removalMode)
-            : null,
+        onRemove: !isExiting ? () => confirmRemoval(removalMode) : null,
         onLeave: usesRemoteApi && isOwner && !isExiting
-            ? () => _showExitDialog(context, ref, mode: PlaceRemovalMode.leave)
+            ? () => confirmRemoval(PlaceRemovalMode.leave)
             : null,
       ),
       child: SizedBox(

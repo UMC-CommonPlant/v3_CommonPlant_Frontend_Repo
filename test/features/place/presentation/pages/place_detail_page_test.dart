@@ -10,6 +10,7 @@ import 'package:commonplant_frontend/features/place/domain/repositories/place_re
 import 'package:commonplant_frontend/features/place/place_repository_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_role.dart';
 import 'package:commonplant_frontend/features/place/presentation/pages/place_detail_page.dart';
+import 'package:commonplant_frontend/features/place/presentation/widgets/place_detail_fab.dart';
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
 import 'package:commonplant_frontend/features/plant/domain/repositories/plant_repository.dart';
 import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
@@ -318,6 +319,30 @@ void main() {
     expect(button, findsNothing);
   });
 
+  testWidgets('계정 전환 직후 이전 물주기 버튼은 식물을 조회하거나 저장하지 않는다', (tester) async {
+    final repository = _WateringPlaceRepository()..pendingSave.complete();
+    await tester.pumpWidget(_wateringApp(repository));
+    await tester.pumpAndSettle();
+    final button = find.byType(CommonWateringButton);
+    final previousTap = tester.widget<CommonWateringButton>(button).onPressed!;
+    final container = ProviderScope.containerOf(tester.element(button));
+
+    container.read(userDataSessionProvider.notifier).start();
+    // 새 계정의 화면이 그려지기 전에 이전 버튼 콜백이 전달된다.
+    previousTap();
+    await tester.pumpAndSettle();
+
+    expect((repository.editCalls, repository.saveCalls), (0, 0));
+    expect(find.text('오늘 물줌 0/1'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect((repository.editCalls, repository.saveCalls), (1, 1));
+    expect(find.text('오늘 물줌 1/1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('물주기 저장 중 같은 위치를 다시 눌러도 상세로 이동하지 않는다', (tester) async {
     final repository = _WateringPlaceRepository();
     await tester.pumpWidget(_wateringApp(repository));
@@ -585,6 +610,23 @@ void main() {
     expect(repository.detailFetchCalls, 1);
   });
 
+  testWidgets('계정 전환 직전의 상세 메뉴로 새 계정에서 삭제 확인을 열지 않는다', (tester) async {
+    final repository = _DeletablePlaceRepository(_detail(true));
+    await tester.pumpWidget(_remotePlaceDetailApp(repository));
+    await tester.pumpAndSettle();
+    final fab = find.byType(PlaceDetailFab);
+    final previous = tester.widget<PlaceDetailFab>(fab).onRemove!;
+    final container = ProviderScope.containerOf(tester.element(fab));
+    container.read(userDataSessionProvider.notifier).start();
+    previous();
+    await tester.pumpAndSettle();
+    expect(find.text('장소를 삭제하시겠어요?'), findsNothing);
+    expect(repository.deleteCalls, 0);
+    tester.widget<PlaceDetailFab>(fab).onRemove!();
+    await tester.pumpAndSettle();
+    expect(find.text('장소를 삭제하시겠어요?'), findsOneWidget);
+  });
+
   testWidgets('확인 전 계정 전환은 이전 탈퇴 확인을 무효화한다', (tester) async {
     final repository = _DeletablePlaceRepository(_detail(false));
     await tester.pumpWidget(_remotePlaceDetailApp(repository));
@@ -698,6 +740,7 @@ Widget _wateringApp(_WateringPlaceRepository repository) => ProviderScope(
 class _WateringPlaceRepository extends Fake
     implements PlaceRepository, PlantRepository {
   final pendingSave = Completer<void>();
+  int editCalls = 0;
   int saveCalls = 0;
   final additionalPlants = <PlacePlant>[];
   int fetchCalls = 0;
@@ -733,6 +776,7 @@ class _WateringPlaceRepository extends Fake
 
   @override
   Future<PlantEditInfo> fetchPlantEditInfo({required String plantId}) async {
+    editCalls++;
     return PlantEditInfo(
       name: '몬스테라',
       imageKey: 'images/monstera.png',

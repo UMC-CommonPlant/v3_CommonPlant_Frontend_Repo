@@ -7,6 +7,7 @@ import 'package:commonplant_frontend/features/friend/data/datasources/friend_rem
 import 'package:commonplant_frontend/features/friend/data/dtos/friend_requests.dart';
 import 'package:commonplant_frontend/features/friend/data/repositories/friend_repository.dart';
 import 'package:commonplant_frontend/features/place/presentation/pages/place_friend_add_page.dart';
+import 'package:commonplant_frontend/features/place/presentation/widgets/place_friend_candidate_list.dart';
 import 'package:commonplant_frontend/features/user/data/datasources/user_remote_data_source.dart';
 import 'package:commonplant_frontend/features/user/data/repositories/user_repository.dart';
 import 'package:commonplant_frontend/features/user/domain/entities/user_profile.dart';
@@ -213,6 +214,61 @@ void main() {
     expect(find.text('지수의 정원'), findsOneWidget);
     expect(find.text('민지의 정원'), findsNothing);
   });
+
+  for (final action in ['완료', '후보 선택', '검색']) {
+    testWidgets('계정 교체 직후 이전 친구 추가 화면의 $action 콜백을 무시한다', (tester) async {
+      final users = _KeywordUserRepository();
+      final invitations = _RecordingFriendRepository();
+      final harness = _friendAddRemoteRouterApp(
+        userRepository: users,
+        friendRepository: invitations,
+        placeCode: 'old-place',
+      );
+      addTearDown(harness.router.dispose);
+      await tester.pumpWidget(harness.app);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PlaceFriendAddPage)),
+        listen: false,
+      );
+      final field = find.byType(TextField);
+      await tester.enterText(field, '민지');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('민지의 정원'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field, '서윤');
+      await tester.pumpAndSettle();
+      expect(find.text('민지의 정원'), findsOneWidget);
+      expect(find.text('서윤의 정원'), findsOneWidget);
+      final complete = tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '완료'))
+          .onPressed!;
+      final candidates = tester.widget<PlaceFriendCandidateList>(
+        find.byType(PlaceFriendCandidateList),
+      );
+      final search = tester.widget<TextField>(field).onChanged!;
+
+      // 계정 교체 직후 아직 이전 프레임의 버튼과 입력 콜백이 남아 있다.
+      container.read(userDataSessionProvider.notifier).start();
+      switch (action) {
+        case '완료':
+          complete();
+        case '후보 선택':
+          candidates.onToggle!(candidates.friends.single);
+        case '검색':
+          search('서윤이');
+      }
+      await tester.pumpAndSettle();
+
+      expect(invitations.sendCalls, 0);
+      expect(users.queries, ['민지', '서윤']);
+      expect(find.byType(PlaceFriendAddPage), findsOneWidget);
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      expect(find.text('민지의 정원'), findsNothing);
+      expect(find.text('서윤의 정원'), findsNothing);
+      expect(find.byType(PlaceFriendCandidateList), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+  }
 
   for (final failFirst in [false, true]) {
     testWidgets(

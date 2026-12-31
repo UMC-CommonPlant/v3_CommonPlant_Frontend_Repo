@@ -55,10 +55,7 @@ class FriendManagementPage extends ConsumerWidget {
                 label: '위임',
                 onPressed: () {
                   Navigator.of(dialogContext).pop();
-                  if (!context.mounted ||
-                      !identical(ref.read(userDataSessionProvider), session)) {
-                    return;
-                  }
+                  if (!ref.isCurrentSession(session)) return;
                   unawaited(
                     ref
                         .read(placeOwnerControllerProvider(placeId).notifier)
@@ -143,6 +140,7 @@ class FriendManagementPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(userDataSessionProvider);
     final provider = friendManagementControllerProvider(placeId);
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
@@ -202,7 +200,11 @@ class FriendManagementPage extends ConsumerWidget {
                 ),
               if (detail?.hasError == true)
                 TextButton(
-                  onPressed: () => ref.invalidate(placeDetailProvider(placeId)),
+                  onPressed: () {
+                    if (ref.isCurrentSession(session)) {
+                      ref.invalidate(placeDetailProvider(placeId));
+                    }
+                  },
                   child: const Text('팀짱 권한을 확인하지 못했어요. 다시 시도'),
                 ),
               if (!state.isReadOnly && selectedFriends.isNotEmpty)
@@ -219,10 +221,14 @@ class FriendManagementPage extends ConsumerWidget {
                   separatorWidth: _friendManagementSelectedMarkGap,
                 ),
               CommonSearchTextField(
-                key: ObjectKey(ref.watch(userDataSessionProvider)),
+                key: ObjectKey(session),
                 hintText: '닉네임 검색',
                 horizontalPadding: AppSpacing.x16,
-                onChanged: controller.updateQuery,
+                onChanged: (query) {
+                  if (ref.isCurrentSession(session)) {
+                    controller.updateQuery(query);
+                  }
+                },
               ),
               Expanded(
                 child: FriendManagementMembersView(
@@ -232,11 +238,19 @@ class FriendManagementPage extends ConsumerWidget {
                   onToggle: state.isReadOnly
                       ? null
                       : (friend) => _toggleFriend(context, ref, state, friend),
-                  onRetry: () => ref.invalidate(
-                    remoteFriendManagementMembersProvider(placeId),
-                  ),
+                  onRetry: () {
+                    if (ref.isCurrentSession(session)) {
+                      ref.invalidate(
+                        remoteFriendManagementMembersProvider(placeId),
+                      );
+                    }
+                  },
                   onTransfer: detail?.value?.isOwner == true
-                      ? (friend) => _showOwnerDialog(context, ref, friend)
+                      ? (friend) {
+                          if (ref.isCurrentSession(session)) {
+                            _showOwnerDialog(context, ref, friend);
+                          }
+                        }
                       : null,
                   isTransferring: ownerAction.isSubmitting,
                 ),

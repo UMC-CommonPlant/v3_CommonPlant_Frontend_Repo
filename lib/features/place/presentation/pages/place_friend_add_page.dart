@@ -72,6 +72,7 @@ class PlaceFriendAddPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(userDataSessionProvider);
     final selectionState = ref.watch(placeFriendSelectionControllerProvider);
     final requestState = ref.watch(placeFriendRequestControllerProvider);
     final searchState = ref.watch(placeFriendSearchProvider);
@@ -83,8 +84,11 @@ class PlaceFriendAddPage extends ConsumerWidget {
       backgroundColor: AppColors.white,
       bottomNavigationBar: PlaceFriendBottomActions(
         onCancel: () => _cancel(context),
-        onComplete: () =>
-            _complete(context, ref, selectionState.selectedFriends),
+        onComplete: () async {
+          if (ref.isCurrentSession(session)) {
+            await _complete(context, ref, selectionState.selectedFriends);
+          }
+        },
         isSubmitting: requestState.isSubmitting,
       ),
       body: SafeArea(
@@ -108,20 +112,34 @@ class PlaceFriendAddPage extends ConsumerWidget {
               if (selectionState.selectedFriends.isNotEmpty)
                 PlaceSelectedFriendMarkStrip(
                   friends: selectionState.selectedFriends,
-                  onRemove: controller.remove,
+                  onRemove: (friend) {
+                    if (ref.isCurrentSession(session)) {
+                      controller.remove(friend);
+                    }
+                  },
                 ),
               CommonSearchTextField(
-                key: ObjectKey(ref.watch(userDataSessionProvider)),
+                key: ObjectKey(session),
                 hintText: '닉네임 검색',
                 horizontalPadding: AppSpacing.x16,
-                onChanged: controller.updateQuery,
+                onChanged: (query) {
+                  if (ref.isCurrentSession(session)) {
+                    controller.updateQuery(query);
+                  }
+                },
               ),
               Expanded(
                 child: _FriendCandidateResults(
                   searchState: searchState,
                   selectedIds: selectionState.selectedIds,
-                  onToggle: controller.toggle,
-                  onRetry: controller.retrySearch,
+                  onToggle: (friend) {
+                    if (ref.isCurrentSession(session)) {
+                      controller.toggle(friend);
+                    }
+                  },
+                  onRetry: () {
+                    if (ref.isCurrentSession(session)) controller.retrySearch();
+                  },
                 ),
               ),
             ],

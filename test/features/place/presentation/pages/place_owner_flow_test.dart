@@ -15,6 +15,25 @@ import '../../../../helpers/test_viewport.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
+  testWidgets('계정 전환 직전의 위임 버튼은 이전 멤버의 확인창을 열지 않는다', (tester) async {
+    final repository = _Repository();
+    await tester.pumpWidget(_app(repository));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(FriendManagementPage)),
+    );
+    final button = find.widgetWithText(TextButton, '팀짱 위임');
+    final previous = tester.widget<TextButton>(button).onPressed!;
+    container.read(userDataSessionProvider.notifier).start();
+    previous();
+    await tester.pumpAndSettle();
+    expect(find.text('위임'), findsNothing);
+    expect(repository.targets, isEmpty);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('위임'), findsOneWidget);
+  });
+
   testWidgets('화면이 폐기된 뒤 남은 확인창으로 위임하지 않는다', (tester) async {
     final repository = _Repository();
     await tester.pumpWidget(_app(repository));
