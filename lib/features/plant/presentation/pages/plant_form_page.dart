@@ -5,6 +5,7 @@ import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_f
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_state_view.dart';
 import 'package:commonplant_frontend/shared/widgets/common_form_image_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
+import 'package:commonplant_frontend/shared/widgets/common_submission_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -32,7 +33,7 @@ class PlantFormPage extends ConsumerWidget {
     final formState = ref.watch(plantFormControllerProvider(_args));
     final title = formState.isEdit ? '식물 수정' : '식물 등록 (2/2)';
 
-    return switch (formState.loadStatus) {
+    final page = switch (formState.loadStatus) {
       PlantFormLoadStatus.loading => PlantStateScaffold(
         title: title,
         statusTitle: formState.isEdit
@@ -56,7 +57,9 @@ class PlantFormPage extends ConsumerWidget {
         statusTitle: '등록할 장소가 없어요',
         message: '홈에서 장소를 먼저 등록해 주세요',
         actionLabel: '홈으로',
-        onAction: () => context.go(AppRoutePaths.home),
+        onAction: formState.isSubmitting
+            ? null
+            : () => context.go(AppRoutePaths.home),
       ),
       PlantFormLoadStatus.notFound => const PlantStateScaffold(
         title: '식물 수정',
@@ -68,10 +71,16 @@ class PlantFormPage extends ConsumerWidget {
         statusTitle: '장소 정보를 확인할 수 없어요',
         message: '장소에서 식물을 선택한 뒤 다시 수정해 주세요',
         actionLabel: '홈으로',
-        onAction: () => context.go(AppRoutePaths.home),
+        onAction: formState.isSubmitting
+            ? null
+            : () => context.go(AppRoutePaths.home),
       ),
       PlantFormLoadStatus.ready => _buildForm(context, ref, formState),
     };
+    return CommonSubmissionGuard(
+      isSubmitting: formState.isSubmitting,
+      child: page,
+    );
   }
 
   Widget _buildForm(
@@ -123,7 +132,7 @@ class PlantFormPage extends ConsumerWidget {
           ref,
           formState.currentLastWateredDate,
         ),
-        onCancel: () => _cancelCreate(context),
+        onCancel: () => _cancelCreate(context, ref),
         onSubmit: formState.canSubmit ? () => _submit(context, ref) : null,
       );
     }
@@ -198,7 +207,8 @@ class PlantFormPage extends ConsumerWidget {
         .updateLastWateredDate(selectedDate);
   }
 
-  void _cancelCreate(BuildContext context) {
+  void _cancelCreate(BuildContext context, WidgetRef ref) {
+    if (ref.read(plantFormControllerProvider(_args)).isSubmitting) return;
     if (context.canPop()) {
       context.pop();
       return;

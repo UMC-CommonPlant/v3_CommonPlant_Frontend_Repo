@@ -3,6 +3,7 @@ import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_remote_provider.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
 import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/fixtures/plant_registration_place_fixture.dart';
 import 'package:commonplant_frontend/features/plant/presentation/models/plant_registration_place.dart';
@@ -68,8 +69,18 @@ class PlantFormController extends Notifier<PlantFormState> {
 
     if (plantId != null) {
       final placeId = args.placeId?.trim();
-      if (useRemoteApi && (placeId == null || placeId.isEmpty)) {
-        return PlantFormState.missingPlace(plantId: plantId);
+      if (useRemoteApi) {
+        if (placeId == null || placeId.isEmpty) {
+          return PlantFormState.missingPlace(plantId: plantId);
+        }
+        // 물주기 성공 시 편집 정보를 다시 읽으므로 같은 식물의 초안은 그 뒤에 연다.
+        final watering = placePlantWateringControllerProvider((
+          placeId: placeId,
+          plantId: plantId,
+        ));
+        if (ref.watch(watering.select((state) => state.isSaving))) {
+          return PlantFormState.loadingEdit(plantId: plantId, placeId: placeId);
+        }
       }
 
       return ref
