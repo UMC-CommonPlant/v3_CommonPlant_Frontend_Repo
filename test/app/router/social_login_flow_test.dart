@@ -88,7 +88,7 @@ void main() {
   }
 
   testWidgets('앱 재실행 시 저장소 읽기가 실패해도 다시 로그인할 수 있다', (tester) async {
-    final store = _RestoringTokenStore()
+    final store = _RestoringTokenStore(failRead: true)
       ..accessToken = 'old-access'
       ..refreshToken = 'old-refresh';
     final server = _AuthAdapter()..registered = true;
@@ -97,7 +97,7 @@ void main() {
     await _pumpApp(tester, container, settle: false);
     await tester.pump();
     expect(find.byType(HomeScreen), findsNothing);
-    store.ready.completeError(StateError('저장소 읽기 실패'));
+    store.ready.complete();
     await tester.pumpAndSettle();
     expect(store.accessToken, isNull);
     expect(store.refreshToken, isNull);
@@ -1055,11 +1055,15 @@ class _TokenStore implements AuthTokenStore {
 }
 
 class _RestoringTokenStore extends _TokenStore {
+  _RestoringTokenStore({this.failRead = false});
+
+  final bool failRead;
   final ready = Completer<void>();
 
   @override
   Future<String?> readAccessToken() async {
     await ready.future;
+    if (failRead) throw StateError('저장소 읽기 실패');
     return super.readAccessToken();
   }
 }
