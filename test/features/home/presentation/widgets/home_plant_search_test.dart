@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:commonplant_frontend/app/router/main_tab_shell.dart';
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
@@ -25,6 +27,17 @@ const _plants = [
   PlantSummary(id: 'c', name: '작은 Fern', placeId: 'garden2'),
 ];
 
+Future<void> _openSearch(WidgetTester tester) async {
+  expect(find.byType(TextField), findsNothing);
+  final search = find.bySemanticsLabel('애칭 검색');
+  await tester.ensureVisible(search);
+  await tester.pumpAndSettle();
+  await tester.tap(search);
+  await tester.pumpAndSettle();
+  expect(find.text('My plant'), findsNothing);
+  expect(tester.testTextInput.isVisible, isTrue);
+}
+
 void main() {
   test('애칭 일부를 대소문자와 앞뒤 공백에 관계없이 검색하고 같은 이름과 원순서를 유지한다', () {
     expect(matchingHomePlants(_plants, '  FeR  '), [_plants[0], _plants[2]]);
@@ -46,12 +59,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _openSearch(tester);
     final field = find.byType(TextField);
     await tester.enterText(field, '없는 애칭');
     await tester.pumpAndSettle();
     expect(find.text('애칭과 일치하는 식물이 없어요.'), findsOneWidget);
     expect(find.text('식물 추가하기'), findsNothing);
-    expect(find.bySemanticsLabel('식물 추가'), findsOneWidget);
+    expect(find.bySemanticsLabel('식물 추가'), findsNothing);
     expect(find.byType(CommonPlantCard), findsNothing);
 
     await tester.tap(find.bySemanticsLabel('검색어 삭제'));
@@ -62,6 +76,15 @@ void main() {
           .map((card) => card.key),
       _plants.map((plant) => ValueKey(plant.id)),
     );
+    await tester.enterText(field, '몬스');
+    await tester.pumpAndSettle();
+    expect(find.byType(CommonPlantCard), findsOneWidget);
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(find.text('My plant'), findsOneWidget);
+    expect(find.bySemanticsLabel('식물 추가'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(CommonPlantCard), findsNWidgets(3));
     expect(fetches, 1);
   });
 
@@ -69,6 +92,7 @@ void main() {
     await tester.pumpWidget(_app(fetch: () async => []));
     await tester.pumpAndSettle();
     expect(find.byType(CommonSearchTextField), findsNothing);
+    expect(find.bySemanticsLabel('애칭 검색'), findsNothing);
     expect(find.text('식물 추가하기'), findsOneWidget);
   });
 
@@ -89,6 +113,7 @@ void main() {
     addTearDown(router.dispose);
     await tester.pumpWidget(_app(router: router));
     await tester.pumpAndSettle();
+    await _openSearch(tester);
     final field = find.byType(TextField);
     await tester.ensureVisible(field);
     await tester.enterText(field, 'feRN');
@@ -138,9 +163,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await _openSearch(tester);
       final field = find.byType(TextField);
       const keyboard = FakeViewPadding(bottom: 360);
-      await tester.tap(field);
       tester.view.viewInsets = keyboard;
       await tester.pumpAndSettle();
       expect(tester.testTextInput.isVisible, isTrue);
@@ -176,9 +201,33 @@ void main() {
     });
   }
 
+  testWidgets('식물 재조회 중에는 검색을 유지하고 마지막 식물이 없어지면 닫는다', (tester) async {
+    final reload = Completer<List<PlantSummary>>();
+    var calls = 0;
+    await tester.pumpWidget(
+      _app(fetch: () async => ++calls == 1 ? _plants : await reload.future),
+    );
+    await tester.pumpAndSettle();
+    await _openSearch(tester);
+    final field = find.byType(TextField);
+    await tester.enterText(field, '몬스');
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(tester.element(field));
+    container.invalidate(remotePlantListProvider);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller!.text, '몬스');
+    reload.complete([]);
+    await tester.pumpAndSettle();
+    expect(field, findsNothing);
+    expect(find.text('식물 추가하기'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('데이터 세션이 바뀌면 입력창과 목록 필터를 함께 초기화한다', (tester) async {
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
+    await _openSearch(tester);
     final field = find.byType(TextField);
     await tester.enterText(field, '몬스');
     await tester.pumpAndSettle();
@@ -186,7 +235,8 @@ void main() {
     final container = ProviderScope.containerOf(tester.element(field));
     container.read(userDataSessionProvider.notifier).start();
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('My plant'), findsOneWidget);
     expect(find.byType(CommonPlantCard), findsNWidgets(3));
   });
 }

@@ -20,6 +20,41 @@ import '../../../../helpers/text_layout.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
+  for (final width in [320.0, 375.0, 384.0]) {
+    testWidgets('두 섹션의 추가 아이콘과 검색은 제목 중심에 맞고 애칭은 사진 밖에 온다 ($width)', (
+      tester,
+    ) async {
+      await configureTextLayout(tester, scale: 1, viewport: Size(width, 812));
+      await tester.pumpWidget(
+        _buildHomeBody(
+          const AsyncData(3),
+          places: const [_place],
+          plants: const [_plant],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final myPlace = tester.getCenter(find.text('My place')).dy;
+      final myPlant = tester.getCenter(find.text('My plant')).dy;
+      expect(tester.getCenter(find.bySemanticsLabel('장소 추가')).dy, myPlace);
+      expect(tester.getCenter(find.bySemanticsLabel('식물 추가')).dy, myPlant);
+      expect(tester.getCenter(find.bySemanticsLabel('애칭 검색')).dy, myPlant);
+      final photo = tester.getRect(
+        find.descendant(
+          of: find.byType(CommonPlantCard),
+          matching: find.byType(ClipRRect),
+        ),
+      );
+      expect(photo.size, const Size(164, 108));
+      expect(
+        tester.getTopLeft(find.text(_plant.name)),
+        photo.bottomLeft + const Offset(0, 4),
+      );
+      expect(find.byType(TextField), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final scale in [1.3, 2.0]) {
     testWidgets('홈의 요청 건수와 추가 동작은 글자를 확대해도 보인다 ($scale)', (tester) async {
       await configureTextLayout(tester, scale: scale);

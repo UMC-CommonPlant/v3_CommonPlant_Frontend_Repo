@@ -1,6 +1,5 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/assets/app_icon_assets.dart';
-import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
@@ -31,12 +30,15 @@ class HomeBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final placesAsync = ref.watch(placeSummariesProvider);
     final plantsAsync = ref.watch(plantSummariesProvider);
-    final query = ref.watch(homePlantQueryProvider);
     final invitationCountAsync = ref.watch(placeInvitationRequestCountProvider);
     final hasPlaces = placesAsync.asData?.value.isNotEmpty ?? false;
     final hasPlants = plantsAsync.asData?.value.isNotEmpty ?? false;
 
-    final searching = keyboardOpen && hasPlants;
+    // 목록 갱신 중에는 검색어를 유지하고, 식물이 없다고 확인되면 검색을 닫는다.
+    final query = plantsAsync.asData?.value.isEmpty == true
+        ? null
+        : ref.watch(homePlantQueryProvider);
+    final searching = keyboardOpen && query != null;
     final aboveSearch = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -83,13 +85,6 @@ class HomeBody extends ConsumerWidget {
           data: (places) => _buildPlaces(context, places),
         ),
         const SizedBox(height: AppSpacing.x32),
-        HomeSectionHeader(
-          title: 'My plant',
-          addSemanticsLabel: '식물 추가',
-          onAddPressed: hasPlants
-              ? () => context.push(AppRoutePaths.plantSearch)
-              : null,
-        ),
       ],
     );
 
@@ -107,17 +102,32 @@ class HomeBody extends ConsumerWidget {
             children: [
               // 검색 중에도 장소 목록의 가로 스크롤 위치를 유지한다.
               Offstage(offstage: searching, child: aboveSearch),
-              if (hasPlants) ...[
+              if (query != null) ...[
                 _HomePlantSearchField(
-                  key: ObjectKey(ref.watch(userDataSessionProvider)),
                   initialQuery: query,
                   onChanged: ref
                       .read(homePlantQueryProvider.notifier)
                       .updateQuery,
+                  onCancel: ref.read(homePlantQueryProvider.notifier).cancel,
                 ),
-                const SizedBox(height: AppSpacing.x16),
-              ] else
+                const SizedBox(height: AppSpacing.x10),
+              ] else ...[
+                HomeSectionHeader(
+                  title: 'My plant',
+                  addSemanticsLabel: '식물 추가',
+                  action: hasPlants
+                      ? HomePlantSearchButton(
+                          onPressed: ref
+                              .read(homePlantQueryProvider.notifier)
+                              .open,
+                        )
+                      : null,
+                  onAddPressed: hasPlants
+                      ? () => context.push(AppRoutePaths.plantSearch)
+                      : null,
+                ),
                 const SizedBox(height: _homeSectionContentGap),
+              ],
               plantsAsync.when(
                 loading: () => const _HomeListStatus(
                   height: AppSizes.plantCardHeight,
@@ -132,7 +142,7 @@ class HomeBody extends ConsumerWidget {
                   onRetry: () => ref.invalidate(remotePlantListProvider),
                 ),
                 data: (plants) =>
-                    _buildPlants(context, plants, hasPlaces, query),
+                    _buildPlants(context, plants, hasPlaces, query ?? ''),
               ),
             ],
           ),
@@ -217,7 +227,7 @@ class HomeBody extends ConsumerWidget {
     }
 
     return SizedBox(
-      height: AppSizes.plantCardHeight,
+      height: CommonPlantCard.heightWithTitle(context),
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: [
@@ -253,9 +263,10 @@ class _HomePlantSearchField extends StatefulWidget {
   const _HomePlantSearchField({
     required this.initialQuery,
     required this.onChanged,
-    super.key,
+    required this.onCancel,
   });
 
+  final VoidCallback onCancel;
   final String initialQuery;
   final ValueChanged<String> onChanged;
 
@@ -265,19 +276,46 @@ class _HomePlantSearchField extends StatefulWidget {
 
 class _HomePlantSearchFieldState extends State<_HomePlantSearchField> {
   late final _controller = TextEditingController(text: widget.initialQuery);
+  late final _focusNode = FocusNode()..requestFocus();
 
   @override
   void dispose() {
+    _focusNode.dispose();
     _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return CommonSearchTextField(
-      controller: _controller,
-      hintText: '애칭 검색',
-      onChanged: widget.onChanged,
+    return Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: AppSizes.buttonHeight,
+            child: CommonSearchTextField(
+              controller: _controller,
+              focusNode: _focusNode,
+              hintText: '애칭 검색',
+              onChanged: widget.onChanged,
+              iconTextSpacing: AppSpacing.x10,
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.x8),
+        TextButton(
+          onPressed: () {
+            _focusNode.unfocus();
+            widget.onCancel();
+          },
+          style: TextButton.styleFrom(
+            minimumSize: const Size(AppSpacing.x40, AppSizes.buttonHeight),
+            padding: EdgeInsets.zero,
+            foregroundColor: AppColors.brandStrong,
+            textStyle: AppTextStyles.size16Medium,
+          ),
+          child: const Text('취소'),
+        ),
+      ],
     );
   }
 }

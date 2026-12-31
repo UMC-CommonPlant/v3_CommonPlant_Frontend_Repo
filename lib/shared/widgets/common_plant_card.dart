@@ -29,20 +29,30 @@ class CommonPlantCard extends StatelessWidget {
   final double height;
   final Widget? placeholder;
 
+  // 가로 목록의 높이를 정할 때도 사진과 별개로 애칭 한 줄을 확보한다.
+  static double heightWithTitle(BuildContext context) {
+    const style = AppTextStyles.size14Medium;
+    final fontSize = MediaQuery.textScalerOf(context).scale(style.fontSize!);
+    return AppSizes.plantCardHeight +
+        AppSpacing.x4 +
+        (fontSize * style.height!).ceilToDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens =
         Theme.of(context).extension<AppThemeTokens>() ?? AppThemeTokens.light;
 
-    final card = ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadius.medium),
-      child: SizedBox(
-        width: width,
-        height: height,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
+    final card = SizedBox(
+      width: width,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.medium),
+            child: SizedBox(
+              height: height,
               child: ColoredBox(
                 color: tokens.surfaceMuted,
                 child: ExcludeSemantics(
@@ -62,26 +72,20 @@ class CommonPlantCard extends StatelessWidget {
                 ),
               ),
             ),
-            if (title case final label?)
-              ColoredBox(
-                color: tokens.surfaceAlt,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.x12,
-                    vertical: AppSpacing.x4,
-                  ),
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyles.size14Medium.copyWith(
-                      color: AppColors.textHeadline,
-                    ),
-                  ),
-                ),
+          ),
+          if (title case final label?) ...[
+            const SizedBox(height: AppSpacing.x4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.size14Medium.copyWith(
+                fontWeight: FontWeight.w600,
+                color: AppColors.textStrong,
               ),
+            ),
           ],
-        ),
+        ],
       ),
     );
 
