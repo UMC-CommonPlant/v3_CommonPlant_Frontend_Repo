@@ -109,6 +109,9 @@ Future<void> discardOrphanedImageSelection() async {
   if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
   try {
     await ImagePicker().retrieveLostData();
+  } on MissingPluginException {
+    // 선택기가 등록되지 않은 환경에서도 runApp은 실행한다. 사진 선택 시에는 별도로 안내한다.
+    return;
   } on PlatformException {
     // 복구 실패가 앱 시작이나 새 사진 선택을 차단하지 않게 한다.
   }
