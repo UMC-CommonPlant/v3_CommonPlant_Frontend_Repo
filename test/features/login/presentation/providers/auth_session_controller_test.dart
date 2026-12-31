@@ -63,6 +63,81 @@ void main() {
     expect(tokenStore.accessToken, isNull);
   });
 
+  test('시작 중 저장소를 읽지 못하면 이전 계정을 정리하고 새 로그인으로 복구한다', () async {
+    final barrier = Completer<String?>();
+    final store = _MemoryAuthTokenStore(
+      accessBarrier: barrier,
+      refreshToken: 'A',
+    );
+    final container = _remoteContainer(
+      store,
+      source: _SignupRemoteDataSource(),
+    );
+    addTearDown(container.dispose);
+    final startup = container.read(authSessionControllerProvider.future);
+    barrier.completeError(StateError('read failed'));
+
+    expect((await startup).isUnauthenticated, isTrue);
+    expect(container.read(userDataSessionProvider).isActive, isFalse);
+    expect(store.clearCalls, 1);
+    expect(store.refreshToken, isNull);
+    final result = await container
+        .read(authRepositoryProvider)
+        .login(const LoginRequest(provider: 'KAKAO', token: 'B'));
+    container
+        .read(authSessionControllerProvider.notifier)
+        .applyAuthResult(result);
+    expect(
+      (await container.read(
+        authSessionControllerProvider.future,
+      )).isAuthenticated,
+      isTrue,
+    );
+    expect(store.accessToken, 'B-access');
+    expect(store.refreshToken, 'B-refresh');
+  });
+
+  test('시작 중 부분 토큰 정리가 실패해도 보호 화면을 막고 재로그인을 안내한다', () async {
+    final store = _MemoryAuthTokenStore(
+      accessToken: 'incomplete',
+      clearError: StateError('clear failed'),
+    );
+    final container = _remoteContainer(store);
+    addTearDown(container.dispose);
+    final session = await container.read(authSessionControllerProvider.future);
+    expect(session.isUnauthenticated, isTrue);
+    expect(session.noticeMessage, isNotEmpty);
+    expect(container.read(userDataSessionProvider).isActive, isFalse);
+    expect(store.clearCalls, 1);
+  });
+
+  test('늦게 실패한 시작 토큰 조회는 새 계정을 지우지 않는다', () async {
+    final barrier = Completer<String?>();
+    final store = _MemoryAuthTokenStore(accessBarrier: barrier);
+    final container = _remoteContainer(store);
+    addTearDown(container.dispose);
+    container.read(authSessionControllerProvider.future).ignore();
+    final controller = container.read(authSessionControllerProvider.notifier);
+    await store.saveTokens(accessToken: 'B', refreshToken: 'B');
+    controller.applyAuthResult(
+      const AuthenticatedResult(accessToken: 'B', refreshToken: 'B'),
+    );
+    final current = container.read(userDataSessionProvider);
+    barrier.completeError(StateError('old read failed'));
+    await container.pump();
+
+    expect(container.read(userDataSessionProvider), same(current));
+    expect(
+      container
+          .read(authSessionControllerProvider)
+          .requireValue
+          .isAuthenticated,
+      isTrue,
+    );
+    expect(store.clearCalls, 0);
+    expect(store.refreshToken, 'B');
+  });
+
   for (final rotated in [false, true]) {
     test('refresh-only 갱신 후 token을 저장하고 세션을 시작한다 (회전 $rotated)', () async {
       final store = _MemoryAuthTokenStore(refreshToken: 'refresh-only');

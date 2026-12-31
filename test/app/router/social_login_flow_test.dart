@@ -26,6 +26,29 @@ import '../../helpers/image_selection.dart';
 import '../../helpers/test_app.dart';
 
 void main() {
+  testWidgets('앱 재실행 시 저장소 읽기가 실패해도 다시 로그인할 수 있다', (tester) async {
+    final store = _RestoringTokenStore()
+      ..accessToken = 'old-access'
+      ..refreshToken = 'old-refresh';
+    final server = _AuthAdapter()..registered = true;
+    final container = _container(store, server);
+    addTearDown(container.dispose);
+    await _pumpApp(tester, container, settle: false);
+    await tester.pump();
+    expect(find.byType(HomeScreen), findsNothing);
+    store.ready.completeError(StateError('저장소 읽기 실패'));
+    await tester.pumpAndSettle();
+    expect(store.accessToken, isNull);
+    expect(store.refreshToken, isNull);
+    expect(find.byType(HomeScreen), findsNothing);
+
+    await _tapText(tester, '카카오로 로그인');
+    expect(server.logins, hasLength(1));
+    expect(store.accessToken, 'existing-access');
+    expect(store.refreshToken, 'existing-refresh');
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
   for (final (description, hasSession, initial) in [
     ('저장된 세션을 복원하는 중', true, true),
     ('로그인이 필요한 세션을 확인하는 중', false, true),
