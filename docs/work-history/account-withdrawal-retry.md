@@ -16,3 +16,51 @@
 - FVM 전체 포맷 검사, Flutter 정적 분석과 앱 번들 빌드, Git diff 검사 통과.
 - 관련 Flutter 테스트는 로컬 실행 환경에서 `127.0.0.1` 소켓을 열 수 없어 로드 단계에서 중단됐다.
 - dev QA는 폐기 가능한 계정으로 팀원, 팀짱 위임, 마지막 멤버 삭제, 장소 처리 후 계정 요청 실패와 재시도를 확인한다.
+
+## 비정상 응답으로 인한 탈퇴 성공 오판 방지 #401
+
+[버그 #401](https://github.com/UMC-CommonPlant/v3_CommonPlant_Frontend_Repo/issues/401) · [Android 회원탈퇴 QA #389](https://github.com/UMC-CommonPlant/v3_CommonPlant_Frontend_Repo/issues/389)
+
+프론트 `f47d136`, 백엔드 `0b74b32` 기준으로 두 DELETE 응답의 본문을 확인한다. 모의 HTTP에서 200과 실패 값 또는 HTML을 반환하면 장소 나가기 실패 뒤에도 계정 삭제가 호출되고, 계정 삭제 실패 뒤에도 로컬 세션이 정리됐다. 실제 서버에서 발생한 사례로 간주하지 않는다.
+
+| 단계 | 구현 범위와 완료 조건 | 검증 |
+| --- | --- | --- |
+| 1 | 전체 장소 나가기와 계정 삭제의 정상 응답을 검증한다. 오류 본문, 깨진 JSON, 비어 있는 200을 성공으로 간주하지 않는다. | 실제 Dio 변환을 거친 성공·실패·비정상 응답과 401·404 회귀 테스트 |
+| 2 | 계정 삭제 결과가 불분명하면 현재 사용자 조회로 확인한다. 검증된 활성 계정, 404 U101, 확인 실패를 분리한다. | 자동 재시도 한도, 중복 제출, 지연된 결과와 세션 교체, 수동 재시도 순서 |
+| 3 | 장소 정리 실패 시 계정 요청을 막고 계정 확인 실패 시 탈퇴 화면에 오류를 표시한다. | 모의 HTTP와 실제 앱 라우터로 호출 순서, 토큰 유지·정리, 재진입과 재시도 확인 |
+| 4 | 검증 결과와 실서버 확인 절차를 구분해 기록한다. | FVM 포맷·분석·전체 테스트, Android 모의 응답, Git diff 검사 |
+
+### 재시도와 화면 재진입
+
+- `DELETE /place/leave`의 성공을 확인하지 못하면 그 자리에서 멈춘다. 장소 요청의 404 U101은 계정 삭제의 근거로 쓰지 않는다.
+- `DELETE /users`가 비정상 본문을 반환하면 `GET /users`를 한 번만 요청한다. 활성 계정이 확인되면 계정이 남았다고 안내하고, 조회도 실패하면 결과를 확인할 수 없다고 안내한다. 두 경우 모두 사용자가 다시 시도할 때 활성 계정을 재확인한 뒤 삭제한다.
+- 정상 계정 삭제 응답 또는 계정 삭제·조회에서 받은 404 U101로 완료를 확인한다. 일반 404는 완료로 처리하지 않는다. 기존 인증 만료 처리와 일시 장애 시 최대 3회 시도는 유지한다.
+- 같은 탈퇴 화면에서는 성공한 장소 정리를 반복하지 않는다. 설정에서 탈퇴 화면을 다시 열고 제출하면 이전에 불확실했던 계정 상태를 먼저 확인한 뒤 활성 계정의 장소를 다시 정리한다. 새 로그인 세션에는 이전 응답을 적용하지 않는다.
+
+### #401 커밋별 검증
+
+| GitHub / 로컬 커밋 | 변경 범위 | 검증 명령 및 결과 |
+| --- | --- | --- |
+| `d6f4039` / `913c20d` | 재현 결과와 단계별 완료 조건 | `git diff --check` 통과 |
+| `a5c9810` / `476e43f` | 두 DELETE의 성공 형식과 계정 확인용 GET 검증 | `fvm flutter test --no-pub -r expanded test/features/{user,place}/data/datasources/` 41개 통과 |
+| `ef450ff` / `4553b4c` | 비정상 삭제 응답 후 조회, 중복 제출과 세션 전환 보호 | 아래 상태·화면 테스트 55개 통과 |
+| `6b2245b` / `685397d` | 화면 재진입 시 계정 확인과 장소 정리, 오류 표시 | 아래 상태·화면 테스트 57개 및 전체 검사 통과 |
+
+```bash
+fvm flutter test --no-pub -r expanded \
+  test/features/user/presentation/providers/user_account_controller_test.dart \
+  test/app/router/social_login_flow_test.dart \
+  test/app/router/withdrawal_response_flow_test.dart \
+  test/features/login/presentation/providers/session_action_isolation_test.dart
+```
+
+- `fvm dart format --output=none --set-exit-if-changed .` 394개 파일 변경 없음. `fvm flutter analyze`와 `git diff --check` 통과.
+- `fvm flutter test -r expanded`에서 macOS 1,048개 통과. Linux 전용 온보딩 화면 비교 1개는 건너뛰었다.
+- Android API 36 에뮬레이터에서 임시 통합 테스트 진입점으로 `withdrawal_response_flow_test.dart`의 14개 시나리오를 실행해 모두 통과했다. 실제 앱 라우터와 Dio를 사용하고 HTTP 어댑터와 토큰 저장소를 대체했다. 실서버 요청, 실제 계정과 장소 삭제는 수행하지 않았다.
+
+### 실제 환경 후속 확인
+
+| 대상 | 계약과 변경 지점 | 재검증 |
+| --- | --- | --- |
+| dev 서버, 승인된 폐기용 계정과 전용 장소 | Place·User 원격 데이터 소스와 UserAccountController, 두 DELETE의 HTTP 200 성공 JSON 및 현재 사용자 조회의 404 U101 | 팀짱 위임과 마지막 멤버 정리, 계정 삭제 후 재조회·재시작, 계정 전환 시 이전 데이터 격리 |
+| 응답 형식이 변경되는 경우 | 성공 플래그와 상태, 결과의 형태, 빈 성공 응답 지원 여부를 백엔드와 확인하고 응답 검증 및 테스트를 함께 갱신 | 실패·HTML·빈 본문이 성공으로 처리되지 않는지 확인 |

@@ -837,6 +837,7 @@ class _AuthAdapter implements HttpClientAdapter {
     if (options.path == '/users' && withdrawalRequests.isNotEmpty) {
       withdrawalRequests.add('get');
       body = {
+        'success': true,
         'result': {'id': 'active-user', 'name': '사용자'},
       };
     } else if (options.path == '/auth/login') {
