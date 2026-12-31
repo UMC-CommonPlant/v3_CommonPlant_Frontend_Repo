@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:collection';
 
+import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/features/home/presentation/widgets/home_body.dart';
 import 'package:commonplant_frontend/features/home/presentation/widgets/home_sections.dart';
@@ -13,6 +15,7 @@ import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../helpers/app_lifecycle.dart';
 import '../../../../helpers/test_viewport.dart';
@@ -20,6 +23,85 @@ import '../../../../helpers/text_layout.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
+  testWidgets('장소와 식물 각 500개 중 첫 화면과 캐시 영역의 카드만 읽는다', (tester) async {
+    configureTestViewport(tester, TestViewports.reference);
+    final places = _CountingList(List.generate(500, _placeAt));
+    final plants = _CountingList(List.generate(500, _plantAt));
+    await tester.pumpWidget(
+      _buildHomeBody(const AsyncData(0), places: places, plants: plants),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('장소 0'), findsOneWidget);
+    expect(find.text('식물 0'), findsOneWidget);
+    final reads = [places.reads, plants.reads];
+    expect(reads, [
+      find.byType(CommonPlaceCard, skipOffstage: false).evaluate().length,
+      find.byType(CommonPlantCard, skipOffstage: false).evaluate().length,
+    ]);
+    // SDK의 캐시 경계 반올림을 허용하되 전체 목록 순회는 방지한다.
+    expect(reads, everyElement(inInclusiveRange(1, 5)));
+  });
+
+  testWidgets('홈의 첫 카드와 끝 카드는 간격과 상세 경로를 유지한다', (tester) async {
+    configureTestViewport(tester, TestViewports.reference);
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => const Scaffold(body: HomeBody()),
+        ),
+        for (final path in [
+          AppRoutePaths.placeDetail,
+          AppRoutePaths.plantDetail,
+        ])
+          GoRoute(
+            path: path,
+            builder: (_, state) => Scaffold(body: Text(state.uri.toString())),
+          ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      _buildHomeBody(
+        const AsyncData(0),
+        places: List.generate(5, _placeAt),
+        plants: List.generate(5, _plantAt),
+        router: router,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final (type, label) in [
+      (CommonPlaceCard, '장소'),
+      (CommonPlantCard, '식물'),
+    ]) {
+      Finder card(int index) => find.widgetWithText(type, '$label $index');
+      final first = tester.getRect(card(0));
+      final second = tester.getRect(card(1));
+      final list = find.ancestor(of: card(0), matching: find.byType(ListView));
+      final viewport = tester.getRect(list);
+      expect(first.left, viewport.left);
+      expect(second.left - first.right, 12);
+
+      for (final index in [0, 4]) {
+        if (index == 4) {
+          await tester.drag(list, const Offset(-1400, 0));
+          await tester.pumpAndSettle();
+          expect(viewport.right - tester.getRect(card(index)).right, 12);
+        }
+        await tester.tap(card(index));
+        await tester.pumpAndSettle();
+        final path = type == CommonPlaceCard
+            ? '/places/place-$index'
+            : '/plants/plant-$index?placeId=place-$index';
+        expect(find.text(path), findsOneWidget);
+        router.pop();
+        await tester.pumpAndSettle();
+      }
+    }
+  });
+
   for (final width in [320.0, 375.0, 384.0]) {
     testWidgets('두 섹션의 추가 아이콘과 검색은 제목 중심에 맞고 애칭은 사진 밖에 온다 ($width)', (
       tester,
@@ -366,6 +448,37 @@ void main() {
 
 const _place = PlaceSummary(id: 'place-test', name: '거실 정원');
 const _plant = PlantSummary(id: 'plant-test', name: '몬스테라');
+PlaceSummary _placeAt(int index) =>
+    PlaceSummary(id: 'place-$index', name: '장소 $index');
+
+PlantSummary _plantAt(int index) => PlantSummary(
+  id: 'plant-$index',
+  name: '식물 $index',
+  placeId: 'place-$index',
+);
+
+class _CountingList<T> extends ListBase<T> {
+  _CountingList(this.items);
+
+  final List<T> items;
+  int reads = 0;
+
+  @override
+  int get length => items.length;
+
+  @override
+  set length(int value) => throw UnsupportedError('읽기 전용 목록');
+
+  @override
+  T operator [](int index) {
+    reads++;
+    return items[index];
+  }
+
+  @override
+  void operator []=(int index, T value) => throw UnsupportedError('읽기 전용 목록');
+}
+
 const _invitation = PlaceInvitation(
   id: 'invitation-test',
   inviterName: '초록',
@@ -378,6 +491,7 @@ Widget _buildHomeBody(
   AsyncValue<int> invitationCount, {
   List<PlaceSummary> places = const [],
   List<PlantSummary> plants = const [],
+  GoRouter? router,
 }) {
   return ProviderScope(
     overrides: [
@@ -386,7 +500,9 @@ Widget _buildHomeBody(
       plantSummariesProvider.overrideWithValue(AsyncData(plants)),
       placeInvitationRequestCountProvider.overrideWithValue(invitationCount),
     ],
-    child: const MaterialApp(home: Scaffold(body: HomeBody())),
+    child: router == null
+        ? const MaterialApp(home: Scaffold(body: HomeBody()))
+        : MaterialApp.router(routerConfig: router),
   );
 }
 
