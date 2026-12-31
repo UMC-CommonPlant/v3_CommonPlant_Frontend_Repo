@@ -36,7 +36,8 @@ void main() {
   for (final legacy in [false, true]) {
     test('Android 복원 표식 저장이 실패해도 재시작 시 로그아웃을 유지한다 (레거시 $legacy)', () async {
       const storage = FlutterSecureStorage();
-      final preferences = _RestorePreferences();
+      Object? writeError;
+      final preferences = _RestorePreferences(writeError: () => writeError);
       final store = SecureAuthTokenStore(
         storage,
         restorePreferences: preferences,
@@ -46,7 +47,7 @@ void main() {
       }
       expect(await store.readAccessToken(), legacy ? 'old-access' : 'A');
       final failure = StateError('restore write failed');
-      preferences.writeError = failure;
+      writeError = failure;
       await expectLater(store.clear(), throwsA(same(failure)));
 
       final restarted = SecureAuthTokenStore(
@@ -58,7 +59,7 @@ void main() {
       expect(await storage.read(key: _legacyAccess), isNull);
       expect(await storage.read(key: _legacyRefresh), isNull);
 
-      preferences.writeError = null;
+      writeError = null;
       await restarted.saveTokens(accessToken: 'B', refreshToken: 'B-refresh');
       expect(await restarted.readAccessToken(), 'B');
       expect(await restarted.readRefreshToken(), 'B-refresh');
@@ -138,15 +139,17 @@ void main() {
 }
 
 class _RestorePreferences extends Fake implements SharedPreferencesAsync {
+  _RestorePreferences({this.writeError});
+
   final _values = <String, String>{};
-  Object? writeError;
+  final Object? Function()? writeError;
 
   @override
   Future<String?> getString(String key) async => _values[key];
 
   @override
   Future<void> setString(String key, String value) async {
-    if (writeError case final error?) throw error;
+    if (writeError?.call() case final error?) throw error;
     _values[key] = value;
   }
 }
