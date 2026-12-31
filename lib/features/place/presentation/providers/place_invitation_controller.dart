@@ -146,13 +146,20 @@ class PlaceInvitationController extends Notifier<PlaceInvitationState> {
           apiUserMessage(error, fallback: '친구 요청을 처리하지 못했어요'),
           invitationId,
         );
+        // 응답이 유실돼도 수락은 반영됐을 수 있다. 요청 자체는 재전송하지 않는다.
+        if (error is ApiException && error.isWriteUnconfirmed) {
+          _refreshSharedListsAfterAcceptance(result);
+        }
         return;
       }
       _setActionFailure('이미 처리되었거나 삭제된 친구 요청이에요', invitationId);
     }
 
     ref.invalidate(remotePlaceInvitationsProvider);
-    // 수락 응답이 유실된 뒤 재시도하면 F201일 수 있어 공유 여부는 목록에서 확인한다.
+    _refreshSharedListsAfterAcceptance(result);
+  }
+
+  void _refreshSharedListsAfterAcceptance(PlaceInvitationResult result) {
     if (result == PlaceInvitationResult.accepted) {
       ref.invalidate(userPlaceSummariesProvider);
       ref.invalidate(remotePlantListProvider);

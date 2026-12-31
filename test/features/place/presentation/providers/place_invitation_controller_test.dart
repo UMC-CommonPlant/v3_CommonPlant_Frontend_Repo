@@ -1,20 +1,27 @@
 import 'dart:async';
 
+import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/features/friend/data/datasources/friend_remote_data_source.dart';
 import 'package:commonplant_frontend/features/friend/data/dtos/friend_requests.dart';
 import 'package:commonplant_frontend/features/friend/data/repositories/friend_repository.dart';
 import 'package:commonplant_frontend/features/friend/domain/entities/friend_invitation.dart';
+import 'package:commonplant_frontend/features/home/presentation/widgets/home_body.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_summary.dart';
 import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_invitation.dart';
+import 'package:commonplant_frontend/features/place/presentation/pages/place_invitations_page.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_invitation_controller.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_list_provider.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../helpers/app_lifecycle.dart';
+import '../../../../helpers/test_viewport.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
@@ -193,6 +200,86 @@ void main() {
         expect(plants, isEmpty);
       }
     });
+  }
+
+  for (final timedOut in [true, false]) {
+    testWidgets(
+      timedOut
+          ? '수락 응답 유실 후 재시도 없이 홈에 복귀해도 공유 장소와 식물을 한 번 갱신한다'
+          : '수락이 403으로 거절되면 홈에 복귀해도 요청만 다시 확인한다',
+      (tester) async {
+        configureTestViewport(tester, TestViewports.reference);
+        final dataSource = _FakeFriendRemoteDataSource(
+          timeoutAfterAcceptance: timedOut,
+          rejectAcceptance: !timedOut,
+          senderImageUrl: null,
+        );
+        final container = _remoteContainer(dataSource);
+        addTearDown(container.dispose);
+        final router = GoRouter(
+          routes: [
+            GoRoute(
+              path: AppRoutePaths.home,
+              builder: (_, _) => const Scaffold(body: HomeBody()),
+            ),
+            GoRoute(
+              path: AppRoutePaths.placeInvitations,
+              builder: (_, _) => const PlaceInvitationsPage(),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect([dataSource.placesReads, dataSource.plantReads], [1, 1]);
+        expect(find.text('거실 정원'), findsNothing);
+        expect(find.text('공유 식물'), findsNothing);
+
+        await tester.tap(find.text('요청 1건'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.bySemanticsLabel('거실 정원 확인'));
+        await tester.pumpAndSettle();
+        final failure = timedOut
+            ? '요청 시간이 초과됐어요. 다시 시도해 주세요.'
+            : '이 작업을 수행할 권한이 없어요.';
+        expect(find.text(failure), findsOneWidget);
+        expect(find.bySemanticsLabel('거실 정원 확인'), findsOneWidget);
+        expect(
+          container.read(placeInvitationControllerProvider).results,
+          isEmpty,
+        );
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+        expect(find.text('요청 1건'), findsOneWidget);
+
+        await resumeFromBackground(tester);
+        await tester.pumpAndSettle();
+        expect(dataSource.invitationReads, 2);
+        expect(dataSource.acceptCalls, 1);
+        final pending = container.read(placeInvitationsProvider).requireValue;
+        final count = container
+            .read(placeInvitationRequestCountProvider)
+            .requireValue;
+        expect(pending.length, timedOut ? 0 : 1);
+        expect(count, pending.length);
+        expect(find.text('요청 1건'), timedOut ? findsNothing : findsOneWidget);
+        expect(find.text('거실 정원'), timedOut ? findsOneWidget : findsNothing);
+        expect(find.text('공유 식물'), timedOut ? findsOneWidget : findsNothing);
+        final expectedReads = timedOut ? [2, 2] : [1, 1];
+        expect([dataSource.placesReads, dataSource.plantReads], expectedReads);
+
+        await resumeFromBackground(tester);
+        await tester.pumpAndSettle();
+        expect(dataSource.invitationReads, 3);
+        expect(dataSource.acceptCalls, 1);
+        expect([dataSource.placesReads, dataSource.plantReads], expectedReads);
+      },
+    );
   }
 
   test('이미 사라진 요청 삭제(F201)는 성공 처리 없이 서버 목록과 배지만 갱신한다', () async {
@@ -379,10 +466,15 @@ class _FakeFriendRemoteDataSource extends FriendRemoteDataSource {
   _FakeFriendRemoteDataSource({
     this.shouldFailDecision = false,
     this.timeoutAfterAcceptance = false,
+    this.rejectAcceptance = false,
+    this.senderImageUrl = 'https://example.com/profile.png',
   }) : super(Dio());
 
   final bool shouldFailDecision;
   final bool timeoutAfterAcceptance;
+  final bool rejectAcceptance;
+  final String? senderImageUrl;
+  int invitationReads = 0;
   int acceptCalls = 0;
   int placesReads = 0, plantReads = 0;
   int? acceptedFriendId;
@@ -391,6 +483,7 @@ class _FakeFriendRemoteDataSource extends FriendRemoteDataSource {
 
   @override
   Future<Object?> getRequestsRaw() async {
+    invitationReads++;
     return {
       'result': {
         'requests': _resolved
@@ -399,7 +492,7 @@ class _FakeFriendRemoteDataSource extends FriendRemoteDataSource {
                 {
                   'friendId': 41,
                   'senderName': '커먼맘',
-                  'senderImgUrl': 'https://example.com/profile.png',
+                  'senderImgUrl': senderImageUrl,
                   'placeCode': 'place-code',
                   'placeName': '거실 정원',
                   'placeAddress': '서울시 노원구',
@@ -413,6 +506,9 @@ class _FakeFriendRemoteDataSource extends FriendRemoteDataSource {
   @override
   Future<void> acceptRequest(FriendDecisionRequest request) async {
     acceptCalls++;
+    if (rejectAcceptance) {
+      throw ApiException.fromResponse(null, statusCode: 403);
+    }
     _resolve();
     acceptedFriendId = request.friendId;
     if (timeoutAfterAcceptance) {
