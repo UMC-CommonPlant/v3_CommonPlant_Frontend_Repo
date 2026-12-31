@@ -86,4 +86,41 @@ void main() {
     expect(invalid?.daysTogether, isNull);
     expect(invalid?.startDate, isNull);
   });
+
+  test('등록지 달력 날짜로 윤일과 월말을 포함해 함께한 일수를 계산한다', () {
+    final detail = mapPlantDetailToViewData(
+      detail: const PlantDetail(
+        id: 'leap-year',
+        name: '새싹',
+        registeredAt: '2024-02-28T23:59:59.123456789-04:00',
+        lastWateredDate: '2024-02-29T00:01:00+09:00',
+      ),
+      placeCode: null,
+      now: DateTime(2024, 3, 1),
+    );
+
+    expect(detail?.startDate, '2024.02.28');
+    expect(detail?.lastWateredDate, '2024.02.29');
+    expect(detail?.daysTogether, 3);
+    expect(detail?.dDayLabel, isNull);
+    expect(detail?.wateringCycleLabel, isNull);
+  });
+
+  test('비윤년 2월 29일과 4월 31일은 다음 달로 넘겨서 표시하지 않는다', () {
+    final detail = mapPlantDetailToViewData(
+      detail: const PlantDetail(
+        id: 'invalid',
+        name: '새싹',
+        registeredAt: '2025-02-29T19:00:00',
+        lastWateredDate: '2025-04-31',
+      ),
+      placeCode: null,
+      now: DateTime(2025, 5, 1),
+    );
+
+    expect(detail, isNotNull);
+    expect(detail?.startDate, isNull);
+    expect(detail?.daysTogether, isNull);
+    expect(detail?.lastWateredDate, isNull);
+  });
 }
