@@ -265,13 +265,13 @@ void main() {
     );
   }
 
-  for (final (discard, replaced, editDuringSave, title) in [
-    (false, false, false, '사진 저장 중 알림으로 연 같은 식물을 다시 수정하면 서버의 새 사진을 유지한다'),
-    (true, false, false, '알림 상세에서 식물 수정을 취소하고 다시 열면 이름만 저장할 때 폐기한 사진을 보내지 않는다'),
-    (false, true, false, '식물 수정 중 폼을 교체하고 다시 열면 사진 선택 취소 후에도 새 키를 유지한다'),
-    (false, true, true, '사진 저장 중 다시 연 식물의 다음 애칭을 보존하고 최신 사진 키로 저장한다'),
-    (false, false, true, '사진 저장 중 알림에서 겹쳐 연 식물 편집도 다음 애칭과 최신 사진을 함께 저장한다'),
-  ]) {
+  void testReopenedEdit(
+    String title, {
+    bool discard = false,
+    bool replaced = false,
+    bool editDuringSave = false,
+    bool coveredAgain = false,
+  }) {
     testWidgets(title, (tester) async {
       configureTestViewport(tester, TestViewports.reference);
       final repository = _PendingPlantRepository();
@@ -357,12 +357,24 @@ void main() {
           expect(tester.widget<FilledButton>(submit).onPressed, isNull);
         }
       }
+      if (coveredAgain) {
+        unawaited(router.push<void>(detail));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(router.state.uri.toString(), detail);
+      }
       repository.editInfo = const PlantEditInfo(
         name: '서버 최신 이름',
         imageKey: 'uploaded.png',
       );
       repository._completer.complete();
       await tester.pumpAndSettle();
+      if (coveredAgain) {
+        expect(router.state.uri.toString(), detail);
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(router.state.uri.toString(), edit);
+      }
       if (!replaced && !editDuringSave) {
         expect(router.state.uri.toString(), detail);
         await tester.tap(find.text('같은 식물 다시 수정'));
@@ -439,6 +451,30 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testReopenedEdit('사진 저장 중 알림으로 연 같은 식물을 다시 수정하면 서버의 새 사진을 유지한다');
+  testReopenedEdit(
+    '알림 상세에서 식물 수정을 취소하고 다시 열면 이름만 저장할 때 폐기한 사진을 보내지 않는다',
+    discard: true,
+  );
+  testReopenedEdit(
+    '식물 수정 중 폼을 교체하고 다시 열면 사진 선택 취소 후에도 새 키를 유지한다',
+    replaced: true,
+  );
+  testReopenedEdit(
+    '사진 저장 중 다시 연 식물의 다음 애칭을 보존하고 최신 사진 키로 저장한다',
+    replaced: true,
+    editDuringSave: true,
+  );
+  testReopenedEdit(
+    '사진 저장 중 알림에서 겹쳐 연 식물 편집도 다음 애칭과 최신 사진을 함께 저장한다',
+    editDuringSave: true,
+  );
+  testReopenedEdit(
+    '두 번째 알림이 가려도 다시 연 식물의 다음 애칭과 최신 사진을 함께 저장한다',
+    editDuringSave: true,
+    coveredAgain: true,
+  );
 
   for (final (result, fails, retries) in [
     ('성공하면 홈으로 돌아가 목록을 한 번 갱신한다', false, false),

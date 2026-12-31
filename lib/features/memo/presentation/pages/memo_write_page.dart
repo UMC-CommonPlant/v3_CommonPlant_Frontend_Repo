@@ -38,7 +38,6 @@ class MemoWritePage extends ConsumerWidget {
     final didSubmit = await ref.read(provider.notifier).submit();
     if (didSubmit) {
       final returned = await submission.canPresent(
-        includeAlreadyOpen: false,
         onReopen: () => ref.read(provider.notifier).reopenAfterSave(),
       );
       // 새 초안이 기존 성공 상태를 대체해도 저장을 마친 원래 폼은 닫는다.

@@ -231,7 +231,6 @@ class PlantFormPage extends ConsumerWidget {
     );
 
     final canPresent = await submission.canPresent(
-      includeAlreadyOpen: false,
       onReopen: result?.plantId == null ? null : controller.retryLoad,
     );
     if (!canPresent || !context.mounted) {

@@ -172,7 +172,6 @@ class PlaceFormPage extends ConsumerWidget {
     );
 
     final canPresent = await submission.canPresent(
-      includeAlreadyOpen: false,
       allowedPath: AppRoutePaths.addressSearch,
       onReopen: result != null && placeId != null ? controller.retryLoad : null,
     );
