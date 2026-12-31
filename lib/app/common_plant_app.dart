@@ -1,5 +1,6 @@
 import 'package:commonplant_frontend/app/router/android_push_navigation.dart';
 import 'package:commonplant_frontend/app/router/app_router.dart';
+import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_theme.dart';
@@ -16,9 +17,14 @@ class CommonPlantApp extends ConsumerWidget {
     ref.watch(androidPushNavigationProvider);
     final router = ref.watch(appRouterProvider);
     final onboarding = ref.watch(onboardingControllerProvider);
+    // 이미 열린 온보딩은 저장 중에도 유지해야 실패 안내와 재시도가 가능하다.
+    final isReadingOnboarding =
+        onboarding.isLoading &&
+        router.routerDelegate.currentConfiguration.uri.path !=
+            AppRoutePaths.onboarding;
     final isRestoringSession =
         ref.watch(useRemoteApiProvider) &&
-        (onboarding.isLoading ||
+        (isReadingOnboarding ||
             (onboarding.value == true &&
                 ref.watch(authSessionControllerProvider).isLoading));
 
