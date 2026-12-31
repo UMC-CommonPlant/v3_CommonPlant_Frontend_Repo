@@ -33,6 +33,51 @@ void main() {
     expect(await store.readRefreshToken(), isNull);
   });
 
+  for (final legacy in [false, true]) {
+    test('Android 복원 표식 저장이 실패해도 재시작 시 로그아웃을 유지한다 (레거시 $legacy)', () async {
+      const storage = FlutterSecureStorage();
+      final preferences = _RestorePreferences();
+      final store = SecureAuthTokenStore(
+        storage,
+        restorePreferences: preferences,
+      );
+      if (!legacy) {
+        await store.saveTokens(accessToken: 'A', refreshToken: 'A-refresh');
+      }
+      expect(await store.readAccessToken(), legacy ? 'old-access' : 'A');
+      final failure = StateError('restore write failed');
+      preferences.writeError = failure;
+      await expectLater(store.clear(), throwsA(same(failure)));
+
+      final restarted = SecureAuthTokenStore(
+        storage,
+        restorePreferences: preferences,
+      );
+      expect(await restarted.readAccessToken(), isNull);
+      expect(await restarted.readRefreshToken(), isNull);
+      expect(await storage.read(key: _legacyAccess), isNull);
+      expect(await storage.read(key: _legacyRefresh), isNull);
+
+      preferences.writeError = null;
+      await restarted.saveTokens(accessToken: 'B', refreshToken: 'B-refresh');
+      expect(await restarted.readAccessToken(), 'B');
+      expect(await restarted.readRefreshToken(), 'B-refresh');
+    });
+  }
+
+  test('보안 저장소의 로그아웃 표식을 쓰지 못하면 이전 세션과 레거시 토큰을 삭제한다', () async {
+    const storage = FlutterSecureStorage();
+    const store = SecureAuthTokenStore(storage);
+    await store.saveTokens(accessToken: 'A', refreshToken: 'A-refresh');
+    const interrupted = SecureAuthTokenStore(_FailingSessionWrite());
+    await expectLater(interrupted.clear(), throwsStateError);
+
+    const restarted = SecureAuthTokenStore(storage);
+    expect(await restarted.readAccessToken(), isNull);
+    expect(await restarted.readRefreshToken(), isNull);
+    expect(await storage.read(key: _legacyRefresh), isNull);
+  });
+
   test('레거시 refresh 삭제가 실패해도 재시작에서 갱신하지 않는다', () async {
     const store = SecureAuthTokenStore(_FailingRefreshDeletion());
     await expectLater(store.clear(), throwsStateError);
@@ -94,13 +139,34 @@ void main() {
 
 class _RestorePreferences extends Fake implements SharedPreferencesAsync {
   final _values = <String, String>{};
+  Object? writeError;
 
   @override
   Future<String?> getString(String key) async => _values[key];
 
   @override
-  Future<void> setString(String key, String value) async =>
-      _values[key] = value;
+  Future<void> setString(String key, String value) async {
+    if (writeError case final error?) throw error;
+    _values[key] = value;
+  }
+}
+
+class _FailingSessionWrite extends FlutterSecureStorage {
+  const _FailingSessionWrite();
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    throw StateError('secure write failed');
+  }
 }
 
 class _UnflushedWrites extends FlutterSecureStorage {
