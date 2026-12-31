@@ -42,24 +42,21 @@ void main() {
       expect(invitations, isEmpty);
     });
 
-    test('요청 항목에 요청 PK가 없으면 ApiException을 던진다', () {
-      expect(
-        () => friendInvitationsFromResponse({
-          'result': {
-            'requests': [
-              {
-                'senderName': '커먼맘',
-                'placeCode': 'place-code',
-                'placeName': '거실 정원',
-                'placeAddress': '서울시 노원구',
-                'status': 'PENDING',
-              },
-            ],
-          },
-        }),
-        throwsA(isA<ApiException>()),
-      );
-    });
+    for (final id in [null, 0, -1, 41.5, '41']) {
+      test('유효한 정수 요청 번호가 없으면 수락·삭제에 사용하지 않는다 ($id)', () {
+        expect(
+          () => friendInvitationFromJson({
+            if (id != null) 'friendId': id,
+            'senderName': '커먼맘',
+            'placeCode': 'place-code',
+            'placeName': '거실 정원',
+            'placeAddress': '서울시 노원구',
+            'status': 'PENDING',
+          }),
+          throwsA(isA<ApiException>()),
+        );
+      });
+    }
 
     test('requests가 목록이 아니면 ApiException을 던진다', () {
       expect(

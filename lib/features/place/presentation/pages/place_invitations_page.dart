@@ -70,9 +70,9 @@ class _InvitationContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (invitations.isEmpty) {
-      return const _InvitationStatus(
+      return _InvitationStatus(
         title: '받은 장소 요청이 없어요',
-        message: '새로운 요청이 오면 이곳에서 확인할 수 있어요',
+        message: state.actionErrorMessage ?? '새로운 요청이 오면 이곳에서 확인할 수 있어요',
       );
     }
 

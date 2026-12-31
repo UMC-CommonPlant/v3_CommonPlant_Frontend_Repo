@@ -183,7 +183,7 @@ void main() {
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
   });
 
-  testWidgets('완료하면 선택한 친구 이름과 장소 코드로 요청하고 홈으로 이동한다', (
+  testWidgets('완료하면 선택한 친구 ID와 장소 코드로 요청하고 홈으로 이동한다', (
     WidgetTester tester,
   ) async {
     final repository = _RecordingFriendRepository();
@@ -204,7 +204,7 @@ void main() {
     await tester.tap(find.text('완료'));
     await tester.pumpAndSettle();
 
-    expect(repository.latestRequest?.receiverNames, ['커먼맘']);
+    expect(repository.latestRequest?.receiverNanoIds, ['user-1']);
     expect(repository.latestRequest?.placeCode, 'place-code');
     expect(find.text('홈 완료'), findsOneWidget);
   });

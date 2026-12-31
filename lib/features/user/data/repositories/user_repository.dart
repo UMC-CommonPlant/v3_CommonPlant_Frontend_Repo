@@ -31,7 +31,7 @@ class UserRepository {
     final data = await _remoteDataSource.searchUsers(keyword);
     final items = jsonListFromResponse(data, context: '사용자 검색');
 
-    return [for (final item in items) userProfileFromJson(item)];
+    return [for (final item in items) searchedUserFromJson(item)];
   }
 
   Future<UserProfile> updateMe(

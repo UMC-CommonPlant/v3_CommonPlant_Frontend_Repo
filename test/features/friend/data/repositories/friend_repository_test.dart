@@ -39,7 +39,7 @@ void main() {
       final dataSource = _RecordingFriendRemoteDataSource();
       final repository = FriendRepository(dataSource);
       final request = SendFriendRequest(
-        receiverNames: const ['커먼2'],
+        receiverNanoIds: const ['nano-2'],
         placeCode: 'aBcDeF',
       );
 
@@ -59,6 +59,17 @@ void main() {
       expect(dataSource.latestAcceptRequest, same(request));
       expect(dataSource.latestDeclineRequest, same(request));
     });
+
+    test('받은 친구 요청 삭제는 거절과 구별해 datasource에 위임한다', () async {
+      final dataSource = _RecordingFriendRemoteDataSource();
+      final repository = FriendRepository(dataSource);
+      const request = FriendDecisionRequest(friendId: 41);
+
+      await repository.deleteRequest(request);
+
+      expect(dataSource.latestDeleteRequest, same(request));
+      expect(dataSource.latestDeclineRequest, isNull);
+    });
   });
 }
 
@@ -69,6 +80,7 @@ class _RecordingFriendRemoteDataSource extends FriendRemoteDataSource {
   SendFriendRequest? latestSendRequest;
   FriendDecisionRequest? latestAcceptRequest;
   FriendDecisionRequest? latestDeclineRequest;
+  FriendDecisionRequest? latestDeleteRequest;
 
   @override
   Future<Object?> getRequestsRaw() async {
@@ -88,5 +100,10 @@ class _RecordingFriendRemoteDataSource extends FriendRemoteDataSource {
   @override
   Future<void> declineRequest(FriendDecisionRequest request) async {
     latestDeclineRequest = request;
+  }
+
+  @override
+  Future<void> deleteRequest(FriendDecisionRequest request) async {
+    latestDeleteRequest = request;
   }
 }
