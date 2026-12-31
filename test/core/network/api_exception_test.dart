@@ -4,6 +4,26 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('ApiException.fromDio', () {
+    test('실패 상태에는 인증 헤더·요청 원문이나 서버가 되돌려 준 입력을 담지 않는다', () {
+      const input = 'sample-private-input';
+      for (final body in [
+        {'code': 'P109', 'message': input},
+        {'detail': input},
+        {'error': input},
+        input,
+      ]) {
+        final response = _responseError(statusCode: 400, data: body);
+        response.requestOptions
+          ..headers['Authorization'] = 'Bearer fixture'
+          ..data = {'name': input};
+        final error = ApiException.fromDio(response);
+        expect(error.cause, isNull);
+        expect(error.message, isNot(contains(input)));
+        expect(error.toString(), isNot(contains(input)));
+        expect(error.userMessage(fallback: '실패'), '입력 내용을 확인해 주세요.');
+      }
+    });
+
     test('표준 오류 응답에서 코드와 필드 사유를 파싱하고 거절값은 버린다', () {
       const rejectedValue = 'private-user-value';
       final error = ApiException.fromDio(

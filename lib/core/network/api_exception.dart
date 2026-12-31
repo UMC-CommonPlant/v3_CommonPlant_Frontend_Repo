@@ -54,25 +54,32 @@ class ApiException implements Exception {
   final Object? cause;
 
   factory ApiException.fromDio(DioException exception) {
-    final response = exception.response;
-    final statusCode = response?.statusCode;
-    final data = response?.data;
-    final parsedMessage = _messageFromData(data);
-    final code = _codeFromData(data);
+    return ApiException.fromResponse(
+      exception.response?.data,
+      statusCode: exception.response?.statusCode,
+      type: exception.type,
+    );
+  }
+
+  // DioException은 인증 헤더와 요청·응답 원문을 참조한다. 폼에서는 허용된 필드만 사용한다.
+  factory ApiException.fromResponse(
+    Object? data, {
+    required int? statusCode,
+    DioExceptionType type = DioExceptionType.badResponse,
+  }) {
     final fieldErrors = _fieldErrorsFromData(data);
 
     return ApiException(
       statusCode: statusCode,
-      code: code,
+      code: _codeFromData(data),
       traceId: _traceIdFromData(data),
-      message: parsedMessage ?? _messageFromType(exception.type),
+      message: _messageFromType(type),
       kind: _failureKind(
-        type: exception.type,
+        type: type,
         statusCode: statusCode,
         fieldErrors: fieldErrors,
       ),
       fieldErrors: List.unmodifiable(fieldErrors),
-      cause: exception,
     );
   }
 
@@ -128,22 +135,6 @@ String apiUserMessage(Object error, {required String fallback}) {
   return error is ApiException
       ? error.userMessage(fallback: fallback)
       : fallback;
-}
-
-String? _messageFromData(Object? data) {
-  if (data is Map<String, Object?>) {
-    final message = data['message'] ?? data['error'] ?? data['detail'];
-
-    if (message is String && message.trim().isNotEmpty) {
-      return message.trim();
-    }
-  }
-
-  if (data is String && data.trim().isNotEmpty) {
-    return data.trim();
-  }
-
-  return null;
 }
 
 String? _codeFromData(Object? data) {
