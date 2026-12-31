@@ -12,6 +12,7 @@ import 'package:commonplant_frontend/features/plant/presentation/providers/plant
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_place_card.dart';
 import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
+import 'package:commonplant_frontend/shared/widgets/visible_resume_listener.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -29,81 +30,84 @@ class HomeBody extends ConsumerWidget {
     final hasPlaces = placesAsync.asData?.value.isNotEmpty ?? false;
     final hasPlants = plantsAsync.asData?.value.isNotEmpty ?? false;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(top: AppSpacing.x24, bottom: 120),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(
-                minHeight: AppSizes.smallButtonHeight,
-              ),
-              child: HomeSectionHeader(
-                title: 'My place',
-                addSemanticsLabel: '장소 추가',
-                action: invitationCountAsync.when(
-                  skipLoadingOnRefresh: false,
-                  data: (count) => count > 0
-                      ? HomePlaceRequestButton(
-                          count: count,
-                          onPressed: () =>
-                              context.push(AppRoutePaths.placeInvitations),
-                        )
+    return VisibleResumeListener(
+      onResume: () => refreshInvitationsOnResume(ref),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(top: AppSpacing.x24, bottom: 120),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: AppSizes.smallButtonHeight,
+                ),
+                child: HomeSectionHeader(
+                  title: 'My place',
+                  addSemanticsLabel: '장소 추가',
+                  action: invitationCountAsync.when(
+                    skipLoadingOnRefresh: false,
+                    data: (count) => count > 0
+                        ? HomePlaceRequestButton(
+                            count: count,
+                            onPressed: () =>
+                                context.push(AppRoutePaths.placeInvitations),
+                          )
+                        : null,
+                    loading: HomePlaceRequestButton.loading,
+                    error: (_, _) => HomePlaceRequestButton.error(
+                      onRetry: () =>
+                          ref.invalidate(remotePlaceInvitationsProvider),
+                    ),
+                  ),
+                  onAddPressed: hasPlaces
+                      ? () => context.push(AppRoutePaths.placeCreate)
                       : null,
-                  loading: HomePlaceRequestButton.loading,
-                  error: (_, _) => HomePlaceRequestButton.error(
-                    onRetry: () =>
-                        ref.invalidate(remotePlaceInvitationsProvider),
+                ),
+              ),
+              const SizedBox(height: _homeSectionContentGap),
+              placesAsync.when(
+                loading: () => const _HomeListStatus(
+                  height: AppSizes.placeAddTileHeight,
+                  child: CircularProgressIndicator(
+                    color: AppColors.brandPrimary,
+                    semanticsLabel: '장소 목록 불러오는 중',
                   ),
                 ),
-                onAddPressed: hasPlaces
-                    ? () => context.push(AppRoutePaths.placeCreate)
+                error: (_, _) => _HomeListError(
+                  height: AppSizes.placeAddTileHeight,
+                  message: '장소 목록을 불러오지 못했어요.',
+                  onRetry: () => ref.invalidate(userPlaceSummariesProvider),
+                ),
+                data: (places) => _buildPlaces(context, places),
+              ),
+              const SizedBox(height: AppSpacing.x32),
+              HomeSectionHeader(
+                title: 'My plant',
+                addSemanticsLabel: '식물 추가',
+                onAddPressed: hasPlants
+                    ? () => context.push(AppRoutePaths.plantSearch)
                     : null,
               ),
-            ),
-            const SizedBox(height: _homeSectionContentGap),
-            placesAsync.when(
-              loading: () => const _HomeListStatus(
-                height: AppSizes.placeAddTileHeight,
-                child: CircularProgressIndicator(
-                  color: AppColors.brandPrimary,
-                  semanticsLabel: '장소 목록 불러오는 중',
+              const SizedBox(height: _homeSectionContentGap),
+              plantsAsync.when(
+                loading: () => const _HomeListStatus(
+                  height: AppSizes.plantCardHeight,
+                  child: CircularProgressIndicator(
+                    color: AppColors.brandPrimary,
+                    semanticsLabel: '식물 목록 불러오는 중',
+                  ),
                 ),
-              ),
-              error: (_, _) => _HomeListError(
-                height: AppSizes.placeAddTileHeight,
-                message: '장소 목록을 불러오지 못했어요.',
-                onRetry: () => ref.invalidate(userPlaceSummariesProvider),
-              ),
-              data: (places) => _buildPlaces(context, places),
-            ),
-            const SizedBox(height: AppSpacing.x32),
-            HomeSectionHeader(
-              title: 'My plant',
-              addSemanticsLabel: '식물 추가',
-              onAddPressed: hasPlants
-                  ? () => context.push(AppRoutePaths.plantSearch)
-                  : null,
-            ),
-            const SizedBox(height: _homeSectionContentGap),
-            plantsAsync.when(
-              loading: () => const _HomeListStatus(
-                height: AppSizes.plantCardHeight,
-                child: CircularProgressIndicator(
-                  color: AppColors.brandPrimary,
-                  semanticsLabel: '식물 목록 불러오는 중',
+                error: (_, _) => _HomeListError(
+                  height: AppSizes.plantCardHeight,
+                  message: '식물 목록을 불러오지 못했어요.',
+                  onRetry: () => ref.invalidate(remotePlantListProvider),
                 ),
+                data: (plants) => _buildPlants(context, plants, hasPlaces),
               ),
-              error: (_, _) => _HomeListError(
-                height: AppSizes.plantCardHeight,
-                message: '식물 목록을 불러오지 못했어요.',
-                onRetry: () => ref.invalidate(remotePlantListProvider),
-              ),
-              data: (plants) => _buildPlants(context, plants, hasPlaces),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

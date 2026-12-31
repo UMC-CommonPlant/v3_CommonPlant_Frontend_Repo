@@ -1,9 +1,11 @@
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/place/presentation/fixtures/place_detail_fixture.dart';
 import 'package:commonplant_frontend/features/place/presentation/mappers/place_detail_view_mapper.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_role.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_view_data.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_remote_provider.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_exit_controller.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_list_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -56,4 +58,14 @@ final placeRemoteDetailViewProvider =
 void invalidatePlaceDetailView(WidgetRef ref, PlaceDetailViewRequest request) {
   ref.invalidate(placeDetailProvider(request.placeId));
   ref.invalidate(placeRemoteDetailViewProvider(request));
+}
+
+void refreshPlaceOnResume(WidgetRef ref, String placeId) {
+  if (!ref.read(useRemoteApiProvider) ||
+      !ref.read(userDataSessionProvider).isActive ||
+      ref.read(placeExitControllerProvider).isSubmitting) {
+    return;
+  }
+  final detail = placeDetailProvider(placeId);
+  if (!ref.read(detail).isLoading) ref.invalidate(detail);
 }

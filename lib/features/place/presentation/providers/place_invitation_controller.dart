@@ -21,6 +21,15 @@ final remotePlaceInvitationsProvider =
       return List.unmodifiable(invitations.map(_toPlaceInvitation));
     }, retry: (retryCount, error) => null);
 
+void refreshInvitationsOnResume(WidgetRef ref) {
+  if (!ref.read(useRemoteApiProvider) ||
+      !ref.read(userDataSessionProvider).isActive ||
+      ref.read(remotePlaceInvitationsProvider).isLoading) {
+    return;
+  }
+  ref.invalidate(remotePlaceInvitationsProvider);
+}
+
 final placeInvitationsProvider =
     Provider.autoDispose<AsyncValue<List<PlaceInvitation>>>((ref) {
       if (ref.watch(useRemoteApiProvider)) {

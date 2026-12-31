@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../../helpers/app_lifecycle.dart';
 import '../../../../helpers/test_viewport.dart';
 import '../../../../helpers/text_layout.dart';
 import '../../../../helpers/user_data_session.dart';
@@ -208,6 +209,72 @@ void main() {
       expect(failedStatus, findsNothing);
     });
   }
+
+  testWidgets('연습 모드의 홈은 복귀해도 초대 API를 호출하지 않는다', (tester) async {
+    await tester.pumpWidget(_buildHomeBody(const AsyncData(3)));
+    await tester.pumpAndSettle();
+    await resumeFromBackground(tester);
+    expect(find.text('요청 3건'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('홈 복귀 시 초대만 다시 조회하고 진행 중인 조회를 유지한다', (tester) async {
+    final pending = Completer<List<PlaceInvitation>>();
+    var calls = 0;
+    var places = 0;
+    var plants = 0;
+    await tester.pumpWidget(
+      _buildRemoteHomeBody(
+        () async {
+          if (++calls == 1) return [];
+          return pending.future;
+        },
+        fetchPlaces: () {
+          places++;
+          return [];
+        },
+        fetchPlants: () {
+          plants++;
+          return [];
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(HomePlaceRequestButton), findsNothing);
+    final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+    lifecycle(AppLifecycleState.inactive);
+    lifecycle(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(calls, 1);
+    for (var i = 0; i < 2; i++) {
+      await resumeFromBackground(tester);
+      await tester.pump();
+    }
+    pending.complete(const [_invitation]);
+    await tester.pumpAndSettle();
+    expect([calls, places, plants], [2, 1, 1]);
+    expect(find.text('요청 1건'), findsOneWidget);
+  });
+
+  testWidgets('다른 화면 뒤에 있는 홈은 앱 복귀로 다시 조회하지 않는다', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      _buildRemoteHomeBody(() async {
+        calls++;
+        return [];
+      }),
+    );
+    await tester.pumpAndSettle();
+    unawaited(
+      Navigator.of(
+        tester.element(find.byType(HomeBody)),
+      ).push<void>(MaterialPageRoute(builder: (_) => const Scaffold())),
+    );
+    await tester.pumpAndSettle();
+    await resumeFromBackground(tester);
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+  });
 
   testWidgets('API 모드에서 홈을 아래로 당겨도 추가 조회하지 않는다', (tester) async {
     configureTestViewport(tester, TestViewports.reference);
