@@ -1,6 +1,5 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/app/router/submission_route.dart';
-import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
@@ -12,6 +11,7 @@ import 'package:commonplant_frontend/features/place/presentation/widgets/place_f
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_friend_candidate_list.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_friend_search_status_view.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_friend_selected_strip.dart';
+import 'package:commonplant_frontend/shared/forms/session_callbacks.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
 import 'package:commonplant_frontend/shared/widgets/common_search_text_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
@@ -72,7 +72,7 @@ class PlaceFriendAddPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final session = ref.watch(userDataSessionProvider);
+    final callbacks = SessionCallbacks(ref);
     final selectionState = ref.watch(placeFriendSelectionControllerProvider);
     final requestState = ref.watch(placeFriendRequestControllerProvider);
     final searchState = ref.watch(placeFriendSearchProvider);
@@ -84,11 +84,9 @@ class PlaceFriendAddPage extends ConsumerWidget {
       backgroundColor: AppColors.white,
       bottomNavigationBar: PlaceFriendBottomActions(
         onCancel: () => _cancel(context),
-        onComplete: () async {
-          if (ref.isCurrentSession(session)) {
-            await _complete(context, ref, selectionState.selectedFriends);
-          }
-        },
+        onComplete: callbacks.action(
+          () => _complete(context, ref, selectionState.selectedFriends),
+        ),
         isSubmitting: requestState.isSubmitting,
       ),
       body: SafeArea(
@@ -112,34 +110,20 @@ class PlaceFriendAddPage extends ConsumerWidget {
               if (selectionState.selectedFriends.isNotEmpty)
                 PlaceSelectedFriendMarkStrip(
                   friends: selectionState.selectedFriends,
-                  onRemove: (friend) {
-                    if (ref.isCurrentSession(session)) {
-                      controller.remove(friend);
-                    }
-                  },
+                  onRemove: callbacks.change(controller.remove),
                 ),
               CommonSearchTextField(
-                key: ObjectKey(session),
+                key: ObjectKey(callbacks.session),
                 hintText: '닉네임 검색',
                 horizontalPadding: AppSpacing.x16,
-                onChanged: (query) {
-                  if (ref.isCurrentSession(session)) {
-                    controller.updateQuery(query);
-                  }
-                },
+                onChanged: callbacks.change(controller.updateQuery),
               ),
               Expanded(
                 child: _FriendCandidateResults(
                   searchState: searchState,
                   selectedIds: selectionState.selectedIds,
-                  onToggle: (friend) {
-                    if (ref.isCurrentSession(session)) {
-                      controller.toggle(friend);
-                    }
-                  },
-                  onRetry: () {
-                    if (ref.isCurrentSession(session)) controller.retrySearch();
-                  },
+                  onToggle: callbacks.change(controller.toggle),
+                  onRetry: callbacks.action(controller.retrySearch),
                 ),
               ),
             ],

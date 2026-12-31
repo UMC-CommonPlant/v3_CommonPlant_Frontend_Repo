@@ -13,6 +13,7 @@ import 'package:commonplant_frontend/features/memo/presentation/providers/memo_l
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_write_controller.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_write_state.dart';
 import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_content_field.dart';
+import 'package:commonplant_frontend/shared/forms/session_callbacks.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_dialog.dart';
 import 'package:commonplant_frontend/shared/widgets/common_form_bottom_bar.dart';
@@ -106,6 +107,7 @@ class MemoWritePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = memoWriteControllerProvider(_target);
+    final callbacks = SessionCallbacks(ref);
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
 
@@ -134,7 +136,10 @@ class MemoWritePage extends ConsumerWidget {
         child: Column(
           children: [
             const Text('수정할 메모를 불러올 수 없어요. 본인이 작성한 메모인지 확인해 주세요.'),
-            TextButton(onPressed: controller.retry, child: const Text('다시 시도')),
+            TextButton(
+              onPressed: callbacks.action(controller.retry),
+              child: const Text('다시 시도'),
+            ),
           ],
         ),
       );
@@ -144,7 +149,7 @@ class MemoWritePage extends ConsumerWidget {
       canPop:
           !state.isSubmitting && !state.isPicking && !state.hasUnsavedChanges,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _requestExit(context, ref);
+        if (!didPop && callbacks.isCurrent) _requestExit(context, ref);
       },
       child: Scaffold(
         backgroundColor: AppColors.white,
@@ -152,7 +157,9 @@ class MemoWritePage extends ConsumerWidget {
           child: CommonButton(
             label: '완료',
             isLoading: state.isSubmitting,
-            onPressed: state.canSubmit ? () => _submit(context, ref) : null,
+            onPressed: state.canSubmit
+                ? callbacks.action(() => _submit(context, ref))
+                : null,
           ),
         ),
         body: SafeArea(
@@ -164,7 +171,9 @@ class MemoWritePage extends ConsumerWidget {
                 CommonNavigationBar(
                   title: title,
                   showBackButton: !state.isSubmitting,
-                  onBackPressed: () => _requestExit(context, ref),
+                  onBackPressed: callbacks.action(
+                    () => _requestExit(context, ref),
+                  ),
                   titleStyle: AppTextStyles.size18Medium.copyWith(
                     color: AppColors.textStrong,
                     fontWeight: FontWeight.w700,
@@ -185,14 +194,20 @@ class MemoWritePage extends ConsumerWidget {
                         _MemoPhotoSection(
                           state: state,
                           remote: remote,
-                          onAddPhoto: () async {
+                          onAddPhoto: callbacks.action(() async {
                             final error = await controller.selectPhoto();
-                            if (error != null && context.mounted) {
+                            if (error != null &&
+                                context.mounted &&
+                                callbacks.isCurrent) {
                               showCommonSnackBar(context, error);
                             }
-                          },
-                          onRemovePhoto: controller.removePhoto,
-                          onRestorePhoto: controller.restorePhoto,
+                          }),
+                          onRemovePhoto: callbacks.action(
+                            controller.removePhoto,
+                          ),
+                          onRestorePhoto: callbacks.action(
+                            controller.restorePhoto,
+                          ),
                         ),
                         const SizedBox(height: AppSpacing.x32),
                         if (state.content.trim().length >
@@ -202,7 +217,7 @@ class MemoWritePage extends ConsumerWidget {
                           content: state.content,
                           enabled: !state.isSubmitting,
                           maxLength: memoWriteMaxContentLength,
-                          onChanged: controller.updateContent,
+                          onChanged: callbacks.change(controller.updateContent),
                         ),
                       ],
                     ),

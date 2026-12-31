@@ -8,6 +8,7 @@ import 'package:commonplant_frontend/features/user/presentation/providers/curren
 import 'package:commonplant_frontend/features/user/presentation/providers/user_profile_edit_controller.dart';
 import 'package:commonplant_frontend/features/user/presentation/providers/user_profile_edit_state.dart';
 import 'package:commonplant_frontend/features/user/presentation/widgets/user_profile_name_field.dart';
+import 'package:commonplant_frontend/shared/forms/session_callbacks.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_form_bottom_bar.dart';
 import 'package:commonplant_frontend/shared/widgets/common_form_image_field.dart';
@@ -56,6 +57,7 @@ class _UserProfileEditForm extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final callbacks = SessionCallbacks(ref);
     final formState = ref.watch(userProfileEditControllerProvider(_args));
     final controller = ref.read(
       userProfileEditControllerProvider(_args).notifier,
@@ -75,7 +77,9 @@ class _UserProfileEditForm extends ConsumerWidget {
           label: '수정 완료',
           fullWidth: true,
           isLoading: formState.isSubmitting,
-          onPressed: formState.canSubmit ? () => _submit(context, ref) : null,
+          onPressed: formState.canSubmit
+              ? callbacks.action(() => _submit(context, ref))
+              : null,
         ),
       ),
       body: GestureDetector(
@@ -111,19 +115,19 @@ class _UserProfileEditForm extends ConsumerWidget {
                         onPick:
                             formState.isSubmitting || formState.isPickingImage
                             ? null
-                            : () => _pickImage(context, ref),
+                            : callbacks.action(() => _pickImage(context, ref)),
                         onReset:
                             formState.selectedImage != null &&
                                 !formState.isSubmitting &&
                                 !formState.isPickingImage
-                            ? controller.clearSelectedImage
+                            ? callbacks.action(controller.clearSelectedImage)
                             : null,
                       ),
                       const SizedBox(height: AppSpacing.x16),
                       UserProfileNameField(
                         name: formState.currentName,
                         serverErrorMessage: formState.nameErrorMessage,
-                        onChanged: controller.updateName,
+                        onChanged: callbacks.change(controller.updateName),
                       ),
                     ],
                   ),

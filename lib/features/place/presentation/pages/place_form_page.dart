@@ -8,6 +8,7 @@ import 'package:commonplant_frontend/features/place/presentation/providers/place
 import 'package:commonplant_frontend/features/place/presentation/providers/place_form_state.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_form_scaffold.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_form_status_scaffold.dart';
+import 'package:commonplant_frontend/shared/forms/session_callbacks.dart';
 import 'package:commonplant_frontend/shared/widgets/common_form_image_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_image_action_sheet.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
@@ -57,12 +58,16 @@ class PlaceFormPage extends ConsumerWidget {
   ) {
     final controller = ref.read(placeFormControllerProvider(placeId).notifier);
 
+    final callbacks = SessionCallbacks(ref);
+    final onAddressTap = callbacks.action(
+      () => controller.applyAddressSelection(_searchAddress(context)),
+    );
     final imageField = CommonFormImageField(
       imageProvider: _imagePreview(formState),
       isPicking: formState.isPickingImage,
       onPick: formState.isSubmitting || formState.isPickingImage
           ? null
-          : () => _chooseImage(context, ref),
+          : callbacks.action(() => _chooseImage(context, ref)),
     );
 
     if (!formState.isEdit) {
@@ -74,12 +79,11 @@ class PlaceFormPage extends ConsumerWidget {
         addressErrorMessage: formState.addressErrorMessage,
         canSubmit: formState.canSubmit,
         isSubmitting: formState.isSubmitting,
-        onNameChanged: controller.updateName,
+        onNameChanged: callbacks.change(controller.updateName),
         onImageTap: () {},
-        onAddressTap: () =>
-            controller.applyAddressSelection(_searchAddress(context)),
-        onAddressClear: controller.clearAddress,
-        onNext: () => _submit(context, ref),
+        onAddressTap: onAddressTap,
+        onAddressClear: callbacks.action(controller.clearAddress),
+        onNext: callbacks.action(() => _submit(context, ref)),
       );
     }
 
@@ -91,12 +95,11 @@ class PlaceFormPage extends ConsumerWidget {
       addressErrorMessage: formState.addressErrorMessage,
       canSubmit: formState.canSubmit,
       isSubmitting: formState.isSubmitting,
-      onNameChanged: controller.updateName,
+      onNameChanged: callbacks.change(controller.updateName),
       onImageTap: () {},
-      onAddressTap: () =>
-          controller.applyAddressSelection(_searchAddress(context)),
-      onAddressClear: controller.clearAddress,
-      onComplete: () => _submit(context, ref),
+      onAddressTap: onAddressTap,
+      onAddressClear: callbacks.action(controller.clearAddress),
+      onComplete: callbacks.action(() => _submit(context, ref)),
     );
   }
 
