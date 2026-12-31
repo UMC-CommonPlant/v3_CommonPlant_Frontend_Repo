@@ -99,6 +99,9 @@ class UserProfileEditController extends Notifier<UserProfileEditState> {
       return false;
     }
     final submittedName = state.normalizedName;
+    final pending = ref.read(useRemoteApiProvider)
+        ? requestRef.keepAlive()
+        : null;
     state = state.copyWith(submitState: const FormSubmitState.submitting());
 
     try {
@@ -110,7 +113,9 @@ class UserProfileEditController extends Notifier<UserProfileEditState> {
         currentName: updatedUser.name.trim(),
         submitState: const FormSubmitState.idle(),
       );
-      ref.read(currentUserProvider.notifier).replace(updatedUser);
+      if (ref.exists(currentUserProvider)) {
+        ref.read(currentUserProvider.notifier).replace(updatedUser);
+      }
 
       return true;
     } catch (error) {
@@ -124,6 +129,8 @@ class UserProfileEditController extends Notifier<UserProfileEditState> {
       );
 
       return false;
+    } finally {
+      pending?.close();
     }
   }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:commonplant_frontend/features/user/data/dtos/user_requests.dart';
 import 'package:commonplant_frontend/features/user/data/repositories/user_repository.dart';
@@ -263,6 +264,127 @@ void main() {
     expect(container.read(currentUserProvider).requireValue.name, '초록집사');
   });
 
+  for (final switchAccount in [false, true]) {
+    test(
+      switchAccount
+          ? '프로필 수정 폼 종료 뒤 이전 계정의 PUT 성공은 새 계정에 반영하지 않는다'
+          : '프로필 수정 폼 종료 뒤 도착한 PUT 성공을 현재 사용자에게 반영한다',
+      () async {
+        final response = Completer<void>();
+        final first = _RecordingUserRepository(initialUser: initialUser)
+          ..writeBarrier = response;
+        const other = UserProfile(id: 'other', name: '다른집사');
+        final second = _RecordingUserRepository(initialUser: other);
+        final container = ProviderContainer.test(
+          overrides: [
+            authenticatedUserDataSession,
+            useRemoteApiProvider.overrideWithValue(true),
+            userRepositoryProvider.overrideWith(
+              (ref) =>
+                  requireUserDataSession(ref).generation == 1 ? first : second,
+            ),
+          ],
+        );
+        // 프로필은 남아 있고, 수정 폼의 마지막 구독만 화면과 함께 종료된다.
+        final profile = container.listen(currentUserProvider, (_, _) {});
+        expect(await container.read(currentUserProvider.future), initialUser);
+        final provider = userProfileEditControllerProvider(args);
+        final form = container.listen(provider, (_, _) {});
+        final controller = container.read(provider.notifier);
+        controller.updateName('초록집사');
+        final result = controller.submit();
+        expect(first.latestRequest?.name, '초록집사');
+        form.close();
+        await container.pump();
+
+        if (switchAccount) {
+          container.read(userDataSessionProvider.notifier).start();
+          expect(await container.read(currentUserProvider.future), other);
+        }
+        response.complete();
+        final saved = await result;
+        await container.pump();
+        expect(
+          profile.read().requireValue,
+          switchAccount ? other : initialUser.copyWith(name: '초록집사'),
+        );
+        expect(saved, !switchAccount);
+        expect([first.updateCalls, second.updateCalls], [1, 0]);
+        expect(container.exists(provider), isFalse);
+      },
+    );
+  }
+
+  for (final (reopen, readFails) in [
+    (true, false),
+    (true, true),
+    (false, false),
+  ]) {
+    test(
+      reopen
+          ? '프로필 재진입 때 시작한 이전 GET ${readFails ? '실패' : '성공'} 응답이 PUT 성공 뒤 도착해도 저장한 이름을 유지한다'
+          : '프로필과 수정 화면이 닫힌 뒤 PUT이 성공해도 사용자 조회를 새로 시작하지 않는다',
+      () async {
+        final write = Completer<void>();
+        final repository = _RecordingUserRepository(initialUser: initialUser)
+          ..writeBarrier = write;
+        final container = ProviderContainer.test(
+          overrides: [
+            authenticatedUserDataSession,
+            useRemoteApiProvider.overrideWithValue(true),
+            userRepositoryProvider.overrideWithValue(repository),
+          ],
+        );
+        final profile = container.listen(currentUserProvider, (_, _) {});
+        expect(await container.read(currentUserProvider.future), initialUser);
+        final provider = userProfileEditControllerProvider(args);
+        final form = container.listen(provider, (_, _) {});
+        final controller = container.read(provider.notifier);
+        controller.updateName('초록집사');
+        final pending = controller.submit();
+        expect(repository.latestRequest?.name, '초록집사');
+        form.close();
+        profile.close();
+        await container.pump();
+        expect(container.exists(currentUserProvider), isFalse);
+
+        if (reopen) {
+          repository.readBarrier = Completer<void>();
+          container.listen(currentUserProvider, (_, _) {});
+          expect(container.read(currentUserProvider).isLoading, isTrue);
+          expect(repository.fetchCalls, 2);
+        }
+        write.complete();
+        expect(await pending, isTrue);
+        expect(repository.updateCalls, 1);
+        final saved = initialUser.copyWith(name: '초록집사');
+        if (reopen) {
+          expect(container.read(currentUserProvider).requireValue, saved);
+          if (readFails) {
+            repository.readBarrier!.completeError(StateError('늦은 조회 오류'));
+          } else {
+            repository.readBarrier!.complete();
+          }
+          await container.pump();
+          expect(container.read(currentUserProvider).requireValue, saved);
+          expect(container.read(currentUserProvider).hasError, isFalse);
+          expect(repository.fetchCalls, 2);
+          repository.readBarrier = null;
+          final newer = saved.copyWith(name: '새 데이터');
+          repository._saved = newer;
+          expect(await container.refresh(currentUserProvider.future), newer);
+          expect(repository.fetchCalls, 3);
+        } else {
+          await container.pump();
+          expect(repository.fetchCalls, 1);
+          expect(container.exists(currentUserProvider), isFalse);
+          expect(await container.read(currentUserProvider.future), saved);
+          expect(repository.fetchCalls, 2);
+        }
+      },
+    );
+  }
+
   test('수정 API 오류는 사용자용 실패 상태로 변환한다', () async {
     final repository = _RecordingUserRepository(
       initialUser: initialUser,
@@ -309,12 +431,20 @@ class _RecordingUserRepository extends Fake implements UserRepository {
   final UserProfile initialUser;
   final Object? updateError;
   Completer<void>? writeBarrier;
+  Completer<void>? readBarrier;
+  UserProfile? _saved;
+  int fetchCalls = 0;
   final images = <MultipartFile?>[];
   int updateCalls = 0;
   UpdateUserRequest? latestRequest;
 
   @override
-  Future<UserProfile> fetchMe() async => initialUser;
+  Future<UserProfile> fetchMe() async {
+    fetchCalls++;
+    final snapshot = _saved ?? initialUser;
+    if (readBarrier case final pending?) await pending.future;
+    return snapshot;
+  }
 
   @override
   Future<UserProfile> updateMe(
@@ -330,6 +460,8 @@ class _RecordingUserRepository extends Fake implements UserRepository {
       return Future<UserProfile>.error(updateError!);
     }
 
-    return initialUser.copyWith(name: request.name);
+    final saved = initialUser.copyWith(name: request.name);
+    _saved = saved;
+    return saved;
   }
 }
