@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
@@ -55,11 +56,13 @@ class PlantFormController extends Notifier<PlantFormState> {
   final PlantFormArgs args;
 
   int _imageGeneration = 0;
+  bool _unconfirmedPhoto = false;
   String? _preferredPlaceId;
 
   @override
   PlantFormState build() {
     _imageGeneration++;
+    _unconfirmedPhoto = false;
     _preferredPlaceId = args.placeId?.trim();
     final useRemoteApi = ref.watch(useRemoteApiProvider);
     if (useRemoteApi) {
@@ -80,6 +83,13 @@ class PlantFormController extends Notifier<PlantFormState> {
         ));
         if (ref.watch(watering.select((state) => state.isSaving))) {
           return PlantFormState.loadingEdit(plantId: plantId, placeId: placeId);
+        }
+        // 새 초안만 다시 조회한다. 다른 멤버가 사진이나 물주기를 바꿨을 수 있다.
+        if (ref.isFirstBuild) {
+          final source = remotePlantEditInfoProvider(plantId);
+          if (ref.exists(source) && !ref.read(source).isLoading) {
+            ref.invalidate(source);
+          }
         }
       }
 
@@ -244,7 +254,7 @@ class PlantFormController extends Notifier<PlantFormState> {
     );
   }
 
-  Future<PlantFormSubmitResult?> submit() async {
+  Future<PlantFormSubmitResult?> submit({bool closeOnSuccess = false}) async {
     _syncRegistrationPlaces();
     if (!state.canSubmit) {
       return null;
@@ -255,7 +265,7 @@ class PlantFormController extends Notifier<PlantFormState> {
     if (ref.read(useRemoteApiProvider) && !session.isActive) return null;
     if (state.isEdit &&
         ref.read(useRemoteApiProvider) &&
-        state.hasUnresolvedImage &&
+        (state.hasUnresolvedImage || _unconfirmedPhoto) &&
         state.selectedImage == null) {
       state = state.copyWith(
         submitState: const FormSubmitState.failure(
@@ -282,12 +292,19 @@ class PlantFormController extends Notifier<PlantFormState> {
         ref.invalidate(remotePlantListProvider);
         ref.invalidate(remotePlantDetailProvider(result.plantId!));
         ref.invalidate(placeDetailProvider(result.placeId!));
-        ref.invalidate(remotePlantEditInfoProvider(result.plantId!));
+        // 바로 닫는 화면은 다음 편집을 열 때 최신 원본을 가져온다.
+        if (!closeOnSuccess) {
+          ref.invalidate(remotePlantEditInfoProvider(result.plantId!));
+        }
       }
 
       return result;
     } catch (error) {
       if (!isCurrentUserDataSession(requestRef, session)) return null;
+      if (isEdit && state.selectedImage != null && _mayHaveSavedPhoto(error)) {
+        // 응답이 끊긴 뒤 선택을 취소해도 예전 키로 서버 사진을 덮지 않는다.
+        _unconfirmedPhoto = true;
+      }
       state = state.copyWith(
         submitState: FormSubmitState.failureFrom(
           error,
@@ -297,6 +314,12 @@ class PlantFormController extends Notifier<PlantFormState> {
 
       return null;
     }
+  }
+
+  bool _mayHaveSavedPhoto(Object error) {
+    if (error is! ApiException) return true;
+    final status = error.statusCode;
+    return status == null || status == 408 || status < 400 || status >= 500;
   }
 
   void _syncRegistrationPlaces() {

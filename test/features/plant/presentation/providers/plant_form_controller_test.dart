@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_remote_provider.dart';
@@ -511,6 +512,130 @@ void main() {
         'images/existing.png',
       ]);
     });
+
+    test('수정을 취소한 동안 공동 관리자가 추가한 첫 사진과 물주기 날짜를 재진입 후 보존한다', () async {
+      final repository = _RecordingPlantRepository();
+      final container = ProviderContainer.test(
+        overrides: [
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          plantRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      const args = PlantFormArgs(plantId: 'plant-1', placeId: 'place-1');
+      final provider = plantFormControllerProvider(args);
+      final first = container.listen(provider, (_, _) {});
+      await container.read(remotePlantEditInfoProvider('plant-1').future);
+      await container.pump();
+      expect(first.read().initialImageKey, isNull);
+      expect(first.read().currentLastWateredDate, '2026-05-25');
+      container.read(provider.notifier).updateName('저장하지 않은 이름');
+      first.close();
+      await container.pump();
+      expect(repository.updateCalls, 0);
+
+      repository.editInfo = const PlantEditInfo(
+        name: '몬테',
+        imageKey: 'images/first.png',
+        imageUrl: 'https://example.com/first.png',
+        lastWateredDate: '2026-06-01',
+      );
+      final next = container.listen(provider, (_, _) {});
+      addTearDown(next.close);
+      await container.read(remotePlantEditInfoProvider('plant-1').future);
+      await container.pump();
+      expect(next.read().currentName, '몬테');
+      final controller = container.read(provider.notifier);
+      controller.updateName('새 이름');
+      expect(await controller.submit(), isNotNull);
+      expect(repository.updateCalls, 1);
+      expect(repository.latestUpdateNickname, '새 이름');
+      expect(repository.images.single, isNull);
+      expect(repository.updatedImageKeys.single, 'images/first.png');
+      expect(repository.latestUpdateLastWateredDate, '2026-06-01');
+    });
+
+    for (final oldKey in [null, 'images/previous.png']) {
+      test(
+        '${oldKey == null ? '첫 사진' : '사진 교체'} 저장 응답 유실 후 선택 취소로 사진을 지우지 않고 새 사진을 저장할 수 있다',
+        () async {
+          final repository = _RecordingPlantRepository(
+            editInfo: PlantEditInfo(
+              name: '몬테',
+              imageKey: oldKey,
+              imageUrl: oldKey == null
+                  ? null
+                  : 'https://example.com/previous.png',
+            ),
+          );
+          final container = await _openPhotoEdit(repository);
+          final controller = container.read(_photoEdit.notifier);
+          await controller.selectImage();
+          await _failPhotoSave(controller, repository, _lostReply);
+          await container.pump();
+          expect(container.read(_photoEdit).selectedImage, isNotNull);
+
+          controller.clearSelectedImage();
+          controller.updateName('새 이름');
+          expect(await controller.submit(), isNull);
+          expect(repository.updateCalls, 1);
+          final blocked = container.read(_photoEdit);
+          expect(
+            blocked.submitState.errorMessage,
+            plantFormImagePreservationMessage,
+          );
+          expect(blocked.currentName, '새 이름');
+          expect(blocked.isSubmitting, isFalse);
+
+          await controller.selectImage();
+          expect(await controller.submit(), isNotNull);
+          expect(repository.updateCalls, 2);
+          expect(repository.latestUpdateNickname, '새 이름');
+          expect(repository.images, everyElement(isA<MultipartFile>()));
+        },
+      );
+    }
+
+    test('사진 저장이 400 입력 오류로 거절된 경우 선택 취소 후 기존 키로 수정할 수 있다', () async {
+      final repository = _RecordingPlantRepository(
+        editInfo: const PlantEditInfo(
+          name: '몬테',
+          imageKey: 'images/previous.png',
+          imageUrl: 'https://example.com/previous.png',
+        ),
+      );
+      final container = await _openPhotoEdit(repository);
+      final controller = container.read(_photoEdit.notifier);
+      await controller.selectImage();
+      await _failPhotoSave(controller, repository, _validationFailure);
+      expect(container.read(_photoEdit).nameErrorMessage, '애칭 오류');
+
+      controller.clearSelectedImage();
+      controller.updateName('바른 이름');
+      expect(await controller.submit(), isNotNull);
+      expect(repository.updateCalls, 2);
+      expect(repository.images.last, isNull);
+      expect(repository.updatedImageKeys.last, 'images/previous.png');
+    });
+
+    test('응답 유실 이후 사진 재시도가 400으로 거절돼도 첫 저장 결과는 확정되지 않는다', () async {
+      final repository = _RecordingPlantRepository();
+      final container = await _openPhotoEdit(repository);
+      final controller = container.read(_photoEdit.notifier);
+      await controller.selectImage();
+      await _failPhotoSave(controller, repository, _lostReply);
+      await controller.selectImage();
+      await _failPhotoSave(controller, repository, _validationFailure);
+
+      controller.clearSelectedImage();
+      controller.updateName('새 이름');
+      expect(await controller.submit(), isNull);
+      expect(repository.updateCalls, 2);
+      expect(
+        container.read(_photoEdit).submitState.errorMessage,
+        plantFormImagePreservationMessage,
+      );
+    });
   });
 }
 
@@ -523,7 +648,7 @@ class _RecordingPlantRepository extends Fake implements PlantRepository {
     this.failFirstUpdate = false,
   });
 
-  final PlantEditInfo editInfo;
+  PlantEditInfo editInfo;
   final bool failFirstUpdate;
   Completer<void>? writeBarrier;
   final List<String?> updatedImageKeys = [];
@@ -585,4 +710,60 @@ class _RecordingPlantRepository extends Fake implements PlantRepository {
       throw StateError('첫 수정 실패');
     }
   }
+}
+
+final _photoEdit = plantFormControllerProvider(
+  const PlantFormArgs(plantId: 'plant-1', placeId: 'place-1'),
+);
+const _lostReply = ApiException(
+  message: '저장 후 응답 유실',
+  kind: ApiFailureKind.timeout,
+);
+const _validationFailure = ApiException(
+  message: '입력 오류',
+  kind: ApiFailureKind.validation,
+  statusCode: 400,
+  fieldErrors: [ApiFieldError(field: 'nickname', reason: '애칭 오류')],
+);
+
+Future<ProviderContainer> _openPhotoEdit(
+  _RecordingPlantRepository repository,
+) async {
+  final container = ProviderContainer.test(
+    overrides: [
+      authenticatedUserDataSession,
+      useRemoteApiProvider.overrideWithValue(true),
+      plantRepositoryProvider.overrideWithValue(repository),
+      imageSelectionGatewayProvider.overrideWithValue(
+        FakeImageSelectionGateway(() async => testSelectedImage()),
+      ),
+    ],
+  );
+  final visit = container.listen(_photoEdit, (_, _) {});
+  addTearDown(visit.close);
+  await container.read(remotePlantEditInfoProvider('plant-1').future);
+  await container.pump();
+  return container;
+}
+
+Future<void> _failPhotoSave(
+  PlantFormController controller,
+  _RecordingPlantRepository repository,
+  ApiException error,
+) async {
+  final barrier = Completer<void>();
+  repository.writeBarrier = barrier;
+  final pending = controller.submit();
+  expect(repository.images.last, isNotNull);
+  if (error.kind == ApiFailureKind.timeout) {
+    // 서버는 사진을 저장했지만 응답이 클라이언트까지 오지 않았다.
+    repository.editInfo = const PlantEditInfo(
+      name: '몬테',
+      imageKey: 'images/saved.png',
+      imageUrl: 'https://example.com/saved.png',
+    );
+  }
+  barrier.completeError(error);
+  expect(await pending, isNull);
+  repository.writeBarrier = null;
 }
