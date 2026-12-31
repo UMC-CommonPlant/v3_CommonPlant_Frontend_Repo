@@ -28,6 +28,16 @@ void main() {
     expect(memo.imageUrl, 'https://example.com/photo');
     expect(adapter.paths.last, 'GET /memo/7/2');
   });
+  test('첫 페이지에 사진이 없어도 뒤쪽 사진을 가져오며 작성 시각 누락은 조회 오류다', () async {
+    adapter.textOnlyFirstPage = true;
+    final memos = await repository.fetchMemos('7');
+    expect(memos.first.imageUrl, isNull);
+    expect(memos.last.imageUrl, 'https://example.com/photo');
+    expect(adapter.paths, ['GET /memo/7', 'GET /memo/7']);
+    adapter.omitDate = true;
+    await expectLater(repository.fetchMemos('7'), throwsA(isA<ApiException>()));
+  });
+
   test('허용되지 않은 경로와 잘못된 작성자 정보는 거부한다', () async {
     await expectLater(
       repository.fetchMemo('../x', '2'),
@@ -88,6 +98,8 @@ class _Adapter implements HttpClientAdapter {
   final paths = <String>[];
   String body = '';
   bool invalid = false, fail = false;
+  bool textOnlyFirstPage = false;
+  bool omitDate = false;
   @override
   void close({bool force = false}) {}
   @override
@@ -104,9 +116,11 @@ class _Adapter implements HttpClientAdapter {
     final item = {
       'memoId': 2 - page,
       'writer': {'name': '정원사', 'imageUrl': 'https://example.com/user'},
-      'imageKey': 'original',
-      'imageUrl': 'https://example.com/photo',
-      'createdAt': '2026-12-22T15:00:00',
+      if (!textOnlyFirstPage || page != 0) ...{
+        'imageKey': 'original',
+        'imageUrl': 'https://example.com/photo',
+      },
+      if (!omitDate) 'createdAt': '2026-12-22T15:00:00',
       'content': '한 줄',
       if (!invalid) 'mine': page == 0,
     };
