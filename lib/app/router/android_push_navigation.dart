@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:commonplant_frontend/app/router/app_router.dart';
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/login/presentation/providers/auth_session_controller.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -24,6 +25,7 @@ final androidPushNavigationProvider = Provider.autoDispose<void>((ref) {
   final useRemoteApi = ref.watch(useRemoteApiProvider);
   String? pendingLocation;
   var scheduled = false;
+  var acceptInitialNotification = true;
 
   // 세션 복원 중에는 Navigator가 없고, 로그인 화면 위에 push하면
   // 인증 redirect가 목적지를 잃는다. 이동할 수 있는 화면이 준비될 때까지 보관한다.
@@ -58,6 +60,7 @@ final androidPushNavigationProvider = Provider.autoDispose<void>((ref) {
   void openNotification(Object? data) {
     final location = wateringNotificationLocation(data);
     if (!ref.mounted || location == null) return;
+    acceptInitialNotification = false;
     pendingLocation = location;
     scheduleNavigation();
   }
@@ -65,11 +68,11 @@ final androidPushNavigationProvider = Provider.autoDispose<void>((ref) {
   delegate.addListener(scheduleNavigation);
   ref.onDispose(() => delegate.removeListener(scheduleNavigation));
   if (useRemoteApi) {
-    ref.listen(authSessionControllerProvider, (previous, next) {
-      if (previous?.value?.isAuthenticated == true &&
-          next.asData?.value.isAuthenticated != true) {
-        pendingLocation = null;
-      }
+    ref.listen(userDataSessionProvider, (previous, next) {
+      // 첫 로그인까지는 보류하고, 활성 계정이 끝나거나 바뀌면 폐기한다.
+      if (previous?.isActive != true) return;
+      pendingLocation = null;
+      acceptInitialNotification = false;
     });
   }
 
@@ -77,7 +80,11 @@ final androidPushNavigationProvider = Provider.autoDispose<void>((ref) {
     if (call.method == 'notificationOpened') openNotification(call.arguments);
   });
   ref.onDispose(() => _channel.setMethodCallHandler(null));
-  unawaited(_startListening(openNotification));
+  unawaited(
+    _startListening((notification) {
+      if (acceptInitialNotification) openNotification(notification);
+    }),
+  );
 });
 
 Future<void> _startListening(void Function(Object?) openNotification) async {

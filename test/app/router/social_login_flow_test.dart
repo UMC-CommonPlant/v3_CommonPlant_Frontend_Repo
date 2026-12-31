@@ -9,6 +9,7 @@ import 'package:commonplant_frontend/core/network/api_client.dart';
 import 'package:commonplant_frontend/core/network/auth_token_store.dart';
 import 'package:commonplant_frontend/features/home/presentation/home_screen.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
+import 'package:commonplant_frontend/features/login/data/dtos/auth_result.dart';
 import 'package:commonplant_frontend/features/login/data/gateways/social_auth_credential_gateway.dart';
 import 'package:commonplant_frontend/features/login/domain/models/social_auth.dart';
 import 'package:commonplant_frontend/features/login/presentation/providers/auth_session_controller.dart';
@@ -26,6 +27,65 @@ import '../../helpers/image_selection.dart';
 import '../../helpers/test_app.dart';
 
 void main() {
+  for (final switchAccount in [false, true]) {
+    testWidgets(
+      '늦은 시작 알림이 ${switchAccount ? '새 계정의 홈' : '최근에 누른 알림'}을 덮어쓰지 않는다',
+      (tester) async {
+        const channel = MethodChannel('com.plant.common/android_push');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        final initial = Completer<Object?>();
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          return call.method == 'takeInitialNotification'
+              ? initial.future
+              : null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final store = _TokenStore()
+          ..accessToken = 'access-a'
+          ..refreshToken = 'refresh-a';
+        final container = _container(store, _AuthAdapter()..registered = true);
+        addTearDown(container.dispose);
+        await _pumpApp(tester, container);
+        expect(find.byType(HomeScreen), findsOneWidget);
+
+        if (switchAccount) {
+          container
+              .read(authSessionControllerProvider.notifier)
+              .applyAuthResult(
+                const AuthenticatedResult(
+                  accessToken: 'access-b',
+                  refreshToken: 'refresh-b',
+                ),
+              );
+        } else {
+          await messenger.handlePlatformMessage(
+            channel.name,
+            channel.codec.encodeMethodCall(
+              const MethodCall('notificationOpened', {
+                'type': 'watering_reminder',
+                'plantId': '20',
+              }),
+            ),
+            null,
+          );
+        }
+        await tester.pumpAndSettle();
+        initial.complete({'type': 'watering_reminder', 'plantId': '19'});
+        await tester.pumpAndSettle();
+        final page = find.byType(PlantDetailPage);
+        if (!switchAccount) {
+          expect(tester.widget<PlantDetailPage>(page).plantId, '20');
+          expect(await tester.binding.handlePopRoute(), isTrue);
+          await tester.pumpAndSettle();
+        }
+        expect(page, findsNothing);
+        expect(find.byType(HomeScreen), findsOneWidget);
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.android}),
+    );
+  }
+
   testWidgets('앱 재실행 시 저장소 읽기가 실패해도 다시 로그인할 수 있다', (tester) async {
     final store = _RestoringTokenStore()
       ..accessToken = 'old-access'
