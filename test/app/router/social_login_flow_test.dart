@@ -621,6 +621,22 @@ void main() {
 
     final delays = <Duration>[];
     final ready = <Completer<void>>[];
+
+    Future<void> waitForStep(bool Function() reached) async {
+      // 실기기의 프레임 하나로 계정 확인 GET과 다음 DELETE가 끝나지는 않는다.
+      final deadline = tester.binding.clock.fromNowBy(
+        const Duration(seconds: 5),
+      );
+      while (!reached() && tester.binding.clock.now().isBefore(deadline)) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(
+        reached(),
+        isTrue,
+        reason: '탈퇴 요청 ${server.withdrawalRequests}, 재시도 대기 $delays',
+      );
+    }
+
     final container = _container(
       store,
       server,
@@ -650,7 +666,7 @@ void main() {
     expect(tester.widget<CommonButton>(deleteButton).onPressed, isNotNull);
     await tester.tap(deleteButton);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await waitForStep(() => server.accountDeletionCalls >= 1);
 
     expect(tester.widget<CommonButton>(deleteButton).isLoading, isTrue);
     expect(server.withdrawalRequests, ['leave', 'delete']);
@@ -663,7 +679,12 @@ void main() {
       (2, const Duration(seconds: 1)),
     ]) {
       failAttempt(attempt);
-      await tester.pump(Duration.zero);
+      await waitForStep(() => ready.length >= attempt);
+      expect(server.withdrawalRequests, [
+        'leave',
+        'delete',
+        if (attempt == 2) ...['get', 'delete'],
+      ]);
       // 기기에서는 pump 사이에도 시간이 흐른다. 실제 지연 경계는 가상 시계로 별도 검증한다.
       expect(delays, hasLength(attempt));
       expect(delays.last, delay);
@@ -671,7 +692,7 @@ void main() {
       expect(tester.widget<CommonButton>(deleteButton).onPressed, isNull);
 
       ready.last.complete();
-      await tester.pump(Duration.zero);
+      await waitForStep(() => server.accountDeletionCalls >= attempt + 1);
       expect(server.accountDeletionCalls, attempt + 1);
     }
 
@@ -699,7 +720,7 @@ void main() {
 
     tester.semantics.tap(find.semantics.byLabel('다시 시도'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await waitForStep(() => server.accountDeletionCalls >= 4);
 
     expect(tester.widget<CommonButton>(deleteButton).isLoading, isTrue);
     expect(server.withdrawalRequests, [
@@ -892,6 +913,7 @@ ProviderContainer _container(
       onboardingLocalStoreProvider.overrideWithValue(
         TestOnboardingLocalStore(completed: true),
       ),
+      socialAuthSessionCleanupProvider.overrideWithValue(() async {}),
       socialAuthCredentialGatewayProvider.overrideWithValue(
         SdkSocialAuthCredentialGateway(
           kakaoNativeAppKey: 'test-key',
