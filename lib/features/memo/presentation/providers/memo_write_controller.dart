@@ -29,6 +29,7 @@ class MemoWriteController extends Notifier<MemoWriteState> {
     return MemoWriteState(
       plantId: plantId,
       content: item?.content ?? '',
+      originalContent: item?.content ?? '',
       isLoading: edit.isLoading,
       loadFailed: edit.hasError,
       hasPhoto:
