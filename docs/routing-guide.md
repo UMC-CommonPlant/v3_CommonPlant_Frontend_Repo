@@ -9,6 +9,7 @@
 | `lib/app/common_plant_app.dart` | `MaterialApp.router` 구성 |
 | `lib/app/router/app_router.dart` | 앱 전역 `GoRouter` Provider 정의 |
 | `lib/app/router/app_routes.dart` | Figma 기준 route tree와 route metadata 정의 |
+| `lib/app/router/submission_route.dart` | 저장·삭제 후 이동과 안내를 요청한 페이지에서만 처리 |
 | `lib/app/router/main_tab_shell.dart` | 정원·마이 공통 하단 탭과 탭 선택 동작 |
 | `lib/app/router/route_paths.dart` | route name, path, location helper 상수 |
 | `lib/app/router/route_placeholder_page.dart` | 새 route 추가 시 임시 진입 화면으로 사용할 fallback |
@@ -260,6 +261,12 @@ flowchart LR
 | 저장 완료 후 이전 화면 갱신이 필요함 | `context.pop(result)` 또는 상태 Provider invalidate |
 | API 로그인 완료 | 인증 세션 변경으로 router redirect, 보존 target 또는 Home |
 | API 비사용 로그인 흐름 | 화면에서 `context.go(...)` |
+
+### 제출 후 화면 전환
+
+`SubmissionRoute`는 요청 시점의 세션, 페이지 키와 URI를 확인합니다. 다른 화면이 덮으면 데이터는 갱신하고 이동과 안내는 해당 페이지가 다시 보일 때까지 미룹니다. 페이지가 제거되거나 세션이 바뀌면 이동과 안내를 버립니다. 같은 URI를 다시 열어도 별개 페이지일 수 있습니다.
+
+장소 등록 중 다시 연 주소 검색, 삭제가 확정된 같은 식물의 상세는 완료 시 함께 정리합니다. 알림으로 열린 다른 식물 상세나 새로운 메모 작성 화면은 닫지 않습니다.
 
 ### 주소 선택 반환 계약
 

@@ -32,6 +32,15 @@ fvm dart format --output=none --set-exit-if-changed .
 
 CI는 GitHub Actions에서 Flutter `3.35.7`을 설치한 뒤 `flutter pub get`, `flutter analyze`, `flutter test`를 실행합니다.
 
+전체 호스트 검사를 분기 커버리지와 함께 실행하거나 순서를 바꿔 상태 공유를 확인할 수 있습니다.
+
+```bash
+fvm flutter test --coverage --branch-coverage
+fvm flutter test --test-randomize-ordering-seed 426
+```
+
+[전체·핵심 로직 집계 범위와 검증 한계](work-history/frontend-quality-426.md)를 참고합니다. Linux 전용 골든은 Ubuntu 기준으로 확인합니다.
+
 ## 테스트 종류
 
 | 종류 | 대상 |
@@ -294,6 +303,8 @@ fvm flutter test integration_test/session_regression_test.dart \
   -d <android-device-id> \
   --dart-define=COMMONPLANT_USE_API=false
 ```
+
+탈퇴 재시도 간격은 호스트의 가상 시간으로 경계 직전과 직후를 확인합니다. Android에서는 실제 프레임 지연과 타이머가 겹치므로 테스트가 주입한 대기 함수를 해제해 요청 순서와 횟수를 검증합니다. 지연 응답과 화면 종료는 요청이 시작된 뒤 테스트에서 완료 시점을 제어합니다.
 
 ### TEST-02-B remote API end-to-end
 
