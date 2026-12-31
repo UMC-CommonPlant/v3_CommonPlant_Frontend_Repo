@@ -317,6 +317,42 @@ void main() {
     expect(repository.fetchCalls, 1);
   });
 
+  testWidgets('가려진 장소 편집의 저장 후 같은 장소 편집을 열면 최신 대표 사진을 보호한다', (tester) async {
+    final saved = Completer<PlaceSummary>();
+    final repository = _EditablePlaceRepository(
+      const PlaceSummary(id: 'place-1', name: '거실', address: '서울시 성북구'),
+    )..updateResponse = saved;
+    await tester.pumpWidget(_remotePlaceEditApp(repository));
+    await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(PlaceFormPage)));
+    final submit = find.widgetWithText(FilledButton, '완료');
+    await tester.enterText(find.byType(TextField), '우리 집');
+    await tester.pump();
+    await tester.tap(submit);
+    await tester.pump();
+    unawaited(router.push<void>('/plants/7'));
+    await tester.pumpAndSettle();
+    repository.summary = const PlaceSummary(
+      id: 'place-1',
+      name: '서버의 이름',
+      address: '서울시 성북구',
+      imageUrl: 'https://example.invalid/new.png',
+    );
+    saved.complete(repository.summary);
+    await tester.pumpAndSettle();
+    unawaited(router.push<void>('/places/place-1/edit'));
+    await tester.pumpAndSettle();
+    expect(find.text('서버의 이름'), findsOneWidget);
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    await tester.enterText(find.byType(TextField), '이름만 변경');
+    await tester.pump();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text(placeFormImagePreservationMessage), findsOneWidget);
+    expect(repository.updateCalls, 1);
+    expect(repository.fetchCalls, 2);
+  });
+
   testWidgets('remote 장소 검증 오류를 폼 필드에 표시하고 원격 상세 메시지는 숨긴다', (tester) async {
     final repository =
         _EditablePlaceRepository(

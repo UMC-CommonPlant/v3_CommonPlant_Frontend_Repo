@@ -163,14 +163,14 @@ class PlaceFormPage extends ConsumerWidget {
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final submission = SubmissionRoute(ref);
     final provider = placeFormControllerProvider(placeId);
-    final result = await ref
-        .read(provider.notifier)
-        .submit(closeOnSuccess: true);
+    final controller = ref.read(provider.notifier);
+    final result = await controller.submit(closeOnSuccess: true);
 
-    if (!await submission.canPresent(
-          allowedPath: AppRoutePaths.addressSearch,
-        ) ||
-        !context.mounted) {
+    final canPresent = await submission.canPresent(
+      allowedPath: AppRoutePaths.addressSearch,
+      onReopen: result != null && placeId != null ? controller.retryLoad : null,
+    );
+    if (!canPresent || !context.mounted) {
       return;
     }
 

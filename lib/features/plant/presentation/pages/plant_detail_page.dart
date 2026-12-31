@@ -109,7 +109,13 @@ class PlantDetailPage extends ConsumerWidget {
           detailClosed: ModalRoute.of(context)?.completed,
         );
 
-    if (!await submission.canPresent() || !context.mounted) {
+    // 같은 식물을 가리키는 알림 상세도 삭제 완료 후에는 작업할 수 없다.
+    final canPresent = await submission.canPresent(
+      allowedPath: didDelete
+          ? AppRoutePaths.plantDetailLocation(plantId)
+          : null,
+    );
+    if (!canPresent || !context.mounted) {
       return;
     }
 

@@ -236,11 +236,13 @@ class PlantFormPage extends ConsumerWidget {
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final submission = SubmissionRoute(ref);
     final provider = plantFormControllerProvider(_args);
-    final result = await ref
-        .read(provider.notifier)
-        .submit(closeOnSuccess: true);
+    final controller = ref.read(provider.notifier);
+    final result = await controller.submit(closeOnSuccess: true);
 
-    if (!await submission.canPresent() || !context.mounted) {
+    final canPresent = await submission.canPresent(
+      onReopen: result?.plantId == null ? null : controller.retryLoad,
+    );
+    if (!canPresent || !context.mounted) {
       return;
     }
 

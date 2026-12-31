@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
@@ -445,11 +446,67 @@ void main() {
     expect(repository.deleteCalls, 1);
     expect(repository.detailFetchCalls, 1);
   });
+
+  testWidgets('삭제 중 알림으로 연 같은 식물 상세에는 삭제된 이름과 편집 메뉴가 남지 않는다', (tester) async {
+    const plantId = '42';
+    const placeId = 'resolved-place';
+    final repository = _DeletablePlantRepository(
+      const PlantDetail(id: plantId, name: '필로덴드론', placeName: '거실 정원'),
+    );
+    await tester.pumpWidget(
+      _remotePlantDetailApp(repository, plantId: plantId, placeId: placeId),
+    );
+    await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(PlantDetailPage)));
+    final location = AppRoutePaths.plantDetailLocation(
+      plantId,
+      placeId: placeId,
+    );
+    expect(router.state.uri.toString(), location);
+    await tester.tap(find.byTooltip('식물 상세 메뉴'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('삭제하기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('삭제'));
+    await tester.pump();
+    expect(repository.latestDeletedPlantId, plantId);
+    expect(repository.latestDeletedPlaceCode, placeId);
+
+    unawaited(router.push<void>(location));
+    await tester.pump();
+    // 두 화면이 삭제 진행 상태를 공유하므로 전환 애니메이션만 진행한다.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(find.byType(PlantDetailPage, skipOffstage: false), findsNWidgets(2));
+    expect(find.text('필로덴드론'), findsOneWidget);
+    expect(repository.detailFetchCalls, 1);
+    repository.barrier.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.text('필로덴드론'), findsNothing);
+    expect(find.byTooltip('식물 상세 메뉴'), findsNothing);
+    expect(find.text('작성하기'), findsNothing);
+    if (router.state.uri.path != AppRoutePaths.home) {
+      expect(find.text('식물 정보를 찾을 수 없어요'), findsOneWidget);
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('홈'), findsOneWidget);
+    expect(repository.deleteCalls, 1);
+    expect(tester.takeException(), isNull);
+  });
 }
 
-Widget _remotePlantDetailApp(PlantRepository repository) {
+Widget _remotePlantDetailApp(
+  PlantRepository repository, {
+  String plantId = 'plant-remote',
+  String? placeId,
+}) {
   final router = GoRouter(
-    initialLocation: '/plants/plant-remote',
+    initialLocation: AppRoutePaths.plantDetailLocation(
+      plantId,
+      placeId: placeId,
+    ),
     routes: [
       GoRoute(
         path: '/',
@@ -480,9 +537,9 @@ Widget _remotePlantDetailApp(PlantRepository repository) {
       authenticatedUserDataSession,
       useRemoteApiProvider.overrideWithValue(true),
       plantRepositoryProvider.overrideWithValue(repository),
-      recentMemosProvider('plant-remote').overrideWith((ref) async => const []),
+      recentMemosProvider(plantId).overrideWith((ref) async => const []),
       remotePlantPlaceCodeProvider(
-        'plant-remote',
+        plantId,
       ).overrideWith((ref) async => 'resolved-place'),
     ],
     child: MaterialApp.router(routerConfig: router),

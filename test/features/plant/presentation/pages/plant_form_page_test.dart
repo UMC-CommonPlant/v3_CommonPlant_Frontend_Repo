@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:commonplant_frontend/app/router/app_routes.dart';
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
 import 'package:commonplant_frontend/features/plant/domain/repositories/plant_repository.dart';
 import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
@@ -19,6 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../helpers/form_retry.dart';
+import '../../../../helpers/image_selection.dart';
 import '../../../../helpers/test_viewport.dart';
 import '../../../../helpers/user_data_session.dart';
 
@@ -255,6 +257,91 @@ void main() {
       },
     );
   }
+
+  testWidgets('사진 저장 중 알림으로 연 같은 식물을 다시 수정하면 서버의 새 사진을 유지한다', (tester) async {
+    configureTestViewport(tester, TestViewports.reference);
+    final repository = _PendingPlantRepository();
+    final gateway = FakeImageSelectionGateway(() async => testSelectedImage());
+    final edit = AppRoutePaths.plantEditLocation('7', placeId: 'room');
+    final detail = AppRoutePaths.plantDetailLocation('7', placeId: 'room');
+    final router = GoRouter(
+      initialLocation: edit,
+      routes: [
+        buildAppRoutes().whereType<GoRoute>().singleWhere(
+          (route) => route.name == AppRouteNames.plantEdit,
+        ),
+        GoRoute(
+          path: AppRoutePaths.plantDetail,
+          builder: (context, state) => Scaffold(
+            body: TextButton(
+              onPressed: () => context.push(edit),
+              child: const Text('같은 식물 다시 수정'),
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          plantRepositoryProvider.overrideWithValue(repository),
+          imageSelectionGatewayProvider.overrideWithValue(gateway),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.editReads, 1);
+    expect(find.text('몬테'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('사진 선택'));
+    await tester.pumpAndSettle();
+    expect(find.text('선택 취소'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '첫 저장');
+    await tester.pump();
+    final submit = find.widgetWithText(FilledButton, '완료');
+    await tester.tap(submit);
+    await tester.pump();
+    expect(repository.updateCalls, 1);
+    expect(repository.lastName, '첫 저장');
+    expect(repository.lastImage?.length, testSelectedImage().bytes.length);
+    expect(repository.lastImageKey, isNull);
+
+    unawaited(router.push<void>(detail));
+    await tester.pumpAndSettle();
+    expect(router.state.uri.toString(), detail);
+    repository.editInfo = const PlantEditInfo(
+      name: '서버 최신 이름',
+      imageKey: 'uploaded.png',
+    );
+    repository._completer.complete();
+    await tester.pumpAndSettle();
+    expect(router.state.uri.toString(), detail);
+    await tester.tap(find.text('같은 식물 다시 수정'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PlantFormPage, skipOffstage: false), findsNWidgets(2));
+    expect(repository.editReads, 2);
+    expect(find.text('서버 최신 이름'), findsOneWidget);
+    expect(find.text('첫 저장'), findsNothing);
+    expect(find.text('선택 취소'), findsNothing);
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+
+    await tester.enterText(find.byType(TextField).first, '이름만 변경');
+    await tester.pump();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repository.updateCalls, 2);
+    expect(repository.lastName, '이름만 변경');
+    expect(repository.lastImageKey, 'uploaded.png');
+    expect(repository.lastImage, isNull);
+    expect(gateway.calls, 1);
+    expect(router.state.uri.toString(), detail);
+    expect(repository.editReads, 2);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final (result, fails, retries) in [
     ('성공하면 홈으로 돌아가 목록을 한 번 갱신한다', false, false),
@@ -687,7 +774,12 @@ class _FailingPlantCreateRepository extends Fake implements PlantRepository {
 
 class _PendingPlantRepository extends Fake implements PlantRepository {
   final Completer<void> _completer = Completer<void>();
+  PlantEditInfo editInfo = const PlantEditInfo(name: '몬테');
+  int editReads = 0;
   int updateCalls = 0;
+  String? lastName;
+  String? lastImageKey;
+  MultipartFile? lastImage;
 
   @override
   Future<void> updatePlant({
@@ -699,12 +791,16 @@ class _PendingPlantRepository extends Fake implements PlantRepository {
     String? lastWateredDate,
   }) {
     updateCalls++;
+    lastName = nickname;
+    lastImageKey = imageKey;
+    lastImage = image;
     return _completer.future;
   }
 
   @override
   Future<PlantEditInfo> fetchPlantEditInfo({required String plantId}) async {
-    return const PlantEditInfo(name: '몬테');
+    editReads++;
+    return editInfo;
   }
 }
 

@@ -24,7 +24,7 @@ class SubmissionRoute {
       identical(_session, _ref.read(userDataSessionProvider)) &&
       _route?.isActive != false;
 
-  Future<bool> canPresent({String? allowedPath}) async {
+  Future<bool> canPresent({String? allowedPath, VoidCallback? onReopen}) async {
     if (!_active) return false;
     final route = _route;
     final page = _page;
@@ -41,9 +41,21 @@ class SubmissionRoute {
         router.state.uri == page.uri || router.state.uri.path == allowedPath;
 
     if (!covered()) return canResume();
+    // 가려진 편집이 아직 구독 중일 때 같은 대상을 새로 열면 저장 전 초안을 재사용하지 않는다.
+    void refreshReopenedPage() {
+      if (_active &&
+          router.state.pageKey != page.pageKey &&
+          router.state.uri == page.uri) {
+        onReopen?.call();
+        onReopen = null;
+      }
+    }
+
+    refreshReopenedPage();
     final ready = Completer<void>();
     final delegate = router.routerDelegate;
     void onChange() {
+      refreshReopenedPage();
       // delegate 변경 뒤 Navigator가 새 페이지 목록을 반영하는 프레임까지 기다린다.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!ready.isCompleted && (!_active || !covered())) ready.complete();
