@@ -94,6 +94,32 @@ class AuthSessionController extends AsyncNotifier<AuthSessionState> {
     });
   }
 
+  Future<void> cancelSignup(UserDataSession expectedSession) async {
+    final requestRef = ref;
+    if (!isCurrentUserDataSession(requestRef, expectedSession) ||
+        state.asData?.value.isSignupRequired != true) {
+      return;
+    }
+
+    // 가입 인증은 메모리에만 있다. 이미 시작한 가입 결과 저장 뒤에 삭제를 예약한다.
+    ref.read(userDataSessionProvider.notifier).end();
+    final endedSession = ref.read(userDataSessionProvider);
+    final clearing = ref.read(authTokenWriterProvider).clear();
+    state = const AsyncData(AuthSessionState.unauthenticated());
+
+    try {
+      await clearing;
+    } catch (_) {
+      if (isCurrentUserDataSession(requestRef, endedSession)) {
+        state = const AsyncData(
+          AuthSessionState.unauthenticated(
+            reason: AuthSessionEndReason.signupCleanupFailed,
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> clearSession() async {
     final requestRef = ref;
     final writer = ref.read(authTokenWriterProvider);

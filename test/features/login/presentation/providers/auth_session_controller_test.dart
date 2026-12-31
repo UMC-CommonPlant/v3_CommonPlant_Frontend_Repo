@@ -272,6 +272,152 @@ void main() {
     expect(container.read(userDataSessionProvider).isActive, isFalse);
   });
 
+  test('이전 가입 중단 요청은 다른 가입 세션과 인증된 계정에 영향을 주지 않는다', () async {
+    final store = _MemoryAuthTokenStore();
+    final container = _remoteContainer(store);
+    addTearDown(container.dispose);
+    await container.read(authSessionControllerProvider.future);
+    final controller = container.read(authSessionControllerProvider.notifier);
+    controller.applyAuthResult(const SignupRequiredResult(signupToken: 'A'));
+    final first = container.read(userDataSessionProvider);
+    controller.applyAuthResult(const SignupRequiredResult(signupToken: 'B'));
+    final second = container.read(userDataSessionProvider);
+
+    await controller.cancelSignup(first);
+    expect(container.read(userDataSessionProvider), same(second));
+    expect(
+      container.read(authSessionControllerProvider).requireValue.signupToken,
+      'B',
+    );
+
+    controller.applyAuthResult(
+      const AuthenticatedResult(accessToken: 'B', refreshToken: 'B'),
+    );
+    final active = container.read(userDataSessionProvider);
+    await controller.cancelSignup(active);
+    expect(container.read(userDataSessionProvider), same(active));
+    expect(
+      container
+          .read(authSessionControllerProvider)
+          .requireValue
+          .isAuthenticated,
+      isTrue,
+    );
+    expect(store.clearCalls, 0);
+  });
+
+  test('가입 응답 전에 중단하면 뒤늦은 성공 응답이 새 로그인 토큰을 덮지 않는다', () async {
+    final store = _MemoryAuthTokenStore();
+    final source = _SignupRemoteDataSource();
+    final container = _remoteContainer(store, source: source);
+    addTearDown(container.dispose);
+    await container.read(authSessionControllerProvider.future);
+    final controller = container.read(authSessionControllerProvider.notifier);
+    controller.applyAuthResult(const SignupRequiredResult(signupToken: 'A'));
+    final signup = container.read(userDataSessionProvider);
+    final repository = container.read(authRepositoryProvider);
+    final registering = repository.register(
+      const RegisterRequest(signupToken: 'A', name: '커먼'),
+    );
+
+    await controller.cancelSignup(signup);
+    final ended = container.read(authSessionControllerProvider).requireValue;
+    expect(ended.isUnauthenticated, isTrue);
+    expect(ended.signupToken, isNull);
+    expect(ended.endReason, isNull);
+    expect(container.read(userDataSessionProvider), isNot(same(signup)));
+    await controller.cancelSignup(signup);
+
+    final login = await repository.login(
+      const LoginRequest(provider: 'KAKAO', token: 'B'),
+    );
+    controller.applyAuthResult(login);
+    final current = container.read(userDataSessionProvider);
+    source.response.complete();
+    await expectLater(registering, throwsStateError);
+
+    expect(container.read(userDataSessionProvider), same(current));
+    expect(current.isActive, isTrue);
+    expect(store.clearCalls, 1);
+    expect(store.saveCalls, 1);
+    expect(store.accessToken, 'B-access');
+    expect(store.refreshToken, 'B-refresh');
+  });
+
+  test('가입 완료 토큰 저장이 시작된 뒤 중단하면 즉시 비인증 상태로 바뀌고 저장 뒤 삭제한다', () async {
+    final barrier = Completer<void>();
+    final store = _MemoryAuthTokenStore(saveBarrier: barrier);
+    final source = _SignupRemoteDataSource()..response.complete();
+    final container = _remoteContainer(store, source: source);
+    addTearDown(container.dispose);
+    await container.read(authSessionControllerProvider.future);
+    final controller = container.read(authSessionControllerProvider.notifier);
+    controller.applyAuthResult(const SignupRequiredResult(signupToken: 'A'));
+    final signup = container.read(userDataSessionProvider);
+    final registering = container
+        .read(authRepositoryProvider)
+        .register(const RegisterRequest(signupToken: 'A', name: '커먼'));
+    await store.saveStarted.future;
+
+    final clearing = controller.cancelSignup(signup);
+    expect(
+      container
+          .read(authSessionControllerProvider)
+          .requireValue
+          .isUnauthenticated,
+      isTrue,
+    );
+    expect(container.read(userDataSessionProvider).isActive, isFalse);
+    expect(store.clearCalls, 0);
+    barrier.complete();
+    await expectLater(registering, throwsStateError);
+    await clearing;
+
+    expect(store.clearCalls, 1);
+    expect(store.accessToken, isNull);
+    expect(store.refreshToken, isNull);
+  });
+
+  test('가입 중단 시 저장소 삭제가 실패해도 가입 정보를 폐기하고 계정 선택을 안내한다', () async {
+    final store = _MemoryAuthTokenStore(
+      clearError: StateError('storage error'),
+    );
+    final container = _remoteContainer(store);
+    addTearDown(container.dispose);
+    await container.read(authSessionControllerProvider.future);
+    final controller = container.read(authSessionControllerProvider.notifier);
+    controller.applyAuthResult(const SignupRequiredResult(signupToken: 'A'));
+
+    await controller.cancelSignup(container.read(userDataSessionProvider));
+
+    final ended = container.read(authSessionControllerProvider).requireValue;
+    expect(ended.isUnauthenticated, isTrue);
+    expect(ended.signupToken, isNull);
+    expect(ended.endReason, AuthSessionEndReason.signupCleanupFailed);
+    expect(ended.noticeMessage, contains('계정을 다시 선택'));
+  });
+
+  test('이전 가입 중단의 삭제 실패 안내로 새 가입 세션을 덮지 않는다', () async {
+    final store = _MemoryAuthTokenStore(
+      clearError: StateError('storage error'),
+    );
+    final container = _remoteContainer(store);
+    addTearDown(container.dispose);
+    await container.read(authSessionControllerProvider.future);
+    final controller = container.read(authSessionControllerProvider.notifier);
+    controller.applyAuthResult(const SignupRequiredResult(signupToken: 'A'));
+
+    final clearing = controller.cancelSignup(
+      container.read(userDataSessionProvider),
+    );
+    controller.applyAuthResult(const SignupRequiredResult(signupToken: 'B'));
+    await clearing;
+
+    final current = container.read(authSessionControllerProvider).requireValue;
+    expect(current.signupToken, 'B');
+    expect(current.endReason, isNull);
+  });
+
   test('인증 상태가 같아도 로그인 결과마다 새로운 데이터 세션을 시작한다', () async {
     final container = _remoteContainer(_MemoryAuthTokenStore());
     addTearDown(container.dispose);
@@ -545,4 +691,30 @@ class _RefreshRemoteDataSource extends AuthRemoteDataSource {
     if (error != null) throw error!;
     return responseBarrier?.future ?? response;
   }
+}
+
+class _SignupRemoteDataSource extends AuthRemoteDataSource {
+  _SignupRemoteDataSource() : super(Dio());
+
+  final response = Completer<void>();
+
+  @override
+  Future<Object?> register(
+    RegisterRequest request, {
+    MultipartFile? image,
+  }) async {
+    await response.future;
+    return {
+      'result': {'accessToken': 'A-access', 'refreshToken': 'A-refresh'},
+    };
+  }
+
+  @override
+  Future<Object?> login(LoginRequest request) async => {
+    'result': {
+      'isNewUser': false,
+      'accessToken': 'B-access',
+      'refreshToken': 'B-refresh',
+    },
+  };
 }

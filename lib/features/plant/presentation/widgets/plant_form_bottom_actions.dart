@@ -1,6 +1,7 @@
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
+import 'package:commonplant_frontend/shared/widgets/common_form_bottom_bar.dart';
 import 'package:flutter/material.dart';
 
 class PlantFormBottomActions extends StatelessWidget {
@@ -17,13 +18,7 @@ class PlantFormBottomActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.x20,
-        0,
-        AppSpacing.x20,
-        AppSpacing.x16,
-      ),
+    return CommonFormBottomBar(
       child: Row(
         children: [
           Expanded(
@@ -32,7 +27,7 @@ class PlantFormBottomActions extends StatelessWidget {
               size: CommonButtonSize.medium,
               backgroundColor: AppColors.textBody,
               foregroundColor: AppColors.white,
-              onPressed: onCancel,
+              onPressed: isSubmitting ? null : onCancel,
             ),
           ),
           const SizedBox(width: AppSpacing.x8),

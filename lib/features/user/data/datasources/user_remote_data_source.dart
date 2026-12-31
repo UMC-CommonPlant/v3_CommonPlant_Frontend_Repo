@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/core/network/confirmed_response.dart';
 import 'package:commonplant_frontend/features/user/data/dtos/user_requests.dart';
 import 'package:dio/dio.dart';
 
@@ -53,13 +54,8 @@ class UserRemoteDataSource {
     }
   }
 
-  Future<Object?> deleteMe() async {
-    try {
-      final response = await _dio.delete<Object?>('/users');
+  Future<void> deleteMe() => confirmEmptyResult(_dio.delete<Object?>('/users'));
 
-      return response.data;
-    } on DioException catch (error) {
-      throw ApiException.fromDio(error);
-    }
-  }
+  Future<Object?> getWithdrawalUser() =>
+      confirmedResult(_dio.get<Object?>('/users'));
 }

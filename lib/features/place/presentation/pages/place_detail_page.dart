@@ -19,6 +19,7 @@ import 'package:commonplant_frontend/features/place/presentation/widgets/place_p
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
+import 'package:commonplant_frontend/shared/widgets/common_submission_guard.dart';
 import 'package:commonplant_frontend/shared/widgets/common_svg_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -60,7 +61,7 @@ class PlaceDetailPage extends ConsumerWidget {
     final request = (placeId: placeId, role: role);
     final detailState = ref.watch(placeDetailViewProvider(request));
 
-    return detailState.when(
+    final page = detailState.when(
       data: (detail) {
         if (detail == null) {
           return _buildStatusScaffold(
@@ -99,6 +100,11 @@ class PlaceDetailPage extends ConsumerWidget {
           ),
         );
       },
+    );
+    return CommonSubmissionGuard.blocking(
+      isSubmitting: ref.watch(placeExitControllerProvider).isSubmitting,
+      progressLabel: '장소 변경 중',
+      child: page,
     );
   }
 

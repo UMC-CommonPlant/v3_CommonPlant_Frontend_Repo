@@ -10,6 +10,7 @@ import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_r
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_watering_cycle_field.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_watering_date_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
+import 'package:commonplant_frontend/shared/widgets/common_form_bottom_bar.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
 import 'package:flutter/material.dart';
 
@@ -53,6 +54,13 @@ class PlantEditScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.white,
+      bottomNavigationBar: CommonFormBottomBar(
+        child: CommonButton(
+          label: '완료',
+          isLoading: isSubmitting,
+          onPressed: canSubmit ? onSubmit : null,
+        ),
+      ),
       body: SafeArea(
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
@@ -99,19 +107,6 @@ class PlantEditScaffold extends StatelessWidget {
                       ),
                     ],
                   ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.x20,
-                  0,
-                  AppSpacing.x20,
-                  AppSpacing.x16,
-                ),
-                child: CommonButton(
-                  label: '완료',
-                  isLoading: isSubmitting,
-                  onPressed: canSubmit ? onSubmit : null,
                 ),
               ),
             ],
@@ -169,6 +164,11 @@ class PlantCreateScaffold extends StatelessWidget {
     const title = '식물 등록 (2/2)';
     return Scaffold(
       backgroundColor: AppColors.white,
+      bottomNavigationBar: PlantFormBottomActions(
+        isSubmitting: isSubmitting,
+        onCancel: onCancel,
+        onSubmit: onSubmit,
+      ),
       body: SafeArea(
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
@@ -222,11 +222,6 @@ class PlantCreateScaffold extends StatelessWidget {
                     ],
                   ),
                 ),
-              ),
-              PlantFormBottomActions(
-                isSubmitting: isSubmitting,
-                onCancel: onCancel,
-                onSubmit: onSubmit,
               ),
             ],
           ),

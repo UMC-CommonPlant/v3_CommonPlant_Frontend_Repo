@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../helpers/form_retry.dart';
 import '../../helpers/test_viewport.dart';
 import '../../helpers/user_data_session.dart';
 
@@ -135,10 +136,18 @@ void main() {
 
       final button = find.widgetWithText(FilledButton, '완료');
       final staleSubmit = tester.widget<FilledButton>(button).onPressed!;
+      final back = tester.getCenter(find.byIcon(Icons.arrow_back_ios_new));
       await tester.tap(button);
       await tester.pump();
       staleSubmit();
       await tester.pump();
+      expect(find.byIcon(Icons.arrow_back_ios_new), findsNothing);
+      await tester.tapAt(back);
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(router.state.uri.path, '/plants/1/edit');
+      expect(find.text('수정 애칭'), findsOneWidget);
       expect(repository.requests, hasLength(1));
       expect(tester.widget<FilledButton>(button).onPressed, isNull);
       repository.barrier!.complete();
@@ -189,19 +198,20 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(PlantFormPage), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_ios_new).hitTestable(), findsOneWidget);
     expect(find.text('식물 수정에 실패했어요'), findsOneWidget);
     expect(find.textContaining('raw failure'), findsNothing);
     expect(find.text('첫 수정'), findsOneWidget);
     expect(router.routeInformationProvider.value.uri.path, '/plants/1/edit');
     expect(repository.detailReads, 0);
     expect(repository.editReads, 1);
-    await tester.pump(tester.widget<SnackBar>(find.byType(SnackBar)).duration);
-    await tester.pumpAndSettle();
     repository.barrier = null;
     await tester.enterText(find.byType(TextField).first, '재시도 수정');
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, '완료'));
-    await tester.pumpAndSettle();
+    await tapRetryDuringSnackBar(
+      tester,
+      find.widgetWithText(FilledButton, '완료'),
+    );
 
     expect(repository.requests.map((request) => request.name), [
       '첫 수정',
@@ -209,6 +219,7 @@ void main() {
     ]);
     expect(router.routeInformationProvider.value.uri.path, '/plants/1');
     expect(find.byType(PlantFormPage), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

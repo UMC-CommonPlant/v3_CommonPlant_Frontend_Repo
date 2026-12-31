@@ -61,11 +61,13 @@
 
 ## 폼·공통 검증
 
+- [저장 요청 중 화면 이탈 방지와 실패 후 복구 #405](work-history/submission-exit-405.md)
 - [장소·식물 수정 이미지 보존 이력](work-history/form-image-preservation-248.md)
 - [입력 변경 중 제출 잠금 유지 이력](work-history/form-submit-lock-250.md)
 - [API 목록 항목 타입 검증 이력](work-history/api-list-item-validation-254.md)
 - [비활성 공용 입력 clear 차단 이력](work-history/disabled-text-field-clear-255.md)
 - [수정 정보 Provider 전달 단순화 이력](work-history/form-edit-provider-flow-256.md)
+- [오류 안내와 하단 버튼 분리 및 즉시 재시도 검증 #403](work-history/form-snackbar-403.md)
 
 ## 날씨
 

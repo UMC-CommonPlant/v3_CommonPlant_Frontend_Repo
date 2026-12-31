@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/core/network/confirmed_response.dart';
 import 'package:commonplant_frontend/core/network/idempotency.dart';
 import 'package:commonplant_frontend/features/place/data/dtos/place_requests.dart';
 import 'package:dio/dio.dart';
@@ -171,11 +172,6 @@ class DioPlaceRemoteDataSource implements PlaceRemoteDataSource {
   }
 
   @override
-  Future<void> leaveAllPlaces() async {
-    try {
-      await _dio.delete<Object?>('/place/leave');
-    } on DioException catch (error) {
-      throw ApiException.fromDio(error);
-    }
-  }
+  Future<void> leaveAllPlaces() =>
+      confirmEmptyResult(_dio.delete<Object?>('/place/leave'));
 }

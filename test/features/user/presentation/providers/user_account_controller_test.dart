@@ -1,13 +1,16 @@
+import 'dart:async';
+
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/auth_token_store.dart';
+import 'package:commonplant_frontend/core/network/confirmed_response.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/login/data/gateways/social_auth_credential_gateway.dart';
 import 'package:commonplant_frontend/features/login/presentation/providers/auth_session_controller.dart';
 import 'package:commonplant_frontend/features/login/presentation/providers/auth_session_state.dart';
 import 'package:commonplant_frontend/features/place/domain/repositories/place_repository.dart';
 import 'package:commonplant_frontend/features/place/place_repository_provider.dart';
 import 'package:commonplant_frontend/features/user/data/repositories/user_repository.dart';
-import 'package:commonplant_frontend/features/user/domain/entities/user_profile.dart';
 import 'package:commonplant_frontend/features/user/presentation/providers/user_account_controller.dart';
 import 'package:commonplant_frontend/features/user/presentation/providers/user_settings_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -146,6 +149,71 @@ void main() {
     expect(tokenStore.clearCalls, 1);
   });
 
+  test('삭제 응답이 불확실하고 계정 조회가 503이면 자동으로 삭제를 반복하지 않는다', () async {
+    final tokenStore = _MemoryAuthTokenStore();
+    final repository = _RecordingUserRepository(
+      deleteError: const UnconfirmedResponseException(),
+      fetchError: const ApiException(message: '서버 오류', statusCode: 503),
+    );
+    final container = _container(tokenStore, repository);
+    addTearDown(container.dispose);
+    container.listen(userAccountControllerProvider, (_, _) {});
+    await container.read(authSessionControllerProvider.future);
+
+    final controller = container.read(userAccountControllerProvider.notifier);
+    expect(await controller.deleteAccount(), isFalse);
+    expect(repository.requests, ['delete', 'get']);
+    expect(
+      container.read(userAccountControllerProvider).errorMessage,
+      contains('계정 탈퇴 결과를 확인하지 못했어요.'),
+    );
+    expect(tokenStore.clearCalls, 0);
+  });
+
+  for (final alreadyDeleted in [false, true]) {
+    test('계정 확인 중 재탭과 계정 전환 뒤 도착한 조회 결과를 무시한다 (탈퇴 $alreadyDeleted)', () async {
+      final tokenStore = _MemoryAuthTokenStore();
+      final verification = Completer<void>();
+      final repository = _RecordingUserRepository(
+        deleteError: const UnconfirmedResponseException(),
+        verification: verification,
+      );
+      final container = _container(tokenStore, repository);
+      addTearDown(container.dispose);
+      container.listen(userAccountControllerProvider, (_, _) {});
+      await container.read(authSessionControllerProvider.future);
+
+      final controller = container.read(userAccountControllerProvider.notifier);
+      final pending = controller.deleteAccount();
+      await Future<void>.delayed(Duration.zero);
+      expect(repository.requests, ['delete', 'get']);
+      expect(await controller.deleteAccount(), isFalse);
+
+      container.read(userDataSessionProvider.notifier).start();
+      if (alreadyDeleted) {
+        verification.completeError(
+          const ApiException(message: '없음', statusCode: 404, code: 'U101'),
+        );
+      } else {
+        verification.complete();
+      }
+      expect(await pending, isFalse);
+      expect(repository.requests, ['delete', 'get']);
+      expect(tokenStore.clearCalls, 0);
+      expect(
+        container.read(userAccountControllerProvider).errorMessage,
+        isNull,
+      );
+      expect(
+        container
+            .read(authSessionControllerProvider)
+            .requireValue
+            .isAuthenticated,
+        isTrue,
+      );
+    });
+  }
+
   test('알림 설정은 화면 세션의 로컬 상태로 전환한다', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
@@ -184,10 +252,15 @@ ProviderContainer _container(
 }
 
 class _RecordingUserRepository extends Fake implements UserRepository {
-  _RecordingUserRepository({this.deleteError, this.fetchError});
+  _RecordingUserRepository({
+    this.deleteError,
+    this.fetchError,
+    this.verification,
+  });
 
   final Object? deleteError;
   final Object? fetchError;
+  final Completer<void>? verification;
   final requests = <String>[];
 
   @override
@@ -197,10 +270,10 @@ class _RecordingUserRepository extends Fake implements UserRepository {
   }
 
   @override
-  Future<UserProfile> fetchMe() async {
+  Future<void> verifyActiveAccount() async {
     requests.add('get');
     if (fetchError case final error?) throw error;
-    return const UserProfile(id: 'same-user', name: '사용자');
+    await verification?.future;
   }
 }
 

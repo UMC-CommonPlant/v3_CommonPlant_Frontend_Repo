@@ -18,6 +18,7 @@ import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_s
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
+import 'package:commonplant_frontend/shared/widgets/common_submission_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -50,7 +51,7 @@ class PlantDetailPage extends ConsumerWidget {
     final detailState = ref.watch(plantDetailViewProvider(request));
     void retry() => ref.read(retryPlantDetailProvider)(request);
 
-    return detailState.when(
+    final page = detailState.when(
       data: (detail) {
         if (detail == null) {
           return const PlantStateScaffold(
@@ -75,6 +76,11 @@ class PlantDetailPage extends ConsumerWidget {
         message: '식물 상세 정보를 준비하고 있어요',
         isLoading: true,
       ),
+    );
+    return CommonSubmissionGuard.blocking(
+      isSubmitting: ref.watch(plantDeleteControllerProvider).isSubmitting,
+      progressLabel: '식물 삭제 중',
+      child: page,
     );
   }
 

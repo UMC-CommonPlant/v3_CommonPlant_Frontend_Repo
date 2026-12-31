@@ -17,6 +17,127 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../../../helpers/image_selection.dart';
 
 void main() {
+  test('추천 프로필에서 사용자가 바꾼 값이 있을 때만 작성 중으로 판정한다', () async {
+    final container = _remoteSignupContainer(_FakeAuthRepository());
+    addTearDown(container.dispose);
+    await container.read(authSessionControllerProvider.future);
+    container.listen(profileSetupControllerProvider, (_, _) {});
+    final controller = container.read(profileSetupControllerProvider.notifier);
+    bool hasEdits() => container.read(profileSetupControllerProvider).hasEdits;
+
+    expect(hasEdits(), isFalse);
+    controller.updateNickname('새 이름');
+    expect(hasEdits(), isTrue);
+    controller.updateNickname('초록');
+    expect(hasEdits(), isFalse);
+    controller.toggleAgeConfirmed();
+    expect(hasEdits(), isTrue);
+    controller.toggleAgeConfirmed();
+    controller.setPrivacyTermsAccepted(true);
+    expect(hasEdits(), isTrue);
+    controller.setPrivacyTermsAccepted(false);
+    expect(hasEdits(), isFalse);
+    await controller.selectImage();
+    expect(hasEdits(), isTrue);
+    controller.clearSelectedImage();
+    expect(hasEdits(), isTrue);
+  });
+
+  for (final error in const [
+    ApiException(message: 'raw', statusCode: 500, kind: ApiFailureKind.server),
+    ApiException(message: 'raw', statusCode: 503),
+    ApiException(message: 'raw', kind: ApiFailureKind.network),
+    ApiException(message: 'raw', kind: ApiFailureKind.timeout),
+  ]) {
+    test(
+      '가입 ${error.statusCode ?? error.kind.name} 후 초안과 사진을 유지하고 수동 재시도한다',
+      () async {
+        final repository = _FakeAuthRepository(firstError: error);
+        final container = _remoteSignupContainer(repository);
+        addTearDown(container.dispose);
+        await container.read(authSessionControllerProvider.future);
+        container.listen(profileSetupControllerProvider, (_, _) {});
+        final controller = container.read(
+          profileSetupControllerProvider.notifier,
+        );
+        controller.updateNickname('내 이름');
+        await controller.selectImage();
+        controller.toggleAgeConfirmed();
+        controller.setPrivacyTermsAccepted(true);
+        final image = container
+            .read(profileSetupControllerProvider)
+            .selectedImage;
+
+        expect(await controller.submit(), isFalse);
+        final failed = container.read(profileSetupControllerProvider);
+        expect(repository.registerCalls, 1);
+        expect(failed.recovery, ProfileSetupRecovery.retry);
+        expect(
+          failed.errorMessage,
+          error.userMessage(fallback: profileSetupSubmitFailureMessage),
+        );
+        expect(failed.canSubmit, isTrue);
+        expect(failed.selectedImage, same(image));
+        expect(failed.nickname, '내 이름');
+        expect(failed.isAgeConfirmed && failed.isPrivacyTermsAccepted, isTrue);
+
+        final retry = controller.submit();
+        expect(container.read(profileSetupControllerProvider).recovery, isNull);
+        expect(await controller.submit(), isFalse);
+        expect(await retry, isTrue);
+        expect(repository.registerCalls, 2);
+        expect(repository.latestRequest?.name, '내 이름');
+        expect(repository.latestRequest?.signupToken, 'signup-token');
+        expect(repository.images.last, isNotNull);
+        expect(repository.images.last, isNot(same(repository.images.first)));
+      },
+    );
+  }
+
+  for (final (status, code, recovery) in const [
+    (401, 'A004', ProfileSetupRecovery.expired),
+    (401, 'A003', ProfileSetupRecovery.invalid),
+    (401, 'A013', ProfileSetupRecovery.invalid),
+    (409, 'A011', ProfileSetupRecovery.alreadyRegistered),
+    (409, 'A007', null),
+    (401, 'A011', null),
+  ]) {
+    test('가입 $status $code 응답에 맞춰 같은 가입 인증의 재사용을 제어한다', () async {
+      final repository = _FakeAuthRepository(
+        firstError: ApiException(
+          message: 'raw',
+          statusCode: status,
+          code: code,
+        ),
+      );
+      final container = _remoteSignupContainer(repository);
+      addTearDown(container.dispose);
+      await container.read(authSessionControllerProvider.future);
+      container.listen(profileSetupControllerProvider, (_, _) {});
+      final controller = container.read(
+        profileSetupControllerProvider.notifier,
+      );
+      controller.toggleAgeConfirmed();
+      controller.setPrivacyTermsAccepted(true);
+      expect(await controller.submit(), isFalse);
+      final failed = container.read(profileSetupControllerProvider);
+      expect(failed.recovery, recovery);
+      expect(failed.canSubmit, recovery == null);
+      if (recovery == null) {
+        expect(failed.errorMessage, profileSetupSubmitFailureMessage);
+        return;
+      }
+
+      expect(failed.errorMessage, isNull);
+      controller.updateNickname('새 이름');
+      await controller.selectImage();
+      controller.clearSelectedImage();
+      expect(container.read(profileSetupControllerProvider).recovery, recovery);
+      expect(await controller.submit(), isFalse);
+      expect(repository.registerCalls, 1);
+    });
+  }
+
   test('가입 사진을 register multipart에 전달한다', () async {
     final repository = _FakeAuthRepository();
     final container = _remoteSignupContainer(repository);
@@ -250,20 +371,51 @@ void main() {
     );
 
     expect(didSubmit, isFalse);
-    expect(
-      container.read(profileSetupControllerProvider).errorMessage,
-      '입력 내용을 확인해 주세요.',
-    );
+    expect(container.read(profileSetupControllerProvider).errorMessage, isNull);
+    expect(container.read(profileSetupControllerProvider).recovery, isNull);
+    expect(container.read(profileSetupControllerProvider).canSubmit, isFalse);
     expect(
       container.read(profileSetupControllerProvider).nicknameErrorMessage,
       '이미 사용 중인 이름이에요.',
     );
 
     controller.updateNickname('새이름');
+    expect(container.read(profileSetupControllerProvider).canSubmit, isTrue);
     expect(
       container.read(profileSetupControllerProvider).nicknameErrorMessage,
       isNull,
     );
+  });
+
+  test('제출 후 이름을 수정하면 이전 이름의 오류로 재시도가 막히지 않는다', () async {
+    final result = Completer<AuthResult>();
+    final repository = _FakeAuthRepository(pendingResult: result);
+    final container = _remoteSignupContainer(repository);
+    addTearDown(container.dispose);
+    await container.read(authSessionControllerProvider.future);
+    container.listen(profileSetupControllerProvider, (_, _) {});
+    final controller = container.read(profileSetupControllerProvider.notifier);
+    controller.toggleAgeConfirmed();
+    controller.setPrivacyTermsAccepted(true);
+    final pending = controller.submit();
+    await repository.started.future;
+    controller.updateNickname('새 이름');
+    result.completeError(
+      const ApiException(
+        message: 'raw',
+        kind: ApiFailureKind.validation,
+        fieldErrors: [
+          ApiFieldError(field: 'nickname', reason: '이미 사용 중인 이름이에요.'),
+        ],
+      ),
+    );
+
+    expect(await pending, isFalse);
+    final state = container.read(profileSetupControllerProvider);
+    expect(state.nickname, '새 이름');
+    expect(state.nicknameErrorMessage, isNull);
+    expect(state.errorMessage, isNull);
+    expect(state.canSubmit, isTrue);
   });
 
   test('신규 로그인 추천 프로필로 초기 상태를 구성한다', () async {
@@ -310,45 +462,69 @@ void main() {
     );
   });
 
-  test('회원가입 계정이 바뀌면 초안을 교체하고 이전 제출 결과를 무시한다', () async {
-    final result = Completer<AuthResult>();
-    final repository = _FakeAuthRepository(pendingResult: result);
-    final container = _remoteSignupContainer(repository);
-    addTearDown(container.dispose);
-    await container.read(authSessionControllerProvider.future);
-    container.listen(profileSetupControllerProvider, (_, _) {});
-    final controller = container.read(profileSetupControllerProvider.notifier);
-    controller.updateNickname('A 초안');
-    controller.toggleAgeConfirmed();
-    controller.setPrivacyTermsAccepted(true);
-    final pending = controller.submit();
-    await repository.started.future;
-
-    container
-        .read(authSessionControllerProvider.notifier)
-        .applyAuthResult(
-          const SignupRequiredResult(
-            signupToken: 'signup-B',
-            suggestedName: '새 계정',
-          ),
+  for (final fails in [false, true]) {
+    test(
+      '회원가입 계정이 바뀌면 초안을 교체하고 이전 제출 ${fails ? '실패' : '성공'} 응답을 무시한다',
+      () async {
+        final result = Completer<AuthResult>();
+        final repository = _FakeAuthRepository(pendingResult: result);
+        final container = _remoteSignupContainer(repository);
+        addTearDown(container.dispose);
+        await container.read(authSessionControllerProvider.future);
+        container.listen(profileSetupControllerProvider, (_, _) {});
+        final controller = container.read(
+          profileSetupControllerProvider.notifier,
         );
-    expect(container.read(profileSetupControllerProvider).nickname, '새 계정');
-    result.complete(
-      const AuthenticatedResult(accessToken: 'A', refreshToken: 'A'),
-    );
+        controller.updateNickname('A 초안');
+        controller.toggleAgeConfirmed();
+        controller.setPrivacyTermsAccepted(true);
+        final pending = controller.submit();
+        await repository.started.future;
 
-    expect(await pending, isFalse);
-    expect(
-      container.read(authSessionControllerProvider).requireValue.signupToken,
-      'signup-B',
+        container
+            .read(authSessionControllerProvider.notifier)
+            .applyAuthResult(
+              const SignupRequiredResult(
+                signupToken: 'signup-B',
+                suggestedName: '새 계정',
+              ),
+            );
+        expect(container.read(profileSetupControllerProvider).nickname, '새 계정');
+        if (fails) {
+          result.completeError(
+            const ApiException(message: 'raw', statusCode: 401, code: 'A004'),
+          );
+        } else {
+          result.complete(
+            const AuthenticatedResult(accessToken: 'A', refreshToken: 'A'),
+          );
+        }
+
+        expect(await pending, isFalse);
+        expect(
+          container
+              .read(authSessionControllerProvider)
+              .requireValue
+              .signupToken,
+          'signup-B',
+        );
+        expect(container.read(profileSetupControllerProvider).nickname, '새 계정');
+        expect(
+          container.read(profileSetupControllerProvider).isAgeConfirmed,
+          isFalse,
+        );
+        expect(
+          container.read(profileSetupControllerProvider).errorMessage,
+          isNull,
+        );
+        expect(container.read(profileSetupControllerProvider).recovery, isNull);
+        expect(
+          container.read(profileSetupControllerProvider).hasEdits,
+          isFalse,
+        );
+      },
     );
-    expect(container.read(profileSetupControllerProvider).nickname, '새 계정');
-    expect(
-      container.read(profileSetupControllerProvider).isAgeConfirmed,
-      isFalse,
-    );
-    expect(container.read(profileSetupControllerProvider).errorMessage, isNull);
-  });
+  }
 }
 
 ProviderContainer _remoteSignupContainer(AuthRepository repository) {
@@ -378,9 +554,10 @@ class _SignupAuthSessionController extends AuthSessionController {
 }
 
 class _FakeAuthRepository extends Fake implements AuthRepository {
-  _FakeAuthRepository({this.pendingResult});
+  _FakeAuthRepository({this.pendingResult, this.firstError});
 
   final Completer<AuthResult>? pendingResult;
+  final ApiException? firstError;
   final started = Completer<void>();
   final images = <MultipartFile?>[];
   int registerCalls = 0;
@@ -395,6 +572,7 @@ class _FakeAuthRepository extends Fake implements AuthRepository {
     images.add(image);
     latestRequest = request;
     if (!started.isCompleted) started.complete();
+    if (registerCalls == 1 && firstError != null) throw firstError!;
     return pendingResult?.future ??
         const AuthenticatedResult(
           accessToken: 'access-token',

@@ -12,6 +12,7 @@ import 'package:commonplant_frontend/features/memo/presentation/providers/memo_w
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_write_state.dart';
 import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_content_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
+import 'package:commonplant_frontend/shared/widgets/common_form_bottom_bar.dart';
 import 'package:commonplant_frontend/shared/widgets/common_photo_add_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
@@ -27,6 +28,7 @@ class MemoWritePage extends ConsumerWidget {
   MemoTarget get _target => (plantId: plantId, memoId: memoId);
 
   Future<void> _submit(BuildContext context, WidgetRef ref) async {
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final provider = memoWriteControllerProvider(_target);
     final didSubmit = await ref.read(provider.notifier).submit();
     if (!context.mounted) return;
@@ -75,6 +77,13 @@ class MemoWritePage extends ConsumerWidget {
       canPop: !state.isSubmitting,
       child: Scaffold(
         backgroundColor: AppColors.white,
+        bottomNavigationBar: CommonFormBottomBar(
+          child: CommonButton(
+            label: '완료',
+            isLoading: state.isSubmitting,
+            onPressed: state.canSubmit ? () => _submit(context, ref) : null,
+          ),
+        ),
         body: SafeArea(
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,
@@ -125,21 +134,6 @@ class MemoWritePage extends ConsumerWidget {
                         ),
                       ],
                     ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.x20,
-                    0,
-                    AppSpacing.x20,
-                    AppSpacing.x16,
-                  ),
-                  child: CommonButton(
-                    label: '완료',
-                    isLoading: state.isSubmitting,
-                    onPressed: state.canSubmit
-                        ? () => _submit(context, ref)
-                        : null,
                   ),
                 ),
               ],

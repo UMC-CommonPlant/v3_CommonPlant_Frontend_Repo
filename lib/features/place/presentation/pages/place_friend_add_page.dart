@@ -13,6 +13,7 @@ import 'package:commonplant_frontend/features/place/presentation/widgets/place_f
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
 import 'package:commonplant_frontend/shared/widgets/common_search_text_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
+import 'package:commonplant_frontend/shared/widgets/common_submission_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -44,6 +45,7 @@ class PlaceFriendAddPage extends ConsumerWidget {
     WidgetRef ref,
     List<PlaceFriendProfile> friends,
   ) async {
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final succeeded = await ref
         .read(placeFriendRequestControllerProvider.notifier)
         .submit(placeCode: placeCode, friends: friends);
@@ -74,8 +76,14 @@ class PlaceFriendAddPage extends ConsumerWidget {
       placeFriendSelectionControllerProvider.notifier,
     );
 
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: AppColors.white,
+      bottomNavigationBar: PlaceFriendBottomActions(
+        onCancel: () => _cancel(context),
+        onComplete: () =>
+            _complete(context, ref, selectionState.selectedFriends),
+        isSubmitting: requestState.isSubmitting,
+      ),
       body: SafeArea(
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
@@ -112,16 +120,14 @@ class PlaceFriendAddPage extends ConsumerWidget {
                   onRetry: controller.retrySearch,
                 ),
               ),
-              PlaceFriendBottomActions(
-                onCancel: () => _cancel(context),
-                onComplete: () =>
-                    _complete(context, ref, selectionState.selectedFriends),
-                isSubmitting: requestState.isSubmitting,
-              ),
             ],
           ),
         ),
       ),
+    );
+    return CommonSubmissionGuard(
+      isSubmitting: requestState.isSubmitting,
+      child: page,
     );
   }
 }

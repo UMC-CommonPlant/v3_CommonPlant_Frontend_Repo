@@ -311,49 +311,95 @@ void main() {
     expect(find.bySemanticsLabel('메모 전체보기'), findsOneWidget);
   });
 
-  testWidgets('resolver로 복원한 code로 식물을 삭제하고 홈으로 이동한다', (tester) async {
-    final repository = _DeletablePlantRepository(
-      const PlantDetail(id: 'plant-remote', name: '필로덴드론', placeName: '거실 정원'),
+  for (final fails in [false, true]) {
+    testWidgets(
+      '식물 삭제 중 화면 이탈을 막고 ${fails ? '실패하면 메뉴와 뒤로가기를 복구한다' : '성공하면 홈으로 이동한다'}',
+      (tester) async {
+        final repository = _DeletablePlantRepository(
+          const PlantDetail(
+            id: 'plant-remote',
+            name: '필로덴드론',
+            placeName: '거실 정원',
+          ),
+        );
+
+        await tester.pumpWidget(_remotePlantDetailApp(repository));
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.text('작성하기'));
+        await tester.pumpAndSettle();
+        final back = tester.getCenter(find.byIcon(Icons.arrow_back_ios_new));
+        final menu = tester.getCenter(find.byTooltip('식물 상세 메뉴'));
+        final write = tester.getCenter(find.text('작성하기'));
+        await tester.tap(find.byTooltip('식물 상세 메뉴'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('삭제하기'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('삭제'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        expect(repository.deleteCalls, 1);
+        expect(repository.latestDeletedPlantId, 'plant-remote');
+        expect(repository.latestDeletedPlaceCode, 'resolved-place');
+        final detail = find.byType(PlantDetailPage);
+        expect(find.text('식물을 삭제할까요?'), findsNothing);
+        expect(find.bySemanticsLabel('식물 삭제 중'), findsOneWidget);
+        expect(find.byIcon(Icons.arrow_back_ios_new), findsNothing);
+        for (final target in [menu, write, back]) {
+          await tester.tapAt(target);
+          await tester.pump();
+          expect(ModalRoute.isCurrentOf(tester.element(detail)), isTrue);
+        }
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(ModalRoute.isCurrentOf(tester.element(detail)), isTrue);
+        if (fails) {
+          repository.barrier.completeError(StateError('삭제 실패'));
+          await tester.pumpAndSettle();
+          expect(find.bySemanticsLabel('식물 삭제 중'), findsNothing);
+          expect(find.text('식물 삭제에 실패했어요'), findsOneWidget);
+          expect(find.byTooltip('식물 상세 메뉴').hitTestable(), findsOneWidget);
+          await tester.tap(find.byIcon(Icons.arrow_back_ios_new));
+        } else {
+          repository.barrier.complete();
+        }
+        await tester.pumpAndSettle();
+        expect(repository.deleteCalls, 1);
+        expect(find.text('홈'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
     );
-
-    await tester.pumpWidget(_remotePlantDetailApp(repository));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byTooltip('식물 상세 메뉴'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('삭제하기'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('삭제'));
-    await tester.pumpAndSettle();
-
-    expect(repository.deleteCalls, 1);
-    expect(repository.latestDeletedPlantId, 'plant-remote');
-    expect(repository.latestDeletedPlaceCode, 'resolved-place');
-    expect(find.text('홈'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  }
 }
 
 Widget _remotePlantDetailApp(PlantRepository repository) {
   final router = GoRouter(
     initialLocation: '/plants/plant-remote',
     routes: [
-      GoRoute(path: '/', builder: (context, state) => const Text('홈')),
       GoRoute(
-        path: '/plants/:plantId',
-        builder: (context, state) => PlantDetailPage(
-          plantId: state.pathParameters['plantId'] ?? '',
-          placeId: state.uri.queryParameters['placeId'],
-        ),
+        path: '/',
+        builder: (context, state) => const Scaffold(body: Text('홈')),
+        routes: [
+          GoRoute(
+            path: 'plants/:plantId',
+            builder: (context, state) => PlantDetailPage(
+              plantId: state.pathParameters['plantId'] ?? '',
+              placeId: state.uri.queryParameters['placeId'],
+            ),
+          ),
+        ],
       ),
     ],
   );
+  addTearDown(router.dispose);
 
   return ProviderScope(
     overrides: [
       authenticatedUserDataSession,
       useRemoteApiProvider.overrideWithValue(true),
       plantRepositoryProvider.overrideWithValue(repository),
+      recentMemosProvider('plant-remote').overrideWith((ref) async => const []),
       remotePlantPlaceCodeProvider(
         'plant-remote',
       ).overrideWith((ref) async => 'resolved-place'),
@@ -436,6 +482,7 @@ class _DeletablePlantRepository extends Fake implements PlantRepository {
   _DeletablePlantRepository(this.detail);
 
   final PlantDetail detail;
+  final barrier = Completer<void>();
   int deleteCalls = 0;
   String? latestDeletedPlantId;
   String? latestDeletedPlaceCode;
@@ -453,5 +500,6 @@ class _DeletablePlantRepository extends Fake implements PlantRepository {
     deleteCalls++;
     latestDeletedPlantId = plantId;
     latestDeletedPlaceCode = placeCode;
+    await barrier.future;
   }
 }

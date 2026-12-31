@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../helpers/form_retry.dart';
 import '../../../../helpers/text_layout.dart';
 import '../../../../helpers/user_data_session.dart';
 
@@ -183,31 +184,50 @@ void main() {
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
   });
 
-  testWidgets('완료하면 선택한 친구 이름과 장소 코드로 요청하고 홈으로 이동한다', (
-    WidgetTester tester,
-  ) async {
-    final repository = _RecordingFriendRepository();
-    final harness = _friendAddRemoteRouterApp(
-      userRepository: _StaticUserRepository(const [
-        UserProfile(id: 'user-1', name: '커먼맘'),
-      ]),
-      friendRepository: repository,
-      placeCode: 'place-code',
+  for (final failFirst in [false, true]) {
+    testWidgets(
+      failFirst
+          ? '친구 요청 실패 안내가 떠 있어도 선택을 유지하고 즉시 재시도한다'
+          : '완료하면 선택한 친구 ID와 장소 코드로 요청하고 홈으로 이동한다',
+      (WidgetTester tester) async {
+        final repository = _RecordingFriendRepository()..failFirst = failFirst;
+        final harness = _friendAddRemoteRouterApp(
+          userRepository: _StaticUserRepository(const [
+            UserProfile(id: 'user-1', name: '커먼맘'),
+          ]),
+          friendRepository: repository,
+          placeCode: 'place-code',
+        );
+        addTearDown(harness.router.dispose);
+        await tester.pumpWidget(harness.app);
+
+        await tester.enterText(find.byType(TextField), '커먼');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('커먼맘'));
+        await tester.pumpAndSettle();
+        final button = find.widgetWithText(FilledButton, '완료');
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+
+        expect(repository.sendCalls, 1);
+        expect(repository.latestRequest?.receiverNanoIds, ['user-1']);
+        expect(repository.latestRequest?.placeCode, 'place-code');
+        if (failFirst) {
+          expect(find.text('친구 요청을 보내지 못했어요'), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('selected-friend-user-1')),
+            findsOneWidget,
+          );
+          await tapRetryDuringSnackBar(tester, button);
+          expect(repository.sendCalls, 2);
+          expect(find.byType(SnackBar), findsNothing);
+          expect(repository.latestRequest?.receiverNanoIds, ['user-1']);
+          expect(repository.latestRequest?.placeCode, 'place-code');
+        }
+        expect(find.text('홈 완료'), findsOneWidget);
+      },
     );
-    addTearDown(harness.router.dispose);
-    await tester.pumpWidget(harness.app);
-
-    await tester.enterText(find.byType(TextField), '커먼');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('커먼맘'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('완료'));
-    await tester.pumpAndSettle();
-
-    expect(repository.latestRequest?.receiverNames, ['커먼맘']);
-    expect(repository.latestRequest?.placeCode, 'place-code');
-    expect(find.text('홈 완료'), findsOneWidget);
-  });
+  }
 
   testWidgets('건너뛰기는 선택 항목을 전송하지 않고 홈으로 이동한다', (WidgetTester tester) async {
     final repository = _RecordingFriendRepository();
@@ -229,6 +249,50 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.latestRequest, isNull);
+    expect(find.text('홈 완료'), findsOneWidget);
+  });
+
+  testWidgets('친구 요청을 보내는 동안 뒤로가기와 취소·건너뛰기를 막는다', (tester) async {
+    final pending = Completer<void>();
+    final dio = Dio();
+    addTearDown(dio.close);
+    var requests = 0;
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) async {
+          requests++;
+          await pending.future;
+          handler.resolve(
+            Response<Object?>(requestOptions: options, statusCode: 200),
+          );
+        },
+      ),
+    );
+    final harness = _friendAddRemoteRouterApp(
+      userRepository: _StaticUserRepository(const [
+        UserProfile(id: 'user-1', name: '커먼맘'),
+      ]),
+      friendRepository: FriendRepository(FriendRemoteDataSource(dio)),
+      placeCode: 'place-code',
+    );
+    addTearDown(harness.router.dispose);
+    await tester.pumpWidget(harness.app);
+    await tester.enterText(find.byType(TextField), '커먼');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('커먼맘'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('완료'));
+    await tester.pump(Duration.zero);
+    expect(requests, 1);
+    expect(find.byIcon(Icons.arrow_back_ios_new), findsNothing);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.tap(find.text('취소'));
+    await tester.tap(find.text('건너뛰기'));
+    await tester.pump();
+    expect(harness.router.state.uri.path, '/friends');
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(requests, 1);
     expect(find.text('홈 완료'), findsOneWidget);
   });
 }
@@ -324,6 +388,8 @@ class _RetryUserRepository extends UserRepository {
 class _RecordingFriendRepository extends FriendRepository {
   _RecordingFriendRepository() : super(FriendRemoteDataSource(Dio()));
 
+  bool failFirst = false;
+  int sendCalls = 0;
   SendFriendRequest? latestRequest;
 
   @override
@@ -332,5 +398,7 @@ class _RecordingFriendRepository extends FriendRepository {
     String? idempotencyKey,
   }) async {
     latestRequest = request;
+    sendCalls++;
+    if (failFirst && sendCalls == 1) throw StateError('친구 요청 실패');
   }
 }

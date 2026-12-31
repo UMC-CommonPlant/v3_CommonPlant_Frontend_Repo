@@ -40,8 +40,16 @@ void main() {
       addTearDown(container.dispose);
       await container.read(authSessionControllerProvider.future);
       final router = GoRouter(
-        initialLocation: AppRoutePaths.profileSetup,
+        initialLocation: AppRoutePaths.login,
         routes: [
+          GoRoute(
+            path: AppRoutePaths.login,
+            builder: (context, state) => const Text('로그인'),
+          ),
+          GoRoute(
+            path: AppRoutePaths.terms,
+            builder: (context, state) => const Text('약관 내용'),
+          ),
           GoRoute(
             path: AppRoutePaths.profileSetup,
             builder: (context, state) => const ProfileSetupPage(),
@@ -60,6 +68,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      unawaited(router.push<void>(AppRoutePaths.profileSetup));
+      await tester.pumpAndSettle();
       container
           .read(profileSetupControllerProvider.notifier)
           .setPrivacyTermsAccepted(true);
@@ -68,6 +78,8 @@ void main() {
       await tester.pump();
 
       final button = find.widgetWithText(OutlinedButton, '완료');
+      final back = tester.getCenter(find.byTooltip('뒤로가기'));
+      final terms = tester.getCenter(find.text('보기'));
       final repeatSubmit = tester.widget<OutlinedButton>(button).onPressed!;
       await tester.tap(button);
       await tester.pump();
@@ -76,6 +88,15 @@ void main() {
       repeatSubmit();
       await tester.pump();
 
+      await tester.tapAt(terms);
+      await tester.pump();
+      expect(router.state.uri.path, AppRoutePaths.profileSetup);
+      await tester.tapAt(back);
+      await tester.pump();
+      expect(router.state.uri.path, AppRoutePaths.profileSetup);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(router.state.uri.path, AppRoutePaths.profileSetup);
       expect(repository.names, ['첫 제출']);
       expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -88,6 +109,12 @@ void main() {
       expect(find.text('다음 제출'), findsOneWidget);
       expect(tester.widget<OutlinedButton>(button).onPressed, isNotNull);
 
+      await tester.tap(find.text('보기'));
+      await tester.pumpAndSettle();
+      expect(find.text('약관 내용'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('다음 제출'), findsOneWidget);
       await tester.tap(button);
       await tester.pumpAndSettle();
 

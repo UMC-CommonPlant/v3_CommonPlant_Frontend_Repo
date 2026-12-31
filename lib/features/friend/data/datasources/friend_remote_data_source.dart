@@ -48,4 +48,12 @@ class FriendRemoteDataSource {
       throw ApiException.fromDio(error);
     }
   }
+
+  Future<void> deleteRequest(FriendDecisionRequest request) async {
+    try {
+      await _dio.delete<Object?>('/friends/request/${request.friendId}');
+    } on DioException catch (error) {
+      throw ApiException.fromDio(error);
+    }
+  }
 }

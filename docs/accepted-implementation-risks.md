@@ -26,15 +26,12 @@
 2026-08-26 사용자 결정에 따라 #243 / PR #244에서 신규 친구 요청 전송을 우선
 연결하고 아래 위험을 수용했습니다.
 
-2026-08-31 #277에서 live OpenAPI와 backend main `7d572cb`를 재확인했으며 위험은
-여전히 유효합니다. 고유 대상·부분 결과·멱등 계약은
-[backend #150](https://github.com/UMC-CommonPlant/v3_CommonPlant_Backend_Repo/issues/150)에서
-추적하고, 답변 전 현재 payload를 새 고유 ID 계약으로 해석하지 않습니다.
+2026-12-29 #277에서 [백엔드 #195](https://github.com/UMC-CommonPlant/v3_CommonPlant_Backend_Repo/pull/195)의 고유 ID 요청과 받은 요청 삭제를 연결했습니다. [전환 기록](work-history/friend-invite-contract-277.md)에 실계정 검증 항목을 남겼습니다.
 
 | ID | 상태 | 위험과 영향 | 현재 구현·완화 | 해소 또는 중단 조건 |
 | --- | --- | --- | --- | --- |
-| FRIEND-RISK-01 | `Accepted` | `receiverName`은 고유 ID가 아니며 백엔드는 표시 이름 부분 검색의 첫 결과를 사용합니다. 동명이인·유사 이름이 있으면 화면에서 선택한 사용자와 다른 사용자에게 요청이 갈 수 있습니다. | 화면에서 직접 선택한 프로필의 이름만 전송하고 중복 submit을 막습니다. 이는 오초대 가능성을 제거하지 않습니다. | 요청 payload를 고유 user ID로 변경하거나 exact unique name을 서버가 보장합니다. 실제 오초대가 확인되면 전송 연결을 비활성화합니다. |
-| FRIEND-RISK-02 | `Accepted` | `receiverName[]` 일괄 요청의 사용자별 성공·실패 규칙이 Swagger에 없습니다. 일부 대상만 처리돼도 앱이 전체 성공으로 이동할 가능성이 있습니다. | 현재는 HTTP 요청 전체 성공 여부만 판단하고 실패 시 화면에 남아 재시도할 수 있게 합니다. | 서버가 대상별 결과와 원자성 정책을 명세하고 프론트가 `receiverList`를 검증합니다. 부분 성공이 확인되면 전체 성공 이동을 중단합니다. |
+| FRIEND-RISK-01 | `Resolved` | 이름 검색의 첫 결과로 전송하면 동명이인을 잘못 초대할 수 있었습니다. | 검색 결과의 `id`만 `receiverNanoId` 배열에 넣고 이름으로 재전송하지 않습니다. | #277에서 동명이인을 선택한 순서와 실제 전송 ID가 일치하는지 검증했습니다. |
+| FRIEND-RISK-02 | `Monitoring` | 응답 유실 후 재시도할 때 중복 처리 규칙이 명시되지 않았습니다. | 서버는 트랜잭션에서 전원을 검증한 뒤 저장합니다. 앱은 중복 제출을 차단하고 자동 재전송하지 않습니다. | 실제 중복 저장·실패 시 롤백과 재시도 규칙을 확인합니다. `receiverList`는 개별 처리 결과를 제공하지 않습니다. |
 | FRIEND-RISK-03 | `Accepted` | 인증된 dev 환경 smoke가 없어 backend source와 실제 배포 동작의 차이를 자동 검출하지 못합니다. | DTO·datasource·Controller·widget 테스트로 request path, payload, 중복 제출과 실패 복구를 검증합니다. | CI 인증 bootstrap과 격리·cleanup 수단을 준비해 원격 요청 smoke를 통과합니다. 계약 불일치가 확인되면 mapper 또는 기능 gate를 수정합니다. |
 
 ## 추적 정보

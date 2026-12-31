@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/friend/data/dtos/friend_requests.dart';
 import 'package:commonplant_frontend/features/friend/data/repositories/friend_repository.dart';
@@ -43,11 +44,9 @@ class PlaceFriendRequestController extends Notifier<FormSubmitState> {
       return false;
     }
 
-    final receiverNames = friends
-        .map((friend) => friend.name.trim())
-        .where((name) => name.isNotEmpty)
-        .toList(growable: false);
-    if (receiverNames.length != friends.length) {
+    final receiverNanoIds = friends.map((friend) => friend.id.trim()).toSet();
+    if (receiverNanoIds.contains('') ||
+        receiverNanoIds.length != friends.length) {
       state = const FormSubmitState.failure('선택한 사용자 정보를 확인할 수 없어요');
       return false;
     }
@@ -61,7 +60,7 @@ class PlaceFriendRequestController extends Notifier<FormSubmitState> {
           .read(friendRepositoryProvider)
           .sendRequest(
             SendFriendRequest(
-              receiverNames: receiverNames,
+              receiverNanoIds: receiverNanoIds.toList(growable: false),
               placeCode: normalizedPlaceCode,
             ),
             idempotencyKey: _creation.keyFor([
@@ -84,10 +83,24 @@ class PlaceFriendRequestController extends Notifier<FormSubmitState> {
         return false;
       }
 
-      state = FormSubmitState.failureFrom(
-        error,
-        fallbackMessage: '친구 요청을 보내지 못했어요',
-      );
+      state = switch (error) {
+        ApiException(code: 'F202') => const FormSubmitState.failure(
+          '이미 이 장소에 참여 중인 친구를 제외해 주세요.',
+        ),
+        ApiException(code: 'F203') => const FormSubmitState.failure(
+          '이 장소의 멤버만 친구를 초대할 수 있어요.',
+        ),
+        ApiException(code: 'F204') => const FormSubmitState.failure(
+          '초대할 친구를 한 명 이상 선택해 주세요.',
+        ),
+        ApiException(code: 'F205') => const FormSubmitState.failure(
+          '장소 정보를 확인할 수 없어요',
+        ),
+        _ => FormSubmitState.failureFrom(
+          error,
+          fallbackMessage: '친구 요청을 보내지 못했어요',
+        ),
+      };
       return false;
     }
   }

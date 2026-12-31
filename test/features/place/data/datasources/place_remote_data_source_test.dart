@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/core/network/confirmed_response.dart';
 import 'package:commonplant_frontend/features/place/data/datasources/place_remote_data_source.dart';
 import 'package:commonplant_frontend/features/place/data/dtos/place_requests.dart';
 import 'package:dio/dio.dart';
@@ -9,6 +10,41 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('PlaceRemoteDataSource', () {
+    for (final key in ['success', 'isSuccess']) {
+      test('전체 장소 나가기는 200과 명시적 $key 성공을 확인한다', () async {
+        final adapter = _CapturingAdapter(
+          responseBody: '{"$key":true,"status":200,"result":null}',
+        );
+        await DioPlaceRemoteDataSource(_dioWith(adapter)).leaveAllPlaces();
+        expect(adapter.latestOptions.method, 'DELETE');
+        expect(adapter.latestOptions.path, '/place/leave');
+      });
+    }
+
+    for (final (status, body) in [
+      (200, '{}'),
+      (200, '{"result":null}'),
+      (200, '{"success":true,"isSuccess":false,"result":null}'),
+      (200, '{"success":"true","result":null}'),
+      (200, '{"success":true,"status":500,"result":null}'),
+      (200, '{"success":true,"code":"U104","result":null}'),
+      (200, '{"success":true,"errors":[{}],"result":null}'),
+      (200, '{"success":true}'),
+      (200, '{"success":true,"result":false}'),
+      (202, '{"success":true,"result":null}'),
+      (204, ''),
+    ]) {
+      test('전체 장소 나가기의 불확실한 결과는 성공으로 보지 않는다 $status $body', () async {
+        final adapter = _CapturingAdapter(
+          responseBody: body,
+          statusCode: status,
+        );
+        await expectLater(
+          DioPlaceRemoteDataSource(_dioWith(adapter)).leaveAllPlaces(),
+          throwsA(isA<UnconfirmedResponseException>()),
+        );
+      });
+    }
     test('장소 탈퇴는 code를 인코딩한 DELETE이며 body·query가 없다', () async {
       final adapter = _CapturingAdapter(responseBody: '{"result":null}');
       await DioPlaceRemoteDataSource(_dioWith(adapter)).leavePlace('place/A B');

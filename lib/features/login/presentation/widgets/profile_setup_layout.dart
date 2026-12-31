@@ -7,6 +7,7 @@ import 'package:commonplant_frontend/features/login/presentation/widgets/profile
 import 'package:commonplant_frontend/features/login/presentation/widgets/profile_avatar.dart';
 import 'package:commonplant_frontend/features/login/presentation/widgets/profile_complete_button.dart';
 import 'package:commonplant_frontend/features/login/presentation/widgets/profile_nickname_field.dart';
+import 'package:commonplant_frontend/shared/widgets/common_form_bottom_bar.dart';
 import 'package:flutter/material.dart';
 
 const double _figmaFrameWidth = 375;
@@ -55,37 +56,45 @@ class ProfileSetupLayout extends StatelessWidget {
   final ValueChanged<String> onNicknameChanged;
   final VoidCallback? onAgeCheckPressed;
   final VoidCallback? onTermsPressed;
-  final VoidCallback onTermsViewPressed;
+  final VoidCallback? onTermsViewPressed;
   final Future<void> Function() onComplete;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.textHeadline,
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final verticalScale = math.min(
-            1.0,
-            constraints.maxHeight / _figmaFrameHeight,
-          );
-          final actionsTop = math.max(
-            0.0,
-            math.min(
-              (_privacyAgreementTop * verticalScale) -
-                  profileAgreementRowHeight,
-              constraints.maxHeight - _bottomActionsHeight,
-            ),
-          );
-          final contentWidth = math.min(
-            _figmaFrameWidth - (AppSpacing.x20 * 2),
-            math.max(0.0, constraints.maxWidth - (AppSpacing.x20 * 2)),
-          );
-          final horizontalInset = math.max(
-            AppSpacing.x20,
-            (constraints.maxWidth - contentWidth) / 2,
-          );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+        final bottomInset = math.max(
+          keyboard,
+          MediaQuery.paddingOf(context).bottom,
+        );
+        final verticalScale =
+            ((constraints.maxHeight - keyboard) / _figmaFrameHeight).clamp(
+              0.0,
+              1.0,
+            );
+        // 기준 화면의 약관 위치를 유지하고, 높이가 부족하면 하단 여백부터 줄인다.
+        final actionsTop =
+            _privacyAgreementTop * verticalScale - profileAgreementRowHeight;
+        final bottomGap = math.max(
+          0.0,
+          constraints.maxHeight -
+              bottomInset -
+              actionsTop -
+              _bottomActionsHeight,
+        );
+        final contentWidth = math.min(
+          _figmaFrameWidth - (AppSpacing.x20 * 2),
+          math.max(0.0, constraints.maxWidth - (AppSpacing.x20 * 2)),
+        );
+        final horizontalInset = math.max(
+          AppSpacing.x20,
+          (constraints.maxWidth - contentWidth) / 2,
+        );
 
-          return Stack(
+        return Scaffold(
+          backgroundColor: AppColors.textHeadline,
+          body: Stack(
             children: [
               Positioned(
                 top: _sheetRearTop * verticalScale,
@@ -121,13 +130,16 @@ class ProfileSetupLayout extends StatelessWidget {
                 child: SizedBox(
                   width: AppSizes.navigationBarSideWidth,
                   height: AppSizes.navigationBarHeight,
-                  child: IconButton(
-                    tooltip: '뒤로가기',
-                    onPressed: onBack,
-                    icon: const Icon(
-                      Icons.arrow_back_ios_new_rounded,
-                      size: AppSizes.navigationBackIconSize,
-                      color: AppColors.textStrong,
+                  child: PopScope(
+                    canPop: !isSubmitting,
+                    child: IconButton(
+                      tooltip: '뒤로가기',
+                      onPressed: isSubmitting ? null : onBack,
+                      icon: const Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        size: AppSizes.navigationBackIconSize,
+                        color: AppColors.textStrong,
+                      ),
                     ),
                   ),
                 ),
@@ -136,12 +148,7 @@ class ProfileSetupLayout extends StatelessWidget {
                 top: _profileContentTop * verticalScale,
                 left: horizontalInset,
                 width: contentWidth,
-                height: math.max(
-                  0.0,
-                  actionsTop -
-                      (_profileContentTop * verticalScale) -
-                      AppSpacing.x16,
-                ),
+                bottom: AppSpacing.x16,
                 child: SingleChildScrollView(
                   child: Column(
                     children: [
@@ -161,11 +168,16 @@ class ProfileSetupLayout extends StatelessWidget {
                   ),
                 ),
               ),
-              Positioned(
-                top: actionsTop,
-                left: 0,
-                right: 0,
+            ],
+          ),
+          bottomNavigationBar: ColoredBox(
+            color: AppColors.white,
+            child: CommonFormBottomBar(
+              padding: EdgeInsets.only(bottom: bottomGap),
+              child: SingleChildScrollView(
+                reverse: true,
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     ProfileAgreementRow(
                       key: const ValueKey('profileAgeRow'),
@@ -182,7 +194,7 @@ class ProfileSetupLayout extends StatelessWidget {
                           : '개인정보 이용약관 동의 필요',
                       isAccepted: isTermsAccepted,
                       onCheckPressed: onTermsPressed,
-                      onViewPressed: onTermsViewPressed,
+                      onViewPressed: isSubmitting ? null : onTermsViewPressed,
                     ),
                     const SizedBox(height: AppSpacing.x16),
                     Padding(
@@ -192,16 +204,19 @@ class ProfileSetupLayout extends StatelessWidget {
                       child: ProfileCompleteButton(
                         enabled: isCompleteEnabled,
                         isSubmitting: isSubmitting,
-                        onPressed: onComplete,
+                        onPressed: () {
+                          ScaffoldMessenger.of(context).removeCurrentSnackBar();
+                          return onComplete();
+                        },
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
-          );
-        },
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

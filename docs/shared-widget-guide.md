@@ -32,6 +32,21 @@ CommonScaffold(
 
 상단 네비게이션 바가 필요 없는 샘플 또는 특수 화면은 `showNavigationBar: false`를 사용할 수 있습니다.
 
+### CommonFormBottomBar
+
+저장이나 완료처럼 화면 아래에 고정하는 버튼은 `Scaffold.bottomNavigationBar`에 배치합니다. 고정 Snackbar가 버튼 위에 표시되고, 키보드 높이와 하단 안전 여백 중 큰 값이 한 번만 적용됩니다.
+
+```dart
+Scaffold(
+  body: SafeArea(child: formBody),
+  bottomNavigationBar: CommonFormBottomBar(
+    child: CommonButton(label: '완료', onPressed: onSubmit),
+  ),
+)
+```
+
+기본 여백은 좌우 `AppSpacing.x20`, 위 `AppSpacing.x8`, 아래 `AppSpacing.x16`입니다. 화면별 여백은 `padding`으로 지정합니다. 내부 버튼에 키보드 높이나 하단 안전 여백을 다시 더하지 않습니다. 여러 버튼을 함께 배치할 때는 같은 바의 `Row`에 넣습니다. [오류 안내 중 재시도 검증](archive/work-history/form-snackbar-403.md)을 참고합니다.
+
 ### CommonSectionHeader
 
 섹션 제목과 우측 액션을 나란히 배치하는 작은 헤더입니다.
@@ -39,6 +54,14 @@ CommonScaffold(
 - 제목 텍스트는 `20/500`
 - 우측 액션은 `action` 슬롯으로 주입
 - 특정 도메인 상태나 Provider를 직접 알지 않음
+
+### CommonSubmissionGuard
+
+응답을 받기 전에 닫히면 저장 결과가 사라지는 화면에서 사용합니다. 페이지를 감싸고 기존 Controller의 제출 상태를 전달합니다. `PopScope`가 시스템 뒤로가기와 iOS 스와이프를 제어하고, `CommonNavigationBar`는 제출 중 뒤로가기 버튼을 숨깁니다.
+
+- 기본 생성자는 입력을 허용합니다. 직접 라우팅하는 취소·건너뛰기 버튼은 화면에서도 비활성화합니다.
+- 삭제·나가기·팀짱 위임처럼 대상이 사라지거나 권한이 바뀌는 동안에는 `CommonSubmissionGuard.blocking`으로 화면 조작과 키보드 포커스를 막습니다. `progressLabel`로 작업을 설명합니다.
+- 제출 결과로 일어나는 이동과 인증 전환은 기존 경로를 사용합니다. [적용 범위와 검증](archive/work-history/submission-exit-405.md)을 참고합니다.
 
 ## 버튼
 
@@ -256,11 +279,12 @@ CommonAddressOrPlaceField(
 
 확인/삭제 등 기본 알림 다이얼로그입니다.
 
-- 크기: 270x148
+- 기본 크기: 270×148
 - radius: 14
 - title: 16/700
 - message: 14/500
-- action 영역 높이: 44
+- 버튼 행의 기본 높이는 44입니다. 긴 문구나 확대 글자는 제목·본문·버튼 모두 줄바꿈하고 필요한 만큼 높이를 늘립니다.
+- 화면이나 키보드 위의 남은 공간이 부족하면 카드 안에서 버튼까지 스크롤할 수 있습니다.
 - 우측 확인 버튼은 `CommonDialogActionButton.confirm` 사용
 
 ### showCommonSnackBar

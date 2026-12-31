@@ -10,6 +10,7 @@ import 'package:commonplant_frontend/features/place/presentation/providers/place
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_invitation_list_item.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
+import 'package:commonplant_frontend/shared/widgets/common_submission_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -24,7 +25,7 @@ class PlaceInvitationsPage extends ConsumerWidget {
     final state = ref.watch(placeInvitationControllerProvider);
     final usesRemoteApi = ref.watch(useRemoteApiProvider);
 
-    return CommonScaffold(
+    final page = CommonScaffold(
       title: '장소 친구 요청',
       navigationTitleStyle: AppTextStyles.size18Medium.copyWith(
         color: AppColors.textStrong,
@@ -53,6 +54,10 @@ class PlaceInvitationsPage extends ConsumerWidget {
         ),
       ),
     );
+    return CommonSubmissionGuard(
+      isSubmitting: state.submittingIds.isNotEmpty,
+      child: page,
+    );
   }
 }
 
@@ -70,9 +75,9 @@ class _InvitationContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (invitations.isEmpty) {
-      return const _InvitationStatus(
+      return _InvitationStatus(
         title: '받은 장소 요청이 없어요',
-        message: '새로운 요청이 오면 이곳에서 확인할 수 있어요',
+        message: state.actionErrorMessage ?? '새로운 요청이 오면 이곳에서 확인할 수 있어요',
       );
     }
 
