@@ -1,9 +1,11 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/assets/app_icon_assets.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
+import 'package:commonplant_frontend/features/home/presentation/providers/home_plant_search.dart';
 import 'package:commonplant_frontend/features/home/presentation/widgets/home_sections.dart';
 import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_invitation_controller.dart';
@@ -12,6 +14,7 @@ import 'package:commonplant_frontend/features/plant/presentation/providers/plant
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_place_card.dart';
 import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
+import 'package:commonplant_frontend/shared/widgets/common_search_text_field.dart';
 import 'package:commonplant_frontend/shared/widgets/visible_resume_listener.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,6 +29,7 @@ class HomeBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final placesAsync = ref.watch(placeSummariesProvider);
     final plantsAsync = ref.watch(plantSummariesProvider);
+    final query = ref.watch(homePlantQueryProvider);
     final invitationCountAsync = ref.watch(placeInvitationRequestCountProvider);
     final hasPlaces = placesAsync.asData?.value.isNotEmpty ?? false;
     final hasPlants = plantsAsync.asData?.value.isNotEmpty ?? false;
@@ -33,6 +37,7 @@ class HomeBody extends ConsumerWidget {
     return VisibleResumeListener(
       onResume: () => refreshInvitationsOnResume(ref),
       child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.only(top: AppSpacing.x24, bottom: 120),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x20),
@@ -90,7 +95,17 @@ class HomeBody extends ConsumerWidget {
                     ? () => context.push(AppRoutePaths.plantSearch)
                     : null,
               ),
-              const SizedBox(height: _homeSectionContentGap),
+              if (hasPlants) ...[
+                _HomePlantSearchField(
+                  key: ObjectKey(ref.watch(userDataSessionProvider)),
+                  initialQuery: query,
+                  onChanged: ref
+                      .read(homePlantQueryProvider.notifier)
+                      .updateQuery,
+                ),
+                const SizedBox(height: AppSpacing.x16),
+              ] else
+                const SizedBox(height: _homeSectionContentGap),
               plantsAsync.when(
                 loading: () => const _HomeListStatus(
                   height: AppSizes.plantCardHeight,
@@ -104,7 +119,8 @@ class HomeBody extends ConsumerWidget {
                   message: '식물 목록을 불러오지 못했어요.',
                   onRetry: () => ref.invalidate(remotePlantListProvider),
                 ),
-                data: (plants) => _buildPlants(context, plants, hasPlaces),
+                data: (plants) =>
+                    _buildPlants(context, plants, hasPlaces, query),
               ),
             ],
           ),
@@ -152,6 +168,7 @@ class HomeBody extends ConsumerWidget {
     BuildContext context,
     List<PlantSummary> plants,
     bool hasPlaces,
+    String query,
   ) {
     if (plants.isEmpty) {
       return HomeAddTile(
@@ -170,12 +187,29 @@ class HomeBody extends ConsumerWidget {
       );
     }
 
+    final matches = matchingHomePlants(plants, query);
+    if (matches.isEmpty) {
+      return _HomeListStatus(
+        height: AppSizes.plantCardHeight,
+        child: Semantics(
+          liveRegion: true,
+          child: Text(
+            '애칭과 일치하는 식물이 없어요.',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.size14Medium.copyWith(
+              color: AppColors.textBody,
+            ),
+          ),
+        ),
+      );
+    }
+
     return SizedBox(
       height: AppSizes.plantCardHeight,
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: [
-          for (final plant in plants) ...[
+          for (final plant in matches) ...[
             Semantics(
               button: true,
               child: CommonPlantCard(
@@ -184,18 +218,54 @@ class HomeBody extends ConsumerWidget {
                 imageProvider: plant.imageUrl == null
                     ? null
                     : NetworkImage(plant.imageUrl!),
-                onTap: () => context.push(
-                  AppRoutePaths.plantDetailLocation(
-                    plant.id,
-                    placeId: plant.placeId,
-                  ),
-                ),
+                onTap: () {
+                  FocusScope.of(context).unfocus();
+                  context.push(
+                    AppRoutePaths.plantDetailLocation(
+                      plant.id,
+                      placeId: plant.placeId,
+                    ),
+                  );
+                },
               ),
             ),
             const SizedBox(width: AppSpacing.x12),
           ],
         ],
       ),
+    );
+  }
+}
+
+class _HomePlantSearchField extends StatefulWidget {
+  const _HomePlantSearchField({
+    required this.initialQuery,
+    required this.onChanged,
+    super.key,
+  });
+
+  final String initialQuery;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_HomePlantSearchField> createState() => _HomePlantSearchFieldState();
+}
+
+class _HomePlantSearchFieldState extends State<_HomePlantSearchField> {
+  late final _controller = TextEditingController(text: widget.initialQuery);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return CommonSearchTextField(
+      controller: _controller,
+      hintText: '애칭 검색',
+      onChanged: widget.onChanged,
     );
   }
 }
