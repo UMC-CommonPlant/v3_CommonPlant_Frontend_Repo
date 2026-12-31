@@ -27,14 +27,15 @@ import '../../helpers/user_data_session.dart';
 
 void main() {
   for (final isEdit in [false, true]) {
-    final formLocation = isEdit
-        ? AppRoutePaths.placeEditLocation('place-1')
-        : AppRoutePaths.placeCreate;
     testWidgets('로컬 ${isEdit ? '수정' : '등록'}은 선택 주소를 반영하고 취소하면 보존한다', (
       tester,
     ) async {
       configureTestViewport(tester, TestViewports.reference);
-      final router = createAppRouter(initialLocation: formLocation);
+      final router = createAppRouter(
+        initialLocation: isEdit
+            ? AppRoutePaths.placeEditLocation('place-1')
+            : AppRoutePaths.placeCreate,
+      );
       addTearDown(router.dispose);
       await tester.pumpWidget(buildCommonPlantRouterTestApp(router));
       await tester.pumpAndSettle();
@@ -72,7 +73,7 @@ void main() {
           final (router, container) = await _pumpAddressRoutes(
             tester,
             source,
-            initialLocation: formLocation,
+            isEdit: isEdit,
             searchResults: const [_serviceAddress],
           );
           await tester.pumpAndSettle();
@@ -146,7 +147,7 @@ void main() {
       final (_, container) = await _pumpAddressRoutes(
         tester,
         source,
-        initialLocation: formLocation,
+        isEdit: isEdit,
       );
       await tester.pumpAndSettle();
       final form = placeFormControllerProvider(isEdit ? 'place-1' : null);
@@ -345,11 +346,9 @@ void main() {
     final (router, _) = await _pumpAddressRoutes(
       tester,
       source,
-      initialLocation: AppRoutePaths.home,
+      pushFromHome: true,
       searchResults: const [_serviceAddress],
     );
-    await tester.pumpAndSettle();
-    unawaited(router.push<void>(AppRoutePaths.placeCreate));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '테스트 장소');
     await tester.tap(find.text('주소'));
@@ -378,10 +377,9 @@ void main() {
     final (router, _) = await _pumpAddressRoutes(
       tester,
       source,
-      initialLocation: AppRoutePaths.home,
+      isEdit: true,
+      pushFromHome: true,
     );
-    await tester.pumpAndSettle();
-    unawaited(router.push<void>(AppRoutePaths.placeEditLocation('place-1')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '새 장소 이름');
     await tester.pump();
@@ -392,6 +390,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(PlaceFormPage), findsOneWidget);
+    expect(router.state.uri.path, AppRoutePaths.placeEditLocation('place-1'));
 
     source.barrier!.completeError(StateError('쓰기 실패'));
     await tester.pumpAndSettle();
@@ -611,7 +610,8 @@ const _nextServiceAddress = AddressSearchResult(
 Future<(GoRouter, ProviderContainer)> _pumpAddressRoutes(
   WidgetTester tester,
   _AddressPlaceDataSource source, {
-  String initialLocation = AppRoutePaths.placeCreate,
+  bool isEdit = false,
+  bool pushFromHome = false,
   List<AddressSearchResult>? searchResults,
 }) async {
   final container = ProviderContainer(
@@ -626,8 +626,11 @@ Future<(GoRouter, ProviderContainer)> _pumpAddressRoutes(
     ],
   );
   addTearDown(container.dispose);
+  final formLocation = isEdit
+      ? AppRoutePaths.placeEditLocation('place-1')
+      : AppRoutePaths.placeCreate;
   final router = GoRouter(
-    initialLocation: initialLocation,
+    initialLocation: pushFromHome ? AppRoutePaths.home : formLocation,
     routes: [
       // 선택·등록·수정은 production route builder를 그대로 사용한다.
       ...buildAppRoutes().whereType<GoRoute>().where(
@@ -654,6 +657,10 @@ Future<(GoRouter, ProviderContainer)> _pumpAddressRoutes(
       child: MaterialApp.router(routerConfig: router),
     ),
   );
+  if (pushFromHome) {
+    await tester.pumpAndSettle();
+    unawaited(router.push<void>(formLocation));
+  }
   return (router, container);
 }
 
