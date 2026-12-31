@@ -223,6 +223,10 @@ CommonAddressOrPlaceField(
 
 ## 카드
 
+### VisibleResumeListener
+
+홈과 장소 상세에서 배경에 있던 앱이 다시 보일 때 `onResume`을 호출합니다. 다른 화면 뒤에 가려진 경로와 일시적인 포커스 변경은 건너뜁니다. 갱신 대상과 세션 검사는 각 기능의 Provider가 담당합니다.
+
 ### CommonPlaceCard
 
 장소 카드입니다.
