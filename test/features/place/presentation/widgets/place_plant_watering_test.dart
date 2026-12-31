@@ -5,12 +5,54 @@ import 'package:commonplant_frontend/features/place/domain/entities/place_detail
 import 'package:commonplant_frontend/features/place/presentation/mappers/place_detail_view_mapper.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_plant_list.dart';
+import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
 import 'package:commonplant_frontend/shared/widgets/common_watering_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('장소별 정렬, 기록 없는 식물 필터와 저장 직후 전체 현황을 유지한다', (tester) async {
+    await tester.pumpWidget(
+      _list(() => DateTime(2026, 12, 31), const [
+        PlacePlant(id: 'c', nickname: '다래', lastWateredDate: '2026-12-31'),
+        PlacePlant(id: 'a', nickname: '고사리', registeredAt: '2026-12-30'),
+        PlacePlant(id: 'b', nickname: '나리', lastWateredDate: '2026-12-21'),
+      ]),
+    );
+    Future<void> sortBy(String label) async {
+      await tester.tap(find.byTooltip('식물 정렬'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    List<String> names() => tester
+        .widgetList<CommonPlacePlantCard>(find.byType(CommonPlacePlantCard))
+        .map((card) => card.name)
+        .toList();
+    await sortBy('애칭 가나다순');
+    expect(names(), ['고사리', '나리', '다래']);
+    await sortBy('물주기 오래된순');
+    expect(names(), ['나리', '다래', '고사리']);
+    await sortBy('물주기 최근순');
+    expect(names(), ['다래', '나리', '고사리']);
+    await sortBy('기본 순서');
+    expect(names(), ['다래', '고사리', '나리']);
+    await tester.tap(find.text('물주기 기록 없음'));
+    await tester.pumpAndSettle();
+    expect(names(), ['고사리']);
+    expect(find.text('전체 식물 3개'), findsOneWidget);
+    expect(find.text('오늘 물준 식물 1개'), findsOneWidget);
+    await tester.tap(find.byType(CommonWateringButton));
+    await tester.pumpAndSettle();
+    expect(names(), isEmpty);
+    expect(find.text('오늘 물준 식물 2개'), findsOneWidget);
+    await tester.tap(find.text('필터 해제'));
+    await tester.pumpAndSettle();
+    expect(names(), ['다래', '고사리', '나리']);
+  });
+
   testWidgets('물주기는 해당 식물에서만 사라지고 화면을 유지해도 자정에 다시 표시된다', (tester) async {
     var now = DateTime(2026, 12, 31, 23, 59, 55);
     await tester.pumpWidget(

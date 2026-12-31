@@ -6,7 +6,9 @@ import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_view_data.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_list_provider.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_options_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
+import 'package:commonplant_frontend/features/place/presentation/widgets/place_plant_controls.dart';
 import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
 import 'package:commonplant_frontend/shared/widgets/common_watering_button.dart';
@@ -29,7 +31,10 @@ class PlacePlantList extends ConsumerWidget {
     final overview = ref.watch(
       placePlantOverviewProvider((placeId: placeId, plants: plants)),
     );
-    final rows = overview.rows;
+    final optionsProvider = placePlantOptionsProvider(placeId);
+    final options = ref.watch(optionsProvider);
+    final controller = ref.read(optionsProvider.notifier);
+    final rows = options.apply(overview.rows);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.x20,
@@ -39,9 +44,27 @@ class PlacePlantList extends ConsumerWidget {
       ),
       child: Column(
         children: [
-          _WateringSummary(total: rows.length, watered: overview.wateredCount),
+          _WateringSummary(
+            total: overview.rows.length,
+            watered: overview.wateredCount,
+          ),
+          if (overview.rows.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.x8),
+            PlacePlantControls(
+              options: options,
+              resultCount: rows.length,
+              onSort: controller.changeSort,
+              onFilter: controller.filterUnrecorded,
+            ),
+          ],
           const SizedBox(height: AppSpacing.x16),
-          if (rows.isEmpty)
+          if (rows.isEmpty && overview.rows.isNotEmpty) ...[
+            const Text('모든 식물에 물주기 기록이 있어요.'),
+            TextButton(
+              onPressed: () => controller.filterUnrecorded(false),
+              child: const Text('필터 해제'),
+            ),
+          ] else if (rows.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.x32),
               child: Text(

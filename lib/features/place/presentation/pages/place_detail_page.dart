@@ -12,6 +12,7 @@ import 'package:commonplant_frontend/features/place/presentation/models/place_de
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_view_data.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_view_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_exit_controller.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_options_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_detail_fab.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_detail_header.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_exit_dialog.dart';
@@ -60,6 +61,8 @@ class PlaceDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final request = (placeId: placeId, role: role);
+    // 재조회 도중 목록이 로딩 화면으로 바뀌어도 이 장소의 정렬과 필터를 유지한다.
+    ref.watch(placePlantOptionsProvider(placeId).notifier);
     final detailState = ref.watch(placeDetailViewProvider(request));
 
     final page = detailState.when(
