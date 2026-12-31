@@ -19,6 +19,14 @@ class AuthInterceptor extends Interceptor {
   final bool attachAccessToken;
   final Future<void> Function()? onSessionExpired;
   bool _expirationNotified = false;
+  Future<String?>? _pendingRead;
+
+  // 인터셉터는 세션별로 생성된다. 읽기가 끝나면 토큰을 보관하지 않는다.
+  Future<String?> _readAccessToken() {
+    return _pendingRead ??= _tokenStore.readAccessToken().whenComplete(() {
+      _pendingRead = null;
+    });
+  }
 
   @override
   void onRequest(
@@ -38,7 +46,7 @@ class AuthInterceptor extends Interceptor {
         );
       }
       final accessToken = attachAccessToken && !skipAccessToken
-          ? await _tokenStore.readAccessToken()
+          ? await _readAccessToken()
           : null;
       if (!isCurrentSession()) {
         handler.reject(_sessionChanged(options));
@@ -49,7 +57,11 @@ class AuthInterceptor extends Interceptor {
       }
       handler.next(options);
     } catch (error) {
-      handler.reject(DioException(requestOptions: options, error: error));
+      handler.reject(
+        isCurrentSession()
+            ? DioException(requestOptions: options, error: error)
+            : _sessionChanged(options),
+      );
     }
   }
 
