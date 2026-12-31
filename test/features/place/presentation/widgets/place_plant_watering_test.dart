@@ -17,12 +17,15 @@ void main() {
       _list(() => now, const [PlacePlant(id: 'a'), PlacePlant(id: 'b')]),
     );
     final button = find.byType(CommonWateringButton);
+    expect(find.text('전체 식물 2개'), findsOneWidget);
+    expect(find.text('오늘 물준 식물 0개'), findsOneWidget);
     expect(button, findsNWidgets(2));
     await tester.tap(button.first);
     await tester.pumpAndSettle();
 
     expect(find.text('오늘 물주기를 기록했어요.'), findsOneWidget);
     expect(find.text('2026.12.31'), findsOneWidget);
+    expect(find.text('오늘 물준 식물 1개'), findsOneWidget);
     expect(button, findsOneWidget);
     expect(
       find.descendant(of: find.byKey(const ValueKey('b')), matching: button),
@@ -32,6 +35,8 @@ void main() {
     now = DateTime(2027);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
+    expect(find.text('전체 식물 2개'), findsOneWidget);
+    expect(find.text('오늘 물준 식물 0개'), findsOneWidget);
     expect(button, findsNWidgets(2));
     expect(find.text('2026.12.31'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -68,6 +73,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('몬테'), findsWidgets);
     expect(button, findsNothing);
+  });
+
+  testWidgets('같은 장소에서 같은 식물은 한 번만 세고 날짜 없는 식물은 오늘 수에서 뺀다', (tester) async {
+    await tester.pumpWidget(
+      _list(() => DateTime(2026, 12, 31), const [
+        PlacePlant(id: 'a', lastWateredDate: '2026-12-31T03:30:00'),
+        PlacePlant(id: 'a', lastWateredDate: '2026-12-31'),
+        PlacePlant(id: 'b'),
+      ]),
+    );
+    expect(find.text('전체 식물 2개'), findsOneWidget);
+    expect(find.text('오늘 물준 식물 1개'), findsOneWidget);
+    expect(find.byType(CommonWateringButton), findsOneWidget);
   });
 
   testWidgets('서버의 오늘 물주기 기록만 버튼을 숨기고 등록일이나 어제 기록에는 표시한다', (tester) async {

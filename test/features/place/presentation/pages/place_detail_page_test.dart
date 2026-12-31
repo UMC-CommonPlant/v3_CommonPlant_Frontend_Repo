@@ -282,13 +282,29 @@ void main() {
     expect(find.text('2026.11.28'), findsOneWidget);
     expect(repository.fetchCalls, 1);
 
+    expect(find.text('오늘 물준 식물 0개'), findsOneWidget);
     repository.pendingSave.complete();
     await tester.pumpAndSettle();
 
     expect(find.text('2026.11.29'), findsOneWidget);
     expect(find.text('오늘 물주기를 기록했어요.'), findsOneWidget);
     expect(repository.fetchCalls, 2);
+    expect(find.text('오늘 물준 식물 1개'), findsOneWidget);
     expect(button, findsNothing);
+  });
+
+  testWidgets('물주기 저장 실패 시 현황을 올리지 않는다', (tester) async {
+    final repository = _WateringPlaceRepository();
+    await tester.pumpWidget(_wateringApp(repository));
+    await tester.pumpAndSettle();
+    final button = find.byType(CommonWateringButton);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    repository.pendingSave.completeError(StateError('저장 실패'));
+    await tester.pumpAndSettle();
+    expect(find.text('오늘 물준 식물 0개'), findsOneWidget);
+    expect(tester.widget<CommonWateringButton>(button).onPressed, isNotNull);
   });
 
   testWidgets('물주기는 선택한 카드만 잠그고 장소를 떠난 뒤에도 홈과 장소를 갱신한다', (tester) async {
@@ -356,6 +372,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('등록된 식물이 없어요'), findsOneWidget);
+    expect(find.text('전체 식물 0개'), findsOneWidget);
+    expect(find.text('오늘 물준 식물 0개'), findsOneWidget);
   });
 
   testWidgets('remote error 상태는 재시도 후 상세 정보를 표시한다', (tester) async {
