@@ -333,6 +333,7 @@ TEST-02-B의 backend/frontend/CI 준비 조건과 첫 read-only probe 범위는 
 #### GET `/users/{keyword}`
 
 - 사용자 이름 검색 API이다.
+- [#394](work-history/android-friend-qa-394.md)에서 이 경로의 HTTP 404 `U101`만 검색 결과 0건으로 해석한다. 내 정보·받은 초대 목록의 같은 오류는 유지한다.
 - Path parameter:
   - `keyword`: 검색 키워드, required
 - 성공 response: `UserListJsonResponse.result` -> `UserResponse[]`

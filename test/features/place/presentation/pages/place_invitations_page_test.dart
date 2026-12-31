@@ -192,7 +192,10 @@ void main() {
   testWidgets('원격 요청을 수락하는 동안 중복 action을 막고 성공 후 제거한다', (
     WidgetTester tester,
   ) async {
-    final dataSource = _InvitationDataSource(waitForDecision: true);
+    final dataSource = _InvitationDataSource(
+      waitForDecision: true,
+      senderImageUrl: 'images/user/profile.png',
+    );
 
     await _pumpPage(
       tester,
@@ -206,6 +209,16 @@ void main() {
       ),
     );
 
+    expect(
+      find.image(const AssetImage(AppImageAssets.leafAvatarPlaceholder)),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Image && widget.image is NetworkImage,
+      ),
+      findsNothing,
+    );
     await tester.tap(find.bySemanticsLabel('거실 정원 확인'));
     await tester.pump();
 
@@ -288,10 +301,12 @@ Future<void> _pumpPage(
 
 class _InvitationDataSource extends FriendRemoteDataSource {
   _InvitationDataSource({
+    this.senderImageUrl,
     this.waitForDecision = false,
     this.shouldFailDecision = false,
   }) : super(Dio());
 
+  final String? senderImageUrl;
   final bool waitForDecision;
   final bool shouldFailDecision;
   final Completer<void> _decisionCompleter = Completer<void>();
@@ -309,7 +324,7 @@ class _InvitationDataSource extends FriendRemoteDataSource {
                 {
                   'friendId': 41,
                   'senderName': '커먼맘',
-                  'senderImgUrl': null,
+                  'senderImgUrl': senderImageUrl,
                   'placeCode': 'place-code',
                   'placeName': '거실 정원',
                   'placeAddress': '서울시 노원구',
