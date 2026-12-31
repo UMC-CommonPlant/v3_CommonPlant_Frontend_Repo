@@ -318,6 +318,13 @@ void main() {
   });
 
   testWidgets('가려진 장소 편집의 저장 후 같은 장소 편집을 열면 최신 대표 사진을 보호한다', (tester) async {
+    const photo = NetworkImage('https://example.invalid/new.png');
+    final image = (await tester.runAsync(() => createTestImage(cache: false)))!;
+    imageCache.putIfAbsent(
+      photo,
+      () => OneFrameImageStreamCompleter(Future.value(ImageInfo(image: image))),
+    );
+    addTearDown(() => imageCache.evict(photo));
     final saved = Completer<PlaceSummary>();
     final repository = _EditablePlaceRepository(
       const PlaceSummary(id: 'place-1', name: '거실', address: '서울시 성북구'),
@@ -351,6 +358,16 @@ void main() {
     expect(find.text(placeFormImagePreservationMessage), findsOneWidget);
     expect(repository.updateCalls, 1);
     expect(repository.fetchCalls, 2);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('알림 상세'), findsOneWidget);
+    unawaited(router.push<void>('/places/place-1/edit'));
+    await tester.pumpAndSettle();
+    expect(find.text('이름만 변경'), findsNothing);
+    expect(find.text('서버의 이름'), findsOneWidget);
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    expect(repository.updateCalls, 1);
+    expect(repository.fetchCalls, 3);
   });
 
   testWidgets('remote 장소 검증 오류를 폼 필드에 표시하고 원격 상세 메시지는 숨긴다', (tester) async {

@@ -24,12 +24,12 @@ class SubmissionRoute {
       identical(_session, _ref.read(userDataSessionProvider)) &&
       _route?.isActive != false;
 
-  /// [onReopen]은 이미 열려 있던 같은 편집 화면도 한 번 갱신한다.
-  /// [onNewDraft]는 응답 이후 같은 경로를 다시 열 때마다 호출한다.
+  /// [onReopen]은 같은 경로로 새 페이지를 열 때 한 번씩 실행한다.
+  /// 이미 저장을 기다리는 폼은 [includeAlreadyOpen]으로 갱신 대상에서 뺄 수 있다.
   Future<bool> canPresent({
     String? allowedPath,
     VoidCallback? onReopen,
-    VoidCallback? onNewDraft,
+    bool includeAlreadyOpen = true,
   }) async {
     if (!_active) return false;
     final route = _route;
@@ -47,14 +47,16 @@ class SubmissionRoute {
         router.state.uri == page.uri || router.state.uri.path == allowedPath;
 
     if (!covered()) return canResume();
-    // 가려진 편집이 아직 구독 중일 때 같은 대상을 새로 열면 저장 전 초안을 재사용하지 않는다.
+    // 같은 페이지가 알림 등에 가렸다 돌아올 때는 작성 중인 초안을 유지한다.
+    final visited = <ValueKey<String>>{};
     void refreshReopenedPage({bool initial = false}) {
-      if (_active &&
-          router.state.pageKey != page.pageKey &&
-          router.state.uri == page.uri) {
-        onReopen?.call();
-        onReopen = null;
-        if (!initial) onNewDraft?.call();
+      if (onReopen == null || !_active) return;
+      final next = router.state;
+      if (next.pageKey != page.pageKey &&
+          next.uri == page.uri &&
+          visited.add(next.pageKey) &&
+          (!initial || includeAlreadyOpen)) {
+        onReopen();
       }
     }
 

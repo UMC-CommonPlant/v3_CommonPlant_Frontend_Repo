@@ -37,7 +37,8 @@ class MemoWritePage extends ConsumerWidget {
     final didSubmit = await ref.read(provider.notifier).submit();
     if (didSubmit) {
       final returned = await submission.canPresent(
-        onNewDraft: () => ref.read(provider.notifier).reopenAfterSave(),
+        includeAlreadyOpen: false,
+        onReopen: () => ref.read(provider.notifier).reopenAfterSave(),
       );
       // 새 초안이 기존 성공 상태를 대체해도 저장을 마친 원래 폼은 닫는다.
       if (returned &&
@@ -96,6 +97,8 @@ class MemoWritePage extends ConsumerWidget {
         context.mounted &&
         identical(session, ref.read(userDataSessionProvider)) &&
         ModalRoute.isCurrentOf(context) == true) {
+      // 아래에 같은 대상의 완료된 폼이 남아 있어도 폐기한 글과 첨부를 지운다.
+      ref.invalidate(memoWriteControllerProvider(_target));
       _leave(context);
     }
   }

@@ -145,6 +145,9 @@ void main() {
           overrides: [
             authenticatedUserDataSession,
             useRemoteApiProvider.overrideWithValue(true),
+            imageSelectionGatewayProvider.overrideWithValue(
+              FakeImageSelectionGateway(() async => testSelectedImage()),
+            ),
             memoRepositoryProvider.overrideWithValue(
               MemoRepositoryImpl(source),
             ),
@@ -218,6 +221,22 @@ void main() {
         await tester.tap(find.text('작성하기'));
         await tester.pumpAndSettle();
         expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+        await tester.enterText(field, '버릴 기록');
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+        await tester.tap(find.bySemanticsLabel('사진 추가'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('첨부 사진 삭제'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('나가기'));
+        await tester.pumpAndSettle();
+        expect(router.state.uri.path, detail);
+        await tester.tap(find.text('작성하기'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+        expect(find.byTooltip('첨부 사진 삭제'), findsNothing);
+        expect(source.uploads, isEmpty);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(router.state.uri.path, detail);
