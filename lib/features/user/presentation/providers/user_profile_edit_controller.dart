@@ -70,9 +70,7 @@ class UserProfileEditController extends Notifier<UserProfileEditState> {
       }
     } catch (error) {
       if (!isCurrent()) return null;
-      final message = error is ImageSelectionException
-          ? error.message
-          : imageSelectionFailureMessage;
+      final message = imageSelectionUserMessage(error);
       state = state.copyWith(submitState: FormSubmitState.failure(message));
       return message;
     } finally {

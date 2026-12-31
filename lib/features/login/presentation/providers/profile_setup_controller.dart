@@ -95,9 +95,7 @@ class ProfileSetupController extends Notifier<ProfileSetupState> {
       }
     } catch (error) {
       if (!isCurrent()) return null;
-      final message = error is ImageSelectionException
-          ? error.message
-          : imageSelectionFailureMessage;
+      final message = imageSelectionUserMessage(error);
       state = state.copyWith(errorMessage: message);
       return message;
     } finally {

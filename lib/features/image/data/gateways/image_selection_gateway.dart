@@ -19,6 +19,11 @@ class ImageSelectionException implements Exception {
   final String message;
 }
 
+String imageSelectionUserMessage(Object error) =>
+    error is ImageSelectionException
+    ? error.message
+    : imageSelectionFailureMessage;
+
 class ImageSelectionGateway {
   ImageSelectionGateway({ImagePicker? picker})
     : _picker = picker ?? ImagePicker();

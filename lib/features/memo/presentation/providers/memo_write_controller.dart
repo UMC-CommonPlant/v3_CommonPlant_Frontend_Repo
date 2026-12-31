@@ -83,9 +83,7 @@ class MemoWriteController extends Notifier<MemoWriteState> {
       }
     } catch (error) {
       if (!isCurrentUserDataSession(requestRef, session)) return null;
-      return error is ImageSelectionException
-          ? error.message
-          : imageSelectionFailureMessage;
+      return imageSelectionUserMessage(error);
     } finally {
       if (isCurrentUserDataSession(requestRef, session)) {
         state = state.copyWith(isPicking: false);
