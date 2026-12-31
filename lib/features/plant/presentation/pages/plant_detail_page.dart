@@ -100,7 +100,11 @@ class PlantDetailPage extends ConsumerWidget {
   ) async {
     final didDelete = await ref
         .read(plantDeleteControllerProvider.notifier)
-        .delete(plantId: plantId, placeCode: placeCode);
+        .delete(
+          plantId: plantId,
+          placeCode: placeCode,
+          detailClosed: ModalRoute.of(context)?.completed,
+        );
 
     if (!context.mounted) {
       return;

@@ -353,7 +353,12 @@ void main() {
         server.registrationFailure = null;
         if (rejectsNickname) {
           expect(find.text(nicknameError).hitTestable(), findsOneWidget);
-          await tester.enterText(find.byType(TextField), '초록');
+          final nickname = find.byType(TextField);
+          await tester.ensureVisible(nickname);
+          await tester.tap(nickname);
+          await tester.pumpAndSettle();
+          await tester.enterText(nickname, '초록');
+          expect(tester.widget<TextField>(nickname).controller!.text, '초록');
           await tester.tapAt(const Offset(24, 24));
           await tester.pumpAndSettle();
           expect(find.text(nicknameError), findsNothing);
@@ -640,7 +645,10 @@ void main() {
         expect(find.text('데이터를 불러오지 못했어요'), findsNothing);
         expect(find.text('사용자 정보를 불러오지 못했어요'), findsNothing);
         expect(find.text('로그아웃'), findsNothing);
-        expect(server.refreshCalls, 1);
+        // 실기기에서는 pump와 동시에 실행되는 HTTP 콜백 밖에서 검증한다.
+        expect(server.refreshRequests, [
+          {'refreshToken': 'saved-refresh'},
+        ]);
         expect(store.saveCalls, 0);
         response.complete(
           ResponseBody.fromString(
@@ -805,7 +813,7 @@ class _AuthAdapter implements HttpClientAdapter {
   final registrationImages = <bool>[];
   Object? get registration => registrations.last;
   FutureOr<ResponseBody>? registrationFailure;
-  int refreshCalls = 0;
+  final refreshRequests = <Object?>[];
   int accountDeletionCalls = 0;
   final withdrawalRequests = <String>[];
   Future<ResponseBody> Function(int attempt)? accountDeletionResponse;
@@ -828,8 +836,7 @@ class _AuthAdapter implements HttpClientAdapter {
       return accountDeletionResponse!(accountDeletionCalls);
     }
     if (options.path == '/auth/refresh') {
-      refreshCalls++;
-      expect(options.data, {'refreshToken': 'saved-refresh'});
+      refreshRequests.add(options.data);
       return refreshResponse!.future;
     }
     Object? body;

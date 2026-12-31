@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_list_provider.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
@@ -313,7 +314,7 @@ void main() {
 
   for (final fails in [false, true]) {
     testWidgets(
-      '식물 삭제 중 화면 이탈을 막고 ${fails ? '실패하면 메뉴와 뒤로가기를 복구한다' : '성공하면 홈으로 이동한다'}',
+      '식물 삭제 중 화면 이탈을 막고 ${fails ? '실패하면 메뉴와 뒤로가기를 복구한다' : '성공하면 상세 재조회 없이 홈으로 이동한다'}',
       (tester) async {
         final repository = _DeletablePlantRepository(
           const PlantDetail(
@@ -326,6 +327,7 @@ void main() {
         await tester.pumpWidget(_remotePlantDetailApp(repository));
         await tester.pumpAndSettle();
 
+        expect(repository.detailFetchCalls, 1);
         await tester.ensureVisible(find.text('작성하기'));
         await tester.pumpAndSettle();
         final back = tester.getCenter(find.byIcon(Icons.arrow_back_ios_new));
@@ -359,6 +361,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.bySemanticsLabel('식물 삭제 중'), findsNothing);
           expect(find.text('식물 삭제에 실패했어요'), findsOneWidget);
+          expect(find.text('필로덴드론'), findsOneWidget);
           expect(find.byTooltip('식물 상세 메뉴').hitTestable(), findsOneWidget);
           await tester.tap(find.byIcon(Icons.arrow_back_ios_new));
         } else {
@@ -367,6 +370,15 @@ void main() {
         await tester.pumpAndSettle();
         expect(repository.deleteCalls, 1);
         expect(find.text('홈'), findsOneWidget);
+        expect(repository.detailFetchCalls, 1);
+
+        // 같은 경로를 직접 다시 열 때는 삭제가 성공한 경우에만 이전 캐시를 버린다.
+        GoRouter.of(
+          tester.element(find.text('홈')),
+        ).push('/plants/plant-remote');
+        await tester.pumpAndSettle();
+        expect(repository.detailFetchCalls, fails ? 1 : 2);
+        expect(find.text('필로덴드론'), fails ? findsOneWidget : findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
@@ -483,12 +495,18 @@ class _DeletablePlantRepository extends Fake implements PlantRepository {
 
   final PlantDetail detail;
   final barrier = Completer<void>();
+  bool deleted = false;
+  int detailFetchCalls = 0;
   int deleteCalls = 0;
   String? latestDeletedPlantId;
   String? latestDeletedPlaceCode;
 
   @override
   Future<PlantDetail> fetchPlant({required String plantId}) async {
+    detailFetchCalls++;
+    if (deleted) {
+      throw const ApiException(message: '삭제된 식물', statusCode: 404);
+    }
     return detail;
   }
 
@@ -501,5 +519,6 @@ class _DeletablePlantRepository extends Fake implements PlantRepository {
     latestDeletedPlantId = plantId;
     latestDeletedPlaceCode = placeCode;
     await barrier.future;
+    deleted = true;
   }
 }
