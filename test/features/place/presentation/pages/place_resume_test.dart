@@ -6,6 +6,9 @@ import 'package:commonplant_frontend/features/place/domain/repositories/place_re
 import 'package:commonplant_frontend/features/place/place_repository_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/pages/place_detail_page.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
+import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
+import 'package:commonplant_frontend/features/plant/presentation/providers/plant_detail_remote_provider.dart';
+import 'package:commonplant_frontend/features/plant/presentation/providers/plant_form_edit_provider.dart';
 import 'package:commonplant_frontend/shared/widgets/common_watering_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -57,6 +60,70 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.calls, 3);
     expect(find.text('새 멤버'), findsOneWidget);
+  });
+
+  testWidgets('복귀한 장소의 식물만 다음 상세·편집 진입 시 최신 기록과 사진을 확인한다', (tester) async {
+    final repository = _PlaceRepository();
+    var detailReads = 0;
+    var editReads = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          placeRepositoryProvider.overrideWithValue(repository),
+          remotePlantDetailProvider.overrideWith((ref, id) async {
+            detailReads++;
+            return PlantDetail(
+              id: id,
+              name: '잎',
+              lastWateredDate: repository.calls == 1 ? null : '2026-12-31',
+            );
+          }),
+          remotePlantEditInfoProvider.overrideWith((ref, id) async {
+            editReads++;
+            return PlantEditInfo(
+              name: '잎',
+              imageKey: repository.calls == 1 ? 'before' : 'after',
+            );
+          }),
+        ],
+        child: const MaterialApp(home: PlaceDetailPage(placeId: 'shared')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PlaceDetailPage)),
+    );
+    for (final id in ['1', 'other']) {
+      expect(
+        (await container.read(
+          remotePlantDetailProvider(id).future,
+        )).lastWateredDate,
+        isNull,
+      );
+      expect(
+        (await container.read(remotePlantEditInfoProvider(id).future)).imageKey,
+        'before',
+      );
+    }
+    await resumeFromBackground(tester);
+    repository.refresh.complete(_updated);
+    await tester.pumpAndSettle();
+    expect([detailReads, editReads], [2, 2]);
+    expect(
+      (await container.read(
+        remotePlantDetailProvider('1').future,
+      )).lastWateredDate,
+      '2026-12-31',
+    );
+    expect(
+      (await container.read(remotePlantEditInfoProvider('1').future)).imageKey,
+      'after',
+    );
+    await container.read(remotePlantDetailProvider('other').future);
+    await container.read(remotePlantEditInfoProvider('other').future);
+    expect([detailReads, editReads], [3, 3]);
   });
 
   testWidgets('다른 화면 아래에 남은 장소는 앱 복귀 시 재조회하지 않는다', (tester) async {

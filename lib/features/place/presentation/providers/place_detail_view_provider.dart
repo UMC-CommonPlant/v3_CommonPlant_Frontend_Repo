@@ -6,6 +6,8 @@ import 'package:commonplant_frontend/features/place/presentation/models/place_de
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_view_data.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_remote_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_exit_controller.dart';
+import 'package:commonplant_frontend/features/plant/presentation/providers/plant_detail_remote_provider.dart';
+import 'package:commonplant_frontend/features/plant/presentation/providers/plant_form_edit_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_list_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -67,5 +69,16 @@ void refreshPlaceOnResume(WidgetRef ref, String placeId) {
     return;
   }
   final detail = placeDetailProvider(placeId);
-  if (!ref.read(detail).isLoading) ref.invalidate(detail);
+  final current = ref.read(detail);
+  if (current.isLoading) return;
+
+  // 이전에 열어 본 식물의 수정 초안이 다른 멤버의 사진과 날짜를 덮어쓰지 않게 한다.
+  // 상세와 수정 정보는 다시 진입할 때 읽고, 다른 장소의 캐시는 유지한다.
+  if (current.asData?.value case final cached?) {
+    for (final plant in cached.plants) {
+      ref.invalidate(remotePlantDetailProvider(plant.id));
+      ref.invalidate(remotePlantEditInfoProvider(plant.id));
+    }
+  }
+  ref.invalidate(detail);
 }
