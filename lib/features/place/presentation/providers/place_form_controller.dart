@@ -175,7 +175,7 @@ class PlaceFormController extends Notifier<PlaceFormState> {
     ref.invalidate(placeSummaryProvider(placeId));
   }
 
-  Future<PlaceFormSubmitResult?> submit() async {
+  Future<PlaceFormSubmitResult?> submit({bool closeOnSuccess = false}) async {
     if (!state.canSubmit) {
       return null;
     }
@@ -197,7 +197,8 @@ class PlaceFormController extends Notifier<PlaceFormState> {
         ref.invalidate(userPlaceSummariesProvider);
         if (isEdit) {
           ref.invalidate(placeDetailProvider(placeId!));
-          ref.invalidate(placeSummaryProvider(placeId!));
+          // 편집 전용 정보는 폼을 닫고 다시 열 때 자동으로 재조회한다.
+          if (!closeOnSuccess) ref.invalidate(placeSummaryProvider(placeId!));
         }
       }
 

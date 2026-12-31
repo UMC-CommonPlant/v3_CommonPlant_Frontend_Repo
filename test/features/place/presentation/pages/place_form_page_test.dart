@@ -122,6 +122,7 @@ void main() {
       )..updateResponse = response;
       await tester.pumpWidget(_remotePlaceEditApp(repository));
       await tester.pumpAndSettle();
+      final initialFetches = repository.fetchCalls;
 
       await tester.enterText(find.byType(TextField), '첫 제출');
       await tester.pump();
@@ -150,6 +151,26 @@ void main() {
       expect(repository.updateCalls, 1);
       expect(find.text('홈'), findsOneWidget);
       expect(find.byType(PlaceFormPage), findsNothing);
+      expect(tester.takeException(), isNull);
+      final fetchesAfterSave = repository.fetchCalls;
+
+      repository.summary = const PlaceSummary(
+        id: 'place-1',
+        name: '최신 정원',
+        address: '서울시 성북구',
+      );
+      GoRouter.of(tester.element(find.text('홈'))).go('/places/place-1/edit');
+      await tester.pumpAndSettle();
+
+      expect(
+        [initialFetches, fetchesAfterSave, repository.fetchCalls],
+        [1, 1, 2],
+        reason: '수정 화면을 닫을 때는 재조회하지 않고 다시 열 때 최신 값을 한 번 조회한다.',
+      );
+      expect(repository.updateCalls, 1);
+      expect(find.text('최신 정원'), findsOneWidget);
+      expect(find.text('다음 제출'), findsNothing);
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
       expect(tester.takeException(), isNull);
     });
   }
@@ -347,9 +368,10 @@ class _PendingPlaceRepository extends Fake implements PlaceRepository {
 class _EditablePlaceRepository extends Fake implements PlaceRepository {
   _EditablePlaceRepository(this.summary);
 
-  final PlaceSummary summary;
+  PlaceSummary summary;
   Completer<PlaceSummary>? updateResponse;
   Object? updateError;
+  int fetchCalls = 0;
   int updateCalls = 0;
   String? latestUpdateCode;
   String? latestUpdateName;
@@ -357,6 +379,7 @@ class _EditablePlaceRepository extends Fake implements PlaceRepository {
 
   @override
   Future<PlaceSummary> fetchPlace(String code) async {
+    fetchCalls++;
     return summary;
   }
 
