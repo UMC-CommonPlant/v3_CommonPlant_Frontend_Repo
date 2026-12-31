@@ -3,14 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('SendFriendRequest', () {
-    test('receiverName 배열과 placeCode를 JSON으로 직렬화한다', () {
+    test('receiverNanoId 배열과 placeCode를 JSON으로 직렬화한다', () {
       final request = SendFriendRequest(
-        receiverNames: const ['커먼2', '커먼3'],
+        receiverNanoIds: const ['nano-2', 'nano-3'],
         placeCode: 'aBcDeF',
       );
 
       expect(request.toJson(), {
-        'receiverName': ['커먼2', '커먼3'],
+        'receiverNanoId': ['nano-2', 'nano-3'],
         'placeCode': 'aBcDeF',
       });
     });

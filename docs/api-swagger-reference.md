@@ -26,8 +26,9 @@
 - OpenAPI 버전: `3.1.0`
 - API title: `Common Plant API Document`
 - 서버 base path: `/api/v1`
-- 최신 endpoint inventory: 2026-11-15 공개 OpenAPI HTTP 200, 22 paths, 30 operations. 2026-11-05 기록과 수치가 같다.
-- 최신 소스 대조: backend `develop` `03ece0e`. 아래 과거 날짜의 확인 기록은 당시 계약이며, 현행 계약은 최신 변경 요약을 우선한다. 실제 인증 응답·서버 쓰기는 이번 확인에 포함하지 않았다.
+- Friend 재확인: 2026-12-29 dev OpenAPI와 backend develop `0b74b32`에서 [수신자 nanoId 전송과 받은 요청 삭제](work-history/friend-invite-contract-277.md)를 확인했다. 아래 전체 대조 이후 Friend만 갱신했다.
+- 전체 endpoint inventory: 2026-11-15 공개 OpenAPI HTTP 200, 22 paths, 30 operations. 2026-11-05 기록과 수치가 같다.
+- 전체 소스 대조: backend `develop` `03ece0e`. 아래 과거 날짜의 확인 기록은 당시 계약이며, 현행 계약은 최신 변경 요약을 우선한다. 실제 인증 응답·서버 쓰기는 이번 확인에 포함하지 않았다.
 - 기존 문서 비교 기준: `docs/api-swagger-summary-43` 브랜치의 `docs/api-swagger-reference.md` 확인일 2026-05-20
 - 최초 코드 비교 기준: `feature/api-integration-45` 브랜치의 API 계층. 현재 화면·계층 대조 기준은 PR #276 병합 커밋 `5426768`이다.
 - 백엔드 소스 비교 기준: `UMC-CommonPlant/v3_CommonPlant_Backend_Repo` main `7d572cbcabc81a65926738b2a09e8479d0bd0c79`
@@ -203,6 +204,7 @@ TEST-02-B의 backend/frontend/CI 준비 조건과 첫 read-only probe 범위는 
 | Friend | POST | `/friends/request` | 없음 | 필요 | 없음 |
 | Friend | POST | `/friends/accept` | 없음 | 필요 | 없음 |
 | Friend | POST | `/friends/decline` | 없음 | 필요 | 없음 |
+| Friend | DELETE | `/friends/request/{friendId}` | 받은 요청 삭제 | 필요 | Swagger 없음, source result null |
 | Plant | GET | `/plants` | 내 식물 목록 조회 | 필요 | `PlantListJsonResponse` |
 | Plant | POST | `/plants` | 식물 생성 | 필요 | `CreateJsonResponse` |
 | Plant | GET | `/plants/{plantId}` | 식물 상세 조회 | 필요 | `DetailJsonResponse` |
@@ -331,6 +333,7 @@ TEST-02-B의 backend/frontend/CI 준비 조건과 첫 read-only probe 범위는 
 #### GET `/users/{keyword}`
 
 - 사용자 이름 검색 API이다.
+- [#394](work-history/android-friend-qa-394.md)에서 이 경로의 HTTP 404 `U101`만 검색 결과 0건으로 해석한다. 내 정보·받은 초대 목록의 같은 오류는 유지한다.
 - Path parameter:
   - `keyword`: 검색 키워드, required
 - 성공 response: `UserListJsonResponse.result` -> `UserResponse[]`
@@ -465,18 +468,24 @@ TEST-02-B의 backend/frontend/CI 준비 조건과 첫 read-only probe 범위는 
   - `friendId`: 친구 요청 PK
   - `senderName`, `senderImgUrl`
   - `placeCode`, `placeName`, `placeAddress`
-  - `status`
+  - `status` (수신자의 PENDING 요청만 반환)
 
 #### POST `/friends/request`
 
 - Content-Type: `application/json;charset=UTF-8`
 - Request schema: `sendFriendReq`
 - Request properties:
-  - `receiverName`: string array
+  - `receiverNanoId`: `GET /users/{keyword}` 결과의 문자열 `id` 배열
   - `placeCode`: string
 - live Swagger 성공 response 설명은 `OK`이고 response schema는 없다.
 - 백엔드 source의 result는 `{ placeCode, receiverList }`이다.
-- 현재 Service는 `receiverName`을 표시 이름 부분 검색에 넣고 첫 결과를 사용하므로 중복 이름 오매칭 위험이 있다.
+- 서비스가 수신자 전원을 검증하고 하나의 트랜잭션에서 저장한다. `receiverList`는 입력받은 nanoId 배열이다.
+- F202(409) 이미 참여한 사용자, F203(403) 발신자가 멤버가 아님, F204(400) 수신자 누락, F205(400) 장소 코드 누락을 구분한다.
+
+#### DELETE `/friends/request/{friendId}`
+
+- 수신자만 삭제할 수 있다. 요청 PK를 int64 경로 값으로 전달하고 본문은 보내지 않는다. 성공 result는 null이다.
+- 수락·거절·삭제 시 본인의 요청을 찾지 못하면 F201(404)을 반환한다.
 
 #### POST `/friends/accept`
 
@@ -671,9 +680,9 @@ Swagger는 성공 본문 schema를 제공하지 않는다. 백엔드 `03ece0e`�
 | 마이페이지·회원 정보 수정 | `/me`, `/me/edit` | `GET/PUT/DELETE /users` | #237에서 조회·이름 수정·회원 탈퇴 화면 흐름 연결, 실제 image picker는 별도 정책 필요 |
 | 장소 등록 | `/places/new` | `POST /place/create` | #243에서 생성 result code와 친구 추가 route 문맥 연결 |
 | 친구 추가 | `/places/new/friends` | `GET /users/{keyword}` | 사용자 이름 검색 DTO 반영 가능 |
-| 친구 추가 | `/places/new/friends` | `POST /friends/request` | #243에서 선택 이름·place code submit 연결, 표시 이름 오매칭 위험은 별도 등록 |
+| 친구 추가 | `/places/new/friends` | `POST /friends/request` | #277에서 선택한 nanoId 배열과 장소 코드 전송 |
 | 장소 친구 요청 | `/places/invitations` | `GET /friends/requests` | #241에서 `requests[]` typed mapper와 화면 상태 연결 |
-| 장소 친구 요청 | `/places/invitations` | `POST /friends/accept`, `POST /friends/decline` | #241에서 요청 PK submit·목록 갱신 연결 |
+| 장소 친구 요청 | `/places/invitations` | `POST /friends/accept`, `DELETE /friends/request/{friendId}` | #277 수락·삭제 후 목록 갱신 |
 | 장소 상세 | `/places/:placeId` | `GET /place/{code}` | #239에서 장소·owner·멤버·식물 실데이터 연결 |
 | 친구 관리 | `/places/:placeId/friends` | `GET /place/{code}/members`, `PUT /place/{code}/owner/{targetNanoId}` | #277 실제 ID·팀짱 표시·위임 확인/제출/재조회 연결 |
 | 장소 수정 | `/places/:placeId/edit` | `PUT /place/update/{code}` | #243에서 수정 result를 typed 장소 요약으로 연결, image key 조회는 별도 확인 필요 |
@@ -749,13 +758,12 @@ refresh는 2026-11-03 `POST /auth/refresh` 배포를 확인했다. 아직 Swagge
 - 반영: #243에서 `POST /place/create`의 result 문자열을 place code로 파싱하고 친구 추가 route에 전달한다.
 - 반영: #243에서 `PUT /place/update/{code}`의 result를 typed `PlaceSummary`로 파싱한다.
 - 반영: #245에서 `GET /place/{code}/members`의 result 배열을 `PlaceMember`로 파싱하고 친구 관리 조회·검색에 연결했다. #277은 실제 nanoId·owner 검증과 팀짱 위임·탈퇴를 연결한다. 멤버 추가·제거는 미제공 계약이다.
-- 유지: #277에서 Place 멤버 ID·팀짱 위임·탈퇴를 연결했지만 Friend 고유 대상·부분 결과 계약은 여전히 없다. `receiverId` 같은 미제공 필드, 임시 멤버 key, 표시 이름 검색 첫 항목을 새 원격 쓰기 계약으로 사용하지 않는다.
 - 반영: #241에서 `GET /friends/requests`를 typed `FriendInvitation` 목록으로 파싱하고 Home 요청 수와 장소 친구 요청 화면에 연결했다.
-- 반영: #241에서 `POST /friends/accept`, `POST /friends/decline`을 항목별 submit 상태와 목록 invalidate 정책에 연결했다.
+- 반영: #277에서 삭제 버튼을 DELETE에 연결했다. 거절 API는 데이터 계층에 유지한다.
 - 반영: `POST /plants`와 `PUT /plants/{plantId}`는 optional `image` part를 datasource/repository 경계에서 전달할 수 있도록 보강했다.
 - 반영: #285에서 Auth login DTO는 실제 응답 `isNewUser`로 분기하고 `newUser`는 배포
   호환 입력으로만 허용한다. #293은 JSON bool과 비어 있지 않은 문자열 token을 검증한다. 결과 타입과 중복되는 boolean은 보존하지 않는다.
-- 반영: #243에서 Friend 신규 요청을 화면 submit까지 연결했다. 표시 이름 중복 오매칭과 대상별 결과 미검증 위험은 `docs/accepted-implementation-risks.md`에서 수용 상태로 추적한다.
+- 반영: #277에서 친구 초대를 고유 ID로 전환했다. 재시도 위험은 [위험 등록부](accepted-implementation-risks.md)에서 추적한다.
 - 반영: #323에서 독립 이미지 조회·업로드·교체 응답을 `ImageRepository`의 `ImageInfo`로 변환한다. 삭제는 완료 여부만 사용한다.
 
 ### Image 화면 연결 판단
@@ -792,7 +800,7 @@ Place/Plant 수정 요청의 `imageKey`는 단순 optional 장식 필드가 아�
 | Auth | 로그인 실제 응답 `isNewUser`와 OpenAPI schema `newUser` 불일치, Apple verifier 누락 | #285 호환 파싱 적용, backend #152 배포 전 Apple 실제 로그인 Blocked |
 | 공통 Multipart | JSON part의 `Content-Type: application/json` 필요 여부 | Auth/Place/Plant/User multipart 전송 정책 정합성 |
 | Place | 멤버 추가·제거와 상세 schema, 실제 인증 응답 QA | #277에서 실제 ID·팀짱 위임·탈퇴 연결, 미제공 관리 계약은 backend #150 후속 |
-| Friend | 고유 대상 request, 사용자 검색 정책, 다중 대상 원자성·부분 결과·멱등 | #277은 backend #150 전까지 이름 기반 위험 수용 경계를 확장하지 않음 |
+| Friend | 사용자 검색 정책과 중복 요청 처리 | #277에서 고유 ID 전송 연결, 재시도 규칙 확인 필요 |
 | Image | `/s3/images` 성공 응답의 Swagger schema와 실제 응답, 장소 이미지 key 조회·동시 수정 보호 | #323에서 소스 기반으로 응답 파싱. 실제 계정 QA와 장소 이미지 보존 계약은 후속 |
 | Error | live/backend source와 dev 배포의 실제 인증 쓰기 오류 일치 여부 | #275 공통 사용자 메시지와 field error 매핑 완료, 원격 validation smoke 보류 |
 | Token | TTL 근거 불일치, 동시 갱신·원요청 재시도·서버 폐기 정책 | #311 초기 refresh-only 복원은 연결, 자동 401 재시도·서버 logout 제외 |

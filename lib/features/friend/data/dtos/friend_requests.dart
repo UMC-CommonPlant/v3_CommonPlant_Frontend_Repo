@@ -1,14 +1,14 @@
 class SendFriendRequest {
   const SendFriendRequest({
-    required this.receiverNames,
+    required this.receiverNanoIds,
     required this.placeCode,
   });
 
-  final List<String> receiverNames;
+  final List<String> receiverNanoIds;
   final String placeCode;
 
   Map<String, Object?> toJson() {
-    return {'receiverName': receiverNames, 'placeCode': placeCode};
+    return {'receiverNanoId': receiverNanoIds, 'placeCode': placeCode};
   }
 }
 
