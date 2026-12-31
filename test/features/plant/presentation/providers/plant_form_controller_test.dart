@@ -513,6 +513,61 @@ void main() {
       ]);
     });
 
+    for (final changeName in [true, false]) {
+      final field = changeName ? '애칭' : '마지막 물 준 날짜';
+      test('식물 저장 중 $field 변경 후 도착한 400은 그대로인 필드에만 표시한다', () async {
+        final barrier = Completer<void>();
+        final repository = _RecordingPlantRepository()..writeBarrier = barrier;
+        final container = await _openPhotoEdit(repository);
+        final controller = container.read(_photoEdit.notifier);
+        controller.updateName('첫 애칭');
+        final pending = controller.submit();
+        if (changeName) {
+          controller.updateName('새 애칭');
+        } else {
+          controller.updateLastWateredDate(DateTime(2026, 5, 26));
+        }
+        expect(container.read(_photoEdit).canSubmit, isFalse);
+        expect(repository.latestUpdateNickname, '첫 애칭');
+        expect(repository.latestUpdateLastWateredDate, '2026-05-25');
+        barrier.completeError(
+          const ApiException(
+            message: 'validation failed',
+            kind: ApiFailureKind.validation,
+            statusCode: 400,
+            fieldErrors: [
+              ApiFieldError(field: 'request.nickname', reason: '애칭 오류'),
+              ApiFieldError(field: 'lastWateredDate', reason: '날짜 오류'),
+            ],
+          ),
+        );
+        expect(await pending, isNull);
+
+        final failed = container.read(_photoEdit);
+        expect(failed.isSubmitting, isFalse);
+        expect(failed.currentName, changeName ? '새 애칭' : '첫 애칭');
+        expect(
+          failed.currentLastWateredDate,
+          changeName ? '2026-05-25' : '2026-05-26',
+        );
+        expect(failed.submitState.errorMessage, '입력 내용을 확인해 주세요.');
+        expect(failed.nameErrorMessage, changeName ? null : '애칭 오류');
+        expect(failed.lastWateredDateErrorMessage, changeName ? '날짜 오류' : null);
+
+        repository.writeBarrier = null;
+        if (changeName) {
+          controller.updateLastWateredDate(DateTime(2026, 5, 26));
+        } else {
+          controller.updateName('새 애칭');
+        }
+        expect(container.read(_photoEdit).canSubmit, isTrue);
+        expect(await controller.submit(), isNotNull);
+        expect(repository.updateCalls, 2);
+        expect(repository.latestUpdateNickname, '새 애칭');
+        expect(repository.latestUpdateLastWateredDate, '2026-05-26');
+      });
+    }
+
     test('수정을 취소한 동안 공동 관리자가 추가한 첫 사진과 물주기 날짜를 재진입 후 보존한다', () async {
       final repository = _RecordingPlantRepository();
       final container = ProviderContainer.test(

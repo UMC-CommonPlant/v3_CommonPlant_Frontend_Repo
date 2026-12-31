@@ -185,6 +185,7 @@ class PlaceFormController extends Notifier<PlaceFormState> {
     final isRemote = ref.read(useRemoteApiProvider);
     if (isRemote && !session.isActive) return null;
     final isEdit = state.isEdit;
+    final submitted = state;
     state = state.copyWith(submitState: const FormSubmitState.submitting());
 
     try {
@@ -214,6 +215,13 @@ class PlaceFormController extends Notifier<PlaceFormState> {
         submitState: FormSubmitState.failureFrom(
           error,
           fallbackMessage: isEdit ? '장소 수정에 실패했어요' : '장소 생성에 실패했어요',
+          changedFields: {
+            if (submitted.currentName.trim() != state.currentName.trim())
+              'name',
+            if (_normalizeAddress(submitted.currentAddress) !=
+                _normalizeAddress(state.currentAddress))
+              'address',
+          },
         ),
       );
 

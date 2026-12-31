@@ -463,18 +463,19 @@ void main() {
       expect(repository.createCalls, 1);
     });
 
+    const validationFailure = ApiException(
+      message: '요청 값이 유효하지 않습니다.',
+      statusCode: 400,
+      code: 'C001',
+      kind: ApiFailureKind.validation,
+      fieldErrors: [
+        ApiFieldError(field: 'request.name', reason: '이름 오류'),
+        ApiFieldError(field: 'address', reason: '주소 오류'),
+      ],
+    );
     test('remote 검증 오류는 이름과 주소 필드에 연결하고 입력 시 초기화한다', () async {
       final repository = _RecordingPlaceRepository()
-        ..writeError = const ApiException(
-          message: '요청 값이 유효하지 않습니다.',
-          statusCode: 400,
-          code: 'C001',
-          kind: ApiFailureKind.validation,
-          fieldErrors: [
-            ApiFieldError(field: 'request.name', reason: '이름 오류'),
-            ApiFieldError(field: 'address', reason: '주소 오류'),
-          ],
-        );
+        ..writeError = validationFailure;
       final container = ProviderContainer(
         overrides: [
           authenticatedUserDataSession,
@@ -502,6 +503,56 @@ void main() {
       expect(edited.nameErrorMessage, isNull);
       expect(edited.addressErrorMessage, isNull);
     });
+
+    for (final changeName in [true, false]) {
+      final change = changeName ? '이름 수정' : '주소 지우기';
+      test('장소 저장 중 $change 후 도착한 400은 그대로인 필드에만 표시한다', () async {
+        final barrier = Completer<void>();
+        final repository = _RecordingPlaceRepository()..writeBarrier = barrier;
+        final container = ProviderContainer.test(
+          overrides: [
+            authenticatedUserDataSession,
+            useRemoteApiProvider.overrideWithValue(true),
+            placeRepositoryProvider.overrideWithValue(repository),
+          ],
+        );
+        final provider = placeFormControllerProvider('place-1');
+        final form = container.listen(provider, (_, _) {});
+        addTearDown(form.close);
+        await container.read(placeSummaryProvider('place-1').future);
+        await container.pump();
+        final controller = container.read(provider.notifier);
+        controller.updateName('첫 정원');
+        final pending = controller.submit();
+        if (changeName) {
+          controller.updateName('두 번째 정원');
+        } else {
+          controller.clearAddress();
+        }
+        expect(form.read().canSubmit, isFalse);
+        expect(repository.latestUpdateName, '첫 정원');
+        expect(repository.latestUpdateAddress, '서울시 성북구');
+        barrier.completeError(validationFailure);
+        expect(await pending, isNull);
+
+        final failed = form.read();
+        expect(failed.isSubmitting, isFalse);
+        expect(failed.currentName, changeName ? '두 번째 정원' : '첫 정원');
+        expect(failed.currentAddress, changeName ? '서울시 성북구' : null);
+        expect(failed.submitState.errorMessage, '입력 내용을 확인해 주세요.');
+        expect(failed.nameErrorMessage, changeName ? null : '이름 오류');
+        expect(failed.addressErrorMessage, changeName ? '주소 오류' : null);
+
+        repository.writeBarrier = null;
+        if (!changeName) controller.updateName('두 번째 정원');
+        await controller.applyAddressSelection(Future.value(_serviceAddress));
+        expect(form.read().canSubmit, isTrue);
+        expect(await controller.submit(), isNotNull);
+        expect(repository.updateCalls, 2);
+        expect(repository.latestUpdateName, '두 번째 정원');
+        expect(repository.latestUpdateAddress, _serviceAddress.address);
+      });
+    }
 
     test('remote 장소 수정은 조회값을 draft로 사용하고 repository를 호출한다', () async {
       final repository = _RecordingPlaceRepository();

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:commonplant_frontend/features/user/data/dtos/user_requests.dart';
 import 'package:commonplant_frontend/features/user/data/repositories/user_repository.dart';
@@ -96,6 +97,58 @@ void main() {
         expect(container.read(currentUserProvider).requireValue.name, '다음집사');
       },
     );
+  }
+
+  for (final changed in [true, false]) {
+    final draft = changed ? '다음집사' : ' 초록집사 ';
+    final change = changed ? '닉네임 수정' : '앞뒤 공백 추가';
+    test('프로필 저장 중 $change 후 400은 제출값과 일치할 때만 필드에 표시한다', () async {
+      final barrier = Completer<void>();
+      final repository = _RecordingUserRepository(initialUser: initialUser)
+        ..writeBarrier = barrier;
+      final container = ProviderContainer.test(
+        overrides: [
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          userRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      final provider = userProfileEditControllerProvider(args);
+      final form = container.listen(provider, (_, _) {});
+      addTearDown(form.close);
+      container.listen(currentUserProvider, (_, _) {});
+      await container.read(currentUserProvider.future);
+      final controller = container.read(provider.notifier);
+      controller.updateName('초록집사');
+      final pending = controller.submit();
+      controller.updateName(draft);
+      expect(form.read().canSubmit, isFalse);
+      expect(repository.latestRequest?.name, '초록집사');
+      barrier.completeError(
+        const ApiException(
+          message: 'validation failed',
+          kind: ApiFailureKind.validation,
+          statusCode: 400,
+          fieldErrors: [ApiFieldError(field: 'request.name', reason: '닉네임 오류')],
+        ),
+      );
+      expect(await pending, isFalse);
+      expect(
+        container.read(currentUserProvider).requireValue.name,
+        initialUser.name,
+      );
+      expect(form.read().currentName, draft);
+      expect(form.read().isSubmitting, isFalse);
+      expect(form.read().nameErrorMessage, changed ? null : '닉네임 오류');
+
+      repository.writeBarrier = null;
+      if (!changed) controller.updateName('다음집사');
+      expect(form.read().canSubmit, isTrue);
+      expect(await controller.submit(), isTrue);
+      expect(repository.updateCalls, 2);
+      expect(repository.latestRequest?.name, '다음집사');
+      expect(container.read(currentUserProvider).requireValue.name, '다음집사');
+    });
   }
 
   test('변경되지 않거나 유효하지 않은 이름은 제출할 수 없다', () async {

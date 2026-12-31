@@ -100,10 +100,11 @@ class UserProfileEditController extends Notifier<UserProfileEditState> {
         (!session.isActive || !identical(_initialSession, session))) {
       return false;
     }
+    final submittedName = state.normalizedName;
     state = state.copyWith(submitState: const FormSubmitState.submitting());
 
     try {
-      final updatedUser = await _updateUser(state.normalizedName);
+      final updatedUser = await _updateUser(submittedName);
       if (!isCurrentUserDataSession(requestRef, session)) return false;
       state = state.copyWith(
         clearSelectedImage: true,
@@ -120,6 +121,7 @@ class UserProfileEditController extends Notifier<UserProfileEditState> {
         submitState: FormSubmitState.failureFrom(
           error,
           fallbackMessage: '회원 정보를 수정하지 못했어요',
+          changedFields: {if (state.normalizedName != submittedName) 'name'},
         ),
       );
 

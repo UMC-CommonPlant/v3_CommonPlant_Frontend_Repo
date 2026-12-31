@@ -276,6 +276,7 @@ class PlantFormController extends Notifier<PlantFormState> {
     }
 
     final isEdit = state.isEdit;
+    final submitted = state;
     state = state.copyWith(submitState: const FormSubmitState.submitting());
 
     try {
@@ -311,6 +312,14 @@ class PlantFormController extends Notifier<PlantFormState> {
         submitState: FormSubmitState.failureFrom(
           error,
           fallbackMessage: isEdit ? '식물 수정에 실패했어요' : '식물 등록에 실패했어요',
+          changedFields: {
+            if (submitted.currentName.trim() != state.currentName.trim())
+              'nickname',
+            if (submitted.currentLastWateredDate !=
+                state.currentLastWateredDate)
+              'lastWateredDate',
+            if (submitted.selectedPlaceId != state.selectedPlaceId) 'placeCode',
+          },
         ),
       );
 
