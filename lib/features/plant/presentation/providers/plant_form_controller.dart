@@ -251,7 +251,7 @@ class PlantFormController extends Notifier<PlantFormState> {
     );
   }
 
-  Future<PlantFormSubmitResult?> submit({bool closeOnSuccess = false}) async {
+  Future<PlantFormSubmitResult?> submit({bool Function()? willClose}) async {
     _syncRegistrationPlaces();
     if (!state.canSubmit) {
       return null;
@@ -292,10 +292,12 @@ class PlantFormController extends Notifier<PlantFormState> {
         ref.invalidate(remotePlantListProvider);
         ref.invalidate(remotePlantDetailProvider(result.plantId!));
         ref.invalidate(placeDetailProvider(result.placeId!));
-        // 바로 닫는 화면은 다음 편집을 열 때 최신 원본을 가져온다.
-        if (!closeOnSuccess) {
+        // 원래 폼이 사라졌다면 뒤늦게 재진입한 편집도 저장한 사진 키를 다시 읽는다.
+        if (willClose?.call() != true) {
           ref.invalidate(remotePlantEditInfoProvider(result.plantId!));
         }
+      } else if (!isEdit && isRemote && willClose?.call() == false) {
+        ref.invalidateSelf();
       }
 
       return result;

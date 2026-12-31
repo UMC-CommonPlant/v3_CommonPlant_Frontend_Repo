@@ -265,129 +265,150 @@ void main() {
     );
   }
 
-  for (final discard in [false, true]) {
-    testWidgets(
-      discard
-          ? '알림 상세에서 식물 수정을 취소하고 다시 열면 이름만 저장할 때 폐기한 사진을 보내지 않는다'
-          : '사진 저장 중 알림으로 연 같은 식물을 다시 수정하면 서버의 새 사진을 유지한다',
-      (tester) async {
-        configureTestViewport(tester, TestViewports.reference);
-        final repository = _PendingPlantRepository();
-        final gateway = FakeImageSelectionGateway(
-          () async => testSelectedImage(),
-        );
-        final edit = AppRoutePaths.plantEditLocation('7', placeId: 'room');
-        final detail = AppRoutePaths.plantDetailLocation('7', placeId: 'room');
-        final router = GoRouter(
-          initialLocation: edit,
-          routes: [
-            buildAppRoutes().whereType<GoRoute>().singleWhere(
-              (route) => route.name == AppRouteNames.plantEdit,
-            ),
-            GoRoute(
-              path: AppRoutePaths.plantDetail,
-              builder: (context, state) => Scaffold(
-                body: TextButton(
-                  onPressed: () => context.push(edit),
-                  child: const Text('같은 식물 다시 수정'),
-                ),
+  for (final (discard, replaced, title) in [
+    (false, false, '사진 저장 중 알림으로 연 같은 식물을 다시 수정하면 서버의 새 사진을 유지한다'),
+    (true, false, '알림 상세에서 식물 수정을 취소하고 다시 열면 이름만 저장할 때 폐기한 사진을 보내지 않는다'),
+    (false, true, '식물 수정 중 폼을 교체하고 다시 열면 사진 선택 취소 후에도 새 키를 유지한다'),
+  ]) {
+    testWidgets(title, (tester) async {
+      configureTestViewport(tester, TestViewports.reference);
+      final repository = _PendingPlantRepository();
+      final gateway = FakeImageSelectionGateway(
+        () async => testSelectedImage(),
+      );
+      final edit = AppRoutePaths.plantEditLocation('7', placeId: 'room');
+      final detail = AppRoutePaths.plantDetailLocation('7', placeId: 'room');
+      final router = GoRouter(
+        initialLocation: edit,
+        routes: [
+          buildAppRoutes().whereType<GoRoute>().singleWhere(
+            (route) => route.name == AppRouteNames.plantEdit,
+          ),
+          GoRoute(
+            path: AppRoutePaths.plantDetail,
+            builder: (context, state) => Scaffold(
+              body: TextButton(
+                onPressed: () => context.push(edit),
+                child: const Text('같은 식물 다시 수정'),
               ),
             ),
-          ],
-        );
-        addTearDown(router.dispose);
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              authenticatedUserDataSession,
-              useRemoteApiProvider.overrideWithValue(true),
-              plantRepositoryProvider.overrideWithValue(repository),
-              imageSelectionGatewayProvider.overrideWithValue(gateway),
-            ],
-            child: MaterialApp.router(routerConfig: router),
           ),
-        );
-        await tester.pumpAndSettle();
-        expect(repository.editReads, 1);
-        expect(find.text('몬테'), findsOneWidget);
-        await tester.tap(find.bySemanticsLabel('사진 선택'));
-        await tester.pumpAndSettle();
-        expect(find.text('선택 취소'), findsOneWidget);
-        await tester.enterText(find.byType(TextField).first, '첫 저장');
-        await tester.pump();
-        final submit = find.widgetWithText(FilledButton, '완료');
-        await tester.tap(submit);
-        await tester.pump();
-        expect(repository.updateCalls, 1);
-        expect(repository.lastName, '첫 저장');
-        expect(repository.lastImage?.length, testSelectedImage().bytes.length);
-        expect(repository.lastImageKey, isNull);
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authenticatedUserDataSession,
+            useRemoteApiProvider.overrideWithValue(true),
+            plantRepositoryProvider.overrideWithValue(repository),
+            imageSelectionGatewayProvider.overrideWithValue(gateway),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(repository.editReads, 1);
+      expect(find.text('몬테'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('사진 선택'));
+      await tester.pumpAndSettle();
+      expect(find.text('선택 취소'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, '첫 저장');
+      await tester.pump();
+      final submit = find.widgetWithText(FilledButton, '완료');
+      await tester.tap(submit);
+      await tester.pump();
+      expect(repository.updateCalls, 1);
+      expect(repository.lastName, '첫 저장');
+      expect(repository.lastImage?.length, testSelectedImage().bytes.length);
+      expect(repository.lastImageKey, isNull);
 
+      if (replaced) {
+        router.go(detail);
+      } else {
         unawaited(router.push<void>(detail));
-        await tester.pumpAndSettle();
-        expect(router.state.uri.toString(), detail);
-        repository.editInfo = const PlantEditInfo(
-          name: '서버 최신 이름',
-          imageKey: 'uploaded.png',
-        );
-        repository._completer.complete();
-        await tester.pumpAndSettle();
+      }
+      await tester.pumpAndSettle();
+      expect(router.state.uri.toString(), detail);
+      if (replaced) {
+        expect(find.byType(PlantFormPage, skipOffstage: false), findsNothing);
+        await tester.tap(find.text('같은 식물 다시 수정'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(router.state.uri.toString(), edit);
+        expect(repository.updateCalls, 1);
+      }
+      repository.editInfo = const PlantEditInfo(
+        name: '서버 최신 이름',
+        imageKey: 'uploaded.png',
+      );
+      repository._completer.complete();
+      await tester.pumpAndSettle();
+      if (!replaced) {
         expect(router.state.uri.toString(), detail);
         await tester.tap(find.text('같은 식물 다시 수정'));
         await tester.pumpAndSettle();
+      }
 
-        expect(
-          find.byType(PlantFormPage, skipOffstage: false),
-          findsNWidgets(2),
-        );
+      expect(
+        find.byType(PlantFormPage, skipOffstage: false),
+        findsNWidgets(replaced ? 1 : 2),
+      );
+      expect(repository.editReads, 2);
+      expect(find.text('서버 최신 이름'), findsOneWidget);
+      expect(find.text('첫 저장'), findsNothing);
+      expect(find.text('선택 취소'), findsNothing);
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+
+      if (replaced) {
+        await tester.tap(find.bySemanticsLabel('사진 선택'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('선택 취소'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      }
+
+      if (discard) {
+        await tester.tap(find.bySemanticsLabel('사진 선택'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).first, '버릴 이름');
+        await tester.pump();
+        unawaited(router.push<void>(detail));
+        await tester.pumpAndSettle();
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
         expect(repository.editReads, 2);
+        expect(find.text('버릴 이름'), findsOneWidget);
+        expect(find.text('선택 취소'), findsOneWidget);
+        expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+        expect(router.state.uri.toString(), detail);
+        expect(repository.updateCalls, 1);
+
+        await tester.tap(find.text('같은 식물 다시 수정'));
+        await tester.pumpAndSettle();
+        expect(router.state.uri.toString(), edit);
+        expect(repository.editReads, 3);
+        expect(find.text('버릴 이름'), findsNothing);
         expect(find.text('서버 최신 이름'), findsOneWidget);
-        expect(find.text('첫 저장'), findsNothing);
         expect(find.text('선택 취소'), findsNothing);
         expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      }
 
-        if (discard) {
-          await tester.tap(find.bySemanticsLabel('사진 선택'));
-          await tester.pumpAndSettle();
-          await tester.enterText(find.byType(TextField).first, '버릴 이름');
-          await tester.pump();
-          unawaited(router.push<void>(detail));
-          await tester.pumpAndSettle();
-          expect(await tester.binding.handlePopRoute(), isTrue);
-          await tester.pumpAndSettle();
-          expect(repository.editReads, 2);
-          expect(find.text('버릴 이름'), findsOneWidget);
-          expect(find.text('선택 취소'), findsOneWidget);
-          expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
-          expect(await tester.binding.handlePopRoute(), isTrue);
-          await tester.pumpAndSettle();
-          expect(router.state.uri.toString(), detail);
-          expect(repository.updateCalls, 1);
-
-          await tester.tap(find.text('같은 식물 다시 수정'));
-          await tester.pumpAndSettle();
-          expect(router.state.uri.toString(), edit);
-          expect(repository.editReads, 3);
-          expect(find.text('버릴 이름'), findsNothing);
-          expect(find.text('서버 최신 이름'), findsOneWidget);
-          expect(find.text('선택 취소'), findsNothing);
-          expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-        }
-
-        await tester.enterText(find.byType(TextField).first, '이름만 변경');
-        await tester.pump();
-        await tester.tap(submit);
-        await tester.pumpAndSettle();
-        expect(repository.updateCalls, 2);
-        expect(repository.lastName, '이름만 변경');
-        expect(repository.lastImageKey, 'uploaded.png');
-        expect(repository.lastImage, isNull);
-        expect(gateway.calls, discard ? 2 : 1);
-        expect(router.state.uri.toString(), detail);
-        expect(repository.editReads, discard ? 3 : 2);
-        expect(tester.takeException(), isNull);
-      },
-    );
+      await tester.enterText(find.byType(TextField).first, '이름만 변경');
+      await tester.pump();
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(repository.updateCalls, 2);
+      expect(repository.lastName, '이름만 변경');
+      expect(repository.lastImageKey, 'uploaded.png');
+      expect(repository.lastImage, isNull);
+      expect(gateway.calls, discard || replaced ? 2 : 1);
+      expect(router.state.uri.toString(), detail);
+      expect(repository.editReads, discard ? 3 : 2);
+      expect(tester.takeException(), isNull);
+    });
   }
 
   for (final (result, fails, retries) in [

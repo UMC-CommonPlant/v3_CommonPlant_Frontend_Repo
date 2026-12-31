@@ -167,7 +167,9 @@ class PlaceFormPage extends ConsumerWidget {
     final submission = SubmissionRoute(ref);
     final provider = placeFormControllerProvider(placeId);
     final controller = ref.read(provider.notifier);
-    final result = await controller.submit(closeOnSuccess: true);
+    final result = await controller.submit(
+      willClose: () => submission.isActive,
+    );
 
     final canPresent = await submission.canPresent(
       allowedPath: AppRoutePaths.addressSearch,

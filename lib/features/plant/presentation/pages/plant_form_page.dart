@@ -226,7 +226,9 @@ class PlantFormPage extends ConsumerWidget {
     final submission = SubmissionRoute(ref);
     final provider = plantFormControllerProvider(_args);
     final controller = ref.read(provider.notifier);
-    final result = await controller.submit(closeOnSuccess: true);
+    final result = await controller.submit(
+      willClose: () => submission.isActive,
+    );
 
     final canPresent = await submission.canPresent(
       onReopen: result?.plantId == null ? null : controller.retryLoad,

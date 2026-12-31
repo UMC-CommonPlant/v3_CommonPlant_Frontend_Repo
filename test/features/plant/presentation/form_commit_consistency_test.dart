@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:commonplant_frontend/app/router/app_routes.dart';
+import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
@@ -20,15 +22,88 @@ import 'package:commonplant_frontend/features/plant/presentation/providers/plant
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_list_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_registration_place_provider.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../helpers/test_viewport.dart';
 import '../../../helpers/user_data_session.dart';
 
 const _plant = '7';
 const _place = 'place-1';
 
 void main() {
+  for (final plant in [true, false]) {
+    final target = plant ? '식물' : '장소';
+    testWidgets('$target 등록 중 폼을 교체하고 다시 열면 이전 응답 뒤 빈 폼에서 새 등록을 시작한다', (
+      tester,
+    ) async {
+      configureTestViewport(tester, TestViewports.reference);
+      final repository = _DelayedSaveRepository(false);
+      final container = _container(repository);
+      final path = plant
+          ? AppRoutePaths.plantCreateDetails
+          : AppRoutePaths.placeCreate;
+      final router = GoRouter(
+        initialLocation: path,
+        routes: [
+          GoRoute(
+            path: AppRoutePaths.home,
+            builder: (_, _) => const Scaffold(body: Text('테스트 홈')),
+          ),
+          buildAppRoutes().whereType<GoRoute>().singleWhere(
+            (route) => route.path == path,
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (!plant) {
+        // 주소 검색 연동 전이므로 테스트에서만 제출 가능한 주소를 준비한다.
+        container
+            .read(placeFormControllerProvider(null).notifier)
+            .updateAddress('서울시 성북구');
+      }
+      await tester.enterText(find.byType(TextField).first, '첫 등록');
+      await tester.pump();
+      final submit = find.widgetWithText(FilledButton, plant ? '등록' : '다음');
+      await tester.tap(submit);
+      await tester.pump();
+      expect(repository.writes, 1);
+
+      router.go(AppRoutePaths.home);
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField, skipOffstage: false), findsNothing);
+      unawaited(router.push<void>(path));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(router.state.uri.path, path);
+      expect(repository.writes, 1);
+      repository.save.complete();
+      await tester.pumpAndSettle();
+
+      expect(router.state.uri.path, path);
+      expect(repository.name, '첫 등록');
+      expect(find.text('첫 등록'), findsNothing);
+      expect(find.text('서울시 성북구'), findsNothing);
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      await tester.tap(submit);
+      await tester.pump();
+      expect(repository.writes, 1);
+      await tester.enterText(find.byType(TextField).first, '다음 등록');
+      await tester.pump();
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   test('등록 전 장소를 확인하는 동안 폼이 폐기되면 새 식물 등록을 시작하지 않는다', () async {
     final repository = _DelayedSaveRepository(true)..save.complete();
     final checking = Completer<List<PlaceSummary>>();
@@ -52,7 +127,7 @@ void main() {
     await container.pump();
     final controller = container.read(form.notifier);
     controller.updateName('새 식물');
-    final pending = controller.submit(closeOnSuccess: true);
+    final pending = controller.submit(willClose: () => false);
     await container.pump();
     expect(reads, 2);
     expect(repository.writes, 0);
@@ -85,7 +160,7 @@ void main() {
         await container.pump();
         final controller = container.read(form.notifier);
         controller.updateName('새 식물');
-        final pending = controller.submit(closeOnSuccess: true);
+        final pending = controller.submit(willClose: () => false);
         await container.pump();
         expect(repository.writes, 1);
         visit.close();
@@ -133,7 +208,7 @@ void main() {
         final controller = container.read(form.notifier);
         controller.updateName('새 장소');
         if (!edit) controller.updateAddress('서울시 성북구');
-        final pending = controller.submit(closeOnSuccess: true);
+        final pending = controller.submit(willClose: () => false);
         expect(repository.writes, 1);
         visit.close();
         await container.pump();

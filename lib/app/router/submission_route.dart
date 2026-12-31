@@ -19,7 +19,7 @@ class SubmissionRoute {
   final GoRouterState? _page;
   final ModalRoute<Object?>? _route;
 
-  bool get _active =>
+  bool get isActive =>
       _ref.context.mounted &&
       identical(_session, _ref.read(userDataSessionProvider)) &&
       _route?.isActive != false;
@@ -31,7 +31,7 @@ class SubmissionRoute {
     VoidCallback? onReopen,
     bool includeAlreadyOpen = true,
   }) async {
-    if (!_active) return false;
+    if (!isActive) return false;
     final route = _route;
     final page = _page;
     final router = GoRouter.maybeOf(_ref.context);
@@ -50,7 +50,7 @@ class SubmissionRoute {
     // 같은 페이지가 알림 등에 가렸다 돌아올 때는 작성 중인 초안을 유지한다.
     final visited = <ValueKey<String>>{};
     void refreshReopenedPage({bool initial = false}) {
-      if (onReopen == null || !_active) return;
+      if (onReopen == null || !isActive) return;
       final next = router.state;
       if (next.pageKey != page.pageKey &&
           next.uri == page.uri &&
@@ -67,14 +67,14 @@ class SubmissionRoute {
       refreshReopenedPage();
       // delegate 변경 뒤 Navigator가 새 페이지 목록을 반영하는 프레임까지 기다린다.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!ready.isCompleted && (!_active || !covered())) ready.complete();
+        if (!ready.isCompleted && (!isActive || !covered())) ready.complete();
       });
     }
 
     delegate.addListener(onChange);
     try {
       await Future.any([ready.future, route.popped]);
-      return _active && !covered() && canResume();
+      return isActive && !covered() && canResume();
     } finally {
       delegate.removeListener(onChange);
     }
