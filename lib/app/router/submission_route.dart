@@ -24,7 +24,13 @@ class SubmissionRoute {
       identical(_session, _ref.read(userDataSessionProvider)) &&
       _route?.isActive != false;
 
-  Future<bool> canPresent({String? allowedPath, VoidCallback? onReopen}) async {
+  /// [onReopen]은 이미 열려 있던 같은 편집 화면도 한 번 갱신한다.
+  /// [onNewDraft]는 응답 이후 같은 경로를 다시 열 때마다 호출한다.
+  Future<bool> canPresent({
+    String? allowedPath,
+    VoidCallback? onReopen,
+    VoidCallback? onNewDraft,
+  }) async {
     if (!_active) return false;
     final route = _route;
     final page = _page;
@@ -42,16 +48,17 @@ class SubmissionRoute {
 
     if (!covered()) return canResume();
     // 가려진 편집이 아직 구독 중일 때 같은 대상을 새로 열면 저장 전 초안을 재사용하지 않는다.
-    void refreshReopenedPage() {
+    void refreshReopenedPage({bool initial = false}) {
       if (_active &&
           router.state.pageKey != page.pageKey &&
           router.state.uri == page.uri) {
         onReopen?.call();
         onReopen = null;
+        if (!initial) onNewDraft?.call();
       }
     }
 
-    refreshReopenedPage();
+    refreshReopenedPage(initial: true);
     final ready = Completer<void>();
     final delegate = router.routerDelegate;
     void onChange() {

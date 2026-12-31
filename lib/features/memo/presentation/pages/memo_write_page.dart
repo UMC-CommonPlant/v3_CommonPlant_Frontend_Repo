@@ -35,7 +35,19 @@ class MemoWritePage extends ConsumerWidget {
     final provider = memoWriteControllerProvider(_target);
     final submission = SubmissionRoute(ref);
     final didSubmit = await ref.read(provider.notifier).submit();
-    if (didSubmit || !await submission.canPresent() || !context.mounted) return;
+    if (didSubmit) {
+      final returned = await submission.canPresent(
+        onNewDraft: () => ref.read(provider.notifier).reopenAfterSave(),
+      );
+      // 새 초안이 기존 성공 상태를 대체해도 저장을 마친 원래 폼은 닫는다.
+      if (returned &&
+          context.mounted &&
+          ref.read(provider).submitStatus != MemoWriteSubmitStatus.success) {
+        _leave(context);
+      }
+      return;
+    }
+    if (!await submission.canPresent() || !context.mounted) return;
 
     final errorMessage = ref.read(provider).errorMessage;
     if (errorMessage != null) {

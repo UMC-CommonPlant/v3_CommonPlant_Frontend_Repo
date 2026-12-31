@@ -42,6 +42,16 @@ class MemoWriteController extends Notifier<MemoWriteState> {
 
   void retry() => ref.invalidate(memoEditProvider(target));
 
+  /// 이전 작성 페이지가 아직 구독 중이어도 다음 폼에는 저장 전 내용을 넘기지 않는다.
+  void reopenAfterSave() {
+    if (state.submitStatus != MemoWriteSubmitStatus.success) return;
+    if (target.memoId == null) {
+      ref.invalidateSelf();
+    } else {
+      retry();
+    }
+  }
+
   void updateContent(String content) {
     if (state.isSubmitting ||
         state.loadFailed ||

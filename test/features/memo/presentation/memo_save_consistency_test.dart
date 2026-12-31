@@ -100,104 +100,171 @@ void main() {
     expect(source.writes, 1);
   });
 
-  for (final (replaced, fails, reopened) in [
-    (false, false, false),
-    (true, false, false),
-    (false, true, false),
-    (true, false, true),
-  ]) {
-    testWidgets(
-      reopened
-          ? '저장 중 같은 작성 화면을 다시 열어도 완료된 폼이 남지 않고 미리보기로 돌아간다'
-          : fails
-          ? '다른 화면에서 저장이 실패해도 그 화면에 오류를 표시하지 않고 돌아오면 다시 저장할 수 있다'
-          : '저장 완료 전 ${replaced ? '작성 폼을 교체해도' : '다른 화면을 올려도'} 현재 상세를 유지하고 미리보기를 갱신한다',
-      (tester) async {
-        final source = _MemoSource()..writeBarrier = Completer<void>();
-        final router = createAppRouter(
-          initialLocation: AppRoutePaths.memoWriteLocation(_plant),
-        );
-        addTearDown(router.dispose);
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              authenticatedUserDataSession,
-              useRemoteApiProvider.overrideWithValue(true),
-              memoRepositoryProvider.overrideWithValue(
-                MemoRepositoryImpl(source),
-              ),
-              plantDetailViewProvider((
-                plantId: _plant,
-                placeCode: null,
-              )).overrideWithValue(AsyncData(plantDetailFixture())),
-            ],
-            child: MaterialApp.router(routerConfig: router),
-          ),
-        );
+  test('같은 메모를 다시 편집하면 저장된 사진 키를 읽고 미저장 중인 초안은 초기화하지 않는다', () async {
+    final source = _MemoSource();
+    final container = _watchMemos(source);
+    await _add(container, '씨앗', photo: true);
+    const target = (plantId: _plant, memoId: '1');
+    final edit = memoWriteControllerProvider(target);
+    final visit = container.listen(edit, (_, _) {});
+    await container.read(memoEditProvider(target).future);
+    await container.pump();
+    final controller = container.read(edit.notifier);
+    expect(visit.read().imageKey, 'photo-1');
+    await controller.selectPhoto();
+    expect(await controller.submit(), isTrue);
+    controller.reopenAfterSave();
+    await container.read(memoEditProvider(target).future);
+    await container.pump();
+    expect(visit.read().imageKey, 'photo-2');
+    expect(visit.read().selectedImage, isNull);
+    controller.updateContent('추가 입력');
+    controller.reopenAfterSave();
+    await container.pump();
+    expect(visit.read().content, '추가 입력');
+    expect(await controller.submit(), isTrue);
+    expect(source._items.single['imageKey'], 'photo-2');
+    expect(source.writes, 3);
+  });
+
+  for (final flow in _MemoFlow.values) {
+    testWidgets(flow.description, (tester) async {
+      final replaced =
+          flow == _MemoFlow.replace || flow == _MemoFlow.reopenReplaced;
+      final fails = flow == _MemoFlow.failure;
+      final reopened =
+          flow == _MemoFlow.reopenReplaced || flow == _MemoFlow.reopenCovered;
+      final writeAgain = flow == _MemoFlow.nextDraft;
+      final source = _MemoSource()..writeBarrier = Completer<void>();
+      final router = createAppRouter(
+        initialLocation: AppRoutePaths.memoWriteLocation(_plant),
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authenticatedUserDataSession,
+            useRemoteApiProvider.overrideWithValue(true),
+            memoRepositoryProvider.overrideWithValue(
+              MemoRepositoryImpl(source),
+            ),
+            plantDetailViewProvider((
+              plantId: _plant,
+              placeCode: null,
+            )).overrideWithValue(AsyncData(plantDetailFixture())),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '새 기록');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '완료'));
+      await tester.pump();
+      expect(source.writes, 1);
+
+      final detail = AppRoutePaths.plantDetailLocation(_plant);
+      if (replaced) {
+        router.go(detail);
+      } else {
+        // Android 알림과 같은 경로 이동만 모사한다.
+        unawaited(router.push<void>(detail));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('아직 작성된 메모가 없어요'), findsOneWidget);
+      if (reopened) {
+        unawaited(router.push<void>(AppRoutePaths.memoWriteLocation(_plant)));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(TextField), findsOneWidget);
+      }
+      if (fails) {
+        source.writeBarrier!.completeError(StateError('저장 실패'));
+      } else {
+        source.writeBarrier!.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, detail);
+      expect(source.writes, 1);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.text('새 기록'), fails ? findsNothing : findsOneWidget);
+      expect(
+        find.text('아직 작성된 메모가 없어요'),
+        fails ? findsOneWidget : findsNothing,
+      );
+      if (writeAgain) {
+        source.writeBarrier = null;
+        await tester.ensureVisible(find.text('작성하기'));
         await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextField), '새 기록');
+        await tester.tap(find.text('작성하기'));
+        await tester.pumpAndSettle();
+        expect(router.state.uri.path, AppRoutePaths.memoWriteLocation(_plant));
+        final field = find.byType(TextField);
+        expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+        expect(source.writes, 1);
+        await tester.enterText(field, '두 번째 기록');
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pumpAndSettle();
         await tester.tap(find.widgetWithText(FilledButton, '완료'));
-        await tester.pump();
-        expect(source.writes, 1);
-
-        final detail = AppRoutePaths.plantDetailLocation(_plant);
-        if (replaced) {
-          router.go(detail);
-        } else {
-          // Android 알림과 같은 경로 이동만 모사한다.
-          unawaited(router.push<void>(detail));
-        }
-        await tester.pumpAndSettle();
-        expect(find.text('아직 작성된 메모가 없어요'), findsOneWidget);
-        if (reopened) {
-          unawaited(router.push<void>(AppRoutePaths.memoWriteLocation(_plant)));
-          await tester.pump();
-          await tester.pump(const Duration(seconds: 1));
-          expect(find.byType(TextField), findsOneWidget);
-        }
-        if (fails) {
-          source.writeBarrier!.completeError(StateError('저장 실패'));
-        } else {
-          source.writeBarrier!.complete();
-        }
         await tester.pumpAndSettle();
         expect(router.state.uri.path, detail);
-        expect(source.writes, 1);
+        expect(find.text('두 번째 기록'), findsOneWidget);
+        expect(find.text('새 기록'), findsOneWidget);
         expect(find.byType(SnackBar), findsNothing);
-        expect(find.text('새 기록'), fails ? findsNothing : findsOneWidget);
-        expect(
-          find.text('아직 작성된 메모가 없어요'),
-          fails ? findsOneWidget : findsNothing,
-        );
-        if (!replaced) {
-          await tester.binding.handlePopRoute();
-          await tester.pumpAndSettle();
-          if (fails) {
-            expect(
-              router.state.uri.path,
-              AppRoutePaths.memoWriteLocation(_plant),
-            );
-            expect(find.text('새 기록'), findsOneWidget);
-            source.writeBarrier = null;
-            await tester.tap(find.widgetWithText(FilledButton, '완료'));
-            await tester.pumpAndSettle();
-          }
-          expect(router.state.uri.path, AppRoutePaths.memoListLocation(_plant));
-          expect(find.text('새 기록'), findsOneWidget);
-          expect(source.writes, fails ? 2 : 1);
-          await tester.tap(find.text('작성하기'));
-          await tester.pumpAndSettle();
+        expect(source.writes, 2);
+        await tester.ensureVisible(find.text('작성하기'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('작성하기'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(router.state.uri.path, detail);
+        expect(source.writes, 2);
+      }
+      if (!replaced) {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        if (fails) {
           expect(
-            tester.widget<TextField>(find.byType(TextField)).controller!.text,
-            isEmpty,
+            router.state.uri.path,
+            AppRoutePaths.memoWriteLocation(_plant),
           );
+          expect(find.text('새 기록'), findsOneWidget);
+          source.writeBarrier = null;
+          await tester.tap(find.widgetWithText(FilledButton, '완료'));
+          await tester.pumpAndSettle();
         }
-        expect(tester.takeException(), isNull);
-      },
-    );
+        expect(router.state.uri.path, AppRoutePaths.memoListLocation(_plant));
+        expect(find.text('새 기록'), findsOneWidget);
+        if (writeAgain) {
+          expect(find.text('두 번째 기록'), findsOneWidget);
+          expect(find.byType(SnackBar), findsNothing);
+        }
+        expect(source.writes, fails || writeAgain ? 2 : 1);
+        await tester.tap(find.text('작성하기'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          isEmpty,
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
   }
+}
+
+enum _MemoFlow {
+  cover('저장 중 알림으로 연 상세를 유지하고 미리보기를 갱신한다'),
+  replace('저장 중 작성 폼을 교체해도 현재 상세를 유지하고 미리보기를 갱신한다'),
+  failure('다른 화면에서 저장이 실패해도 그 화면에 오류를 표시하지 않고 돌아오면 다시 저장할 수 있다'),
+  reopenReplaced('저장 중 작성 폼을 교체하고 다시 열어도 완료된 폼이 남지 않고 미리보기로 돌아간다'),
+  reopenCovered('저장 중 가려진 작성 폼과 같은 화면을 열어도 완료된 폼이 남지 않고 미리보기로 돌아간다'),
+  nextDraft('첫 저장이 끝난 뒤 알림으로 연 상세에서 새 메모를 작성하면 두 기록이 상세와 목록에 남는다');
+
+  const _MemoFlow(this.description);
+  final String description;
 }
 
 ProviderContainer _watchMemos(_MemoSource source) {
@@ -300,7 +367,7 @@ class _MemoSource extends Fake implements MemoRemoteDataSource {
         int.parse(id),
       ).toIso8601String(),
       'content': content,
-      'imageKey': image == null ? imageKey : 'photo-$id',
+      'imageKey': image == null ? imageKey : 'photo-$writes',
     };
     if (memoId == null) {
       _items.insert(0, item);
