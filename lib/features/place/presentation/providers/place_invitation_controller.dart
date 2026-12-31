@@ -168,6 +168,8 @@ class PlaceInvitationController extends Notifier<PlaceInvitationState> {
 
   void _setResult(String invitationId, PlaceInvitationResult result) {
     state = PlaceInvitationState(
+      // 동시에 처리한 다른 초대의 실패 안내는 다음 시도까지 유지한다.
+      actionErrorMessage: state.actionErrorMessage,
       results: Map.unmodifiable({...state.results, invitationId: result}),
       submittingIds: Set.unmodifiable(
         Set<String>.of(state.submittingIds)..remove(invitationId),

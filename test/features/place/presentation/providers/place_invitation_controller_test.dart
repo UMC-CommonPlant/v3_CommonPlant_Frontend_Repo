@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/features/friend/data/datasources/friend_remote_data_source.dart';
 import 'package:commonplant_frontend/features/friend/data/dtos/friend_requests.dart';
 import 'package:commonplant_frontend/features/friend/data/repositories/friend_repository.dart';
+import 'package:commonplant_frontend/features/friend/domain/entities/friend_invitation.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_summary.dart';
 import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_invitation.dart';
@@ -250,6 +253,98 @@ void main() {
     expect(state.actionErrorMessage, '친구 요청을 처리하지 못했어요');
     expect(container.read(placeInvitationRequestCountProvider).value, 1);
   });
+
+  test('동시에 처리한 다른 요청이 성공해도 실패한 초대를 재시도할 때까지 안내가 남는다', () async {
+    final repository = _ConcurrentInvitations();
+    final container = ProviderContainer(
+      overrides: [
+        authenticatedUserDataSession,
+        useRemoteApiProvider.overrideWithValue(true),
+        friendRepositoryProvider.overrideWithValue(repository),
+      ],
+    );
+    addTearDown(container.dispose);
+    final badge = container.listen(
+      placeInvitationRequestCountProvider,
+      (_, _) {},
+    );
+    addTearDown(badge.close);
+    final invites = await container.read(remotePlaceInvitationsProvider.future);
+    expect(badge.read().requireValue, 2);
+    final controller = container.read(
+      placeInvitationControllerProvider.notifier,
+    );
+    PlaceInvitationState current() =>
+        container.read(placeInvitationControllerProvider);
+    Future<void> acceptFirst() =>
+        controller.accept(invites.first.id, friendId: invites.first.friendId);
+
+    final accepting = acceptFirst();
+    final deleting = controller.delete(
+      invites.last.id,
+      friendId: invites.last.friendId,
+    );
+    expect(current().submittingIds, {invites.first.id, invites.last.id});
+    repository.firstAccept.completeError(StateError('수락 실패'));
+    await accepting;
+    expect(current().actionErrorMessage, '친구 요청을 처리하지 못했어요');
+    expect(current().submittingIds, {invites.last.id});
+
+    repository.deletion.complete();
+    await deleting;
+    final remaining = await container.read(
+      remotePlaceInvitationsProvider.future,
+    );
+    expect(remaining.single.id, invites.first.id);
+    expect(badge.read().requireValue, 1);
+    expect(current().resultFor(invites.last.id), PlaceInvitationResult.deleted);
+    expect(current().resultFor(invites.first.id), isNull);
+    expect(current().actionErrorMessage, '친구 요청을 처리하지 못했어요');
+
+    await acceptFirst();
+    expect(
+      await container.read(remotePlaceInvitationsProvider.future),
+      isEmpty,
+    );
+    expect(badge.read().requireValue, 0);
+    expect(
+      current().resultFor(invites.first.id),
+      PlaceInvitationResult.accepted,
+    );
+    expect(current().actionErrorMessage, isNull);
+    expect(current().submittingIds, isEmpty);
+  });
+}
+
+class _ConcurrentInvitations extends Fake implements FriendRepository {
+  final firstAccept = Completer<void>();
+  final deletion = Completer<void>();
+  final _pendingIds = {41, 42};
+
+  @override
+  Future<List<FriendInvitation>> fetchRequests() async => [
+    for (final id in _pendingIds)
+      FriendInvitation(
+        id: id,
+        senderName: '발신자 $id',
+        placeCode: 'place-$id',
+        placeName: '장소 $id',
+        placeAddress: '서울',
+        status: 'PENDING',
+      ),
+  ];
+
+  @override
+  Future<void> acceptRequest(FriendDecisionRequest request) async {
+    if (!firstAccept.isCompleted) await firstAccept.future;
+    _pendingIds.remove(request.friendId);
+  }
+
+  @override
+  Future<void> deleteRequest(FriendDecisionRequest request) async {
+    await deletion.future;
+    _pendingIds.remove(request.friendId);
+  }
 }
 
 ProviderContainer _remoteContainer(_FakeFriendRemoteDataSource dataSource) {
