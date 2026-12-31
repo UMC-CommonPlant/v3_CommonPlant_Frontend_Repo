@@ -189,6 +189,62 @@ void main() {
     expect(find.text('다시 시도'), findsOneWidget);
   });
 
+  for (final code in ['P101', 'U101']) {
+    testWidgets('목록 갱신 중 $code 오류는 재시도 후 유효한 요청과 배지만 복원한다', (tester) async {
+      final source = _RefreshDataSource(code);
+      final container = ProviderContainer(
+        overrides: [
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          friendRemoteDataSourceProvider.overrideWithValue(source),
+        ],
+      );
+      addTearDown(container.dispose);
+      final badge = container.listen(
+        placeInvitationRequestCountProvider,
+        (_, _) {},
+      );
+      addTearDown(badge.close);
+      await _pumpPage(
+        tester,
+        scopeBuilder: (child) =>
+            UncontrolledProviderScope(container: container, child: child),
+      );
+      expect(badge.read().requireValue, 2);
+      expect(find.text('이전 정원'), findsOneWidget);
+
+      container.invalidate(remotePlaceInvitationsProvider);
+      await tester.pumpAndSettle();
+      expect(source.calls, 2);
+      expect(badge.read().hasError, isTrue);
+      expect(badge.read().hasValue, isFalse);
+      expect(find.text('친구 요청을 불러오지 못했어요'), findsOneWidget);
+      expect(find.text('받은 장소 요청이 없어요'), findsNothing);
+      expect(find.text('확인'), findsNothing);
+      expect(find.text('삭제'), findsNothing);
+
+      await tester.tap(find.text('다시 시도'));
+      await tester.pumpAndSettle();
+      expect(source.calls, 3);
+      expect(badge.read().requireValue, 1);
+      expect(find.text('이전 정원'), findsNothing);
+      expect(find.text('거실 정원'), findsOneWidget);
+      expect(source.acceptedFriendId, isNull);
+      expect(source.deletedFriendId, isNull);
+
+      if (code == 'P101') {
+        await tester.tap(find.bySemanticsLabel('거실 정원 확인'));
+      } else {
+        await tester.tap(find.bySemanticsLabel('거실 정원 삭제'));
+      }
+      await tester.pumpAndSettle();
+      expect(source.acceptedFriendId, code == 'P101' ? 41 : null);
+      expect(source.deletedFriendId, code == 'U101' ? 41 : null);
+      expect(badge.read().requireValue, 0);
+      expect(find.text('받은 장소 요청이 없어요'), findsOneWidget);
+    });
+  }
+
   testWidgets('원격 요청을 수락하는 동안 중복 action을 막고 성공 후 제거한다', (
     WidgetTester tester,
   ) async {
@@ -373,5 +429,35 @@ class _InvitationDataSource extends FriendRemoteDataSource {
     if (!_decisionCompleter.isCompleted) {
       _decisionCompleter.complete();
     }
+  }
+}
+
+class _RefreshDataSource extends _InvitationDataSource {
+  _RefreshDataSource(this.code);
+  final String code;
+  int calls = 0;
+
+  @override
+  Future<Object?> getRequestsRaw() async {
+    calls++;
+    if (calls == 2) {
+      throw ApiException(statusCode: 404, code: code, message: 'not found');
+    }
+    if (calls != 1) return super.getRequestsRaw();
+    return {
+      'result': {
+        'requests': [
+          for (final id in [41, 42])
+            {
+              'friendId': id,
+              'senderName': id == 41 ? '커먼맘' : '친구',
+              'placeCode': id == 41 ? 'place-code' : 'old-code',
+              'placeName': id == 41 ? '거실 정원' : '이전 정원',
+              'placeAddress': '서울시 노원구',
+              'status': 'PENDING',
+            },
+        ],
+      },
+    };
   }
 }
