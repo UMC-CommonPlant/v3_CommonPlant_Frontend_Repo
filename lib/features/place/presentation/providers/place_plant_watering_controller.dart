@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_calendar_date.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/time/local_day_provider.dart';
@@ -64,7 +65,7 @@ class PlacePlantWateringController extends Notifier<PlacePlantWateringState> {
       );
       if (!isCurrentUserDataSession(requestRef, session)) return null;
 
-      if (editInfo.lastWateredDate?.trim().split('T').first != date) {
+      if (apiCalendarDay(editInfo.lastWateredDate) != date) {
         final imageKey = editInfo.imageKey?.trim();
         final hasImage =
             (editInfo.imageUrl?.trim().isNotEmpty ?? false) ||

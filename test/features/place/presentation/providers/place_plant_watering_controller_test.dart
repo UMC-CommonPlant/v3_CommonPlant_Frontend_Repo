@@ -134,21 +134,23 @@ void main() {
     expect(repository.updates, isEmpty);
   });
 
-  test('UTC 전날에 해당해도 오늘 날짜로 저장된 물주기를 다시 보내지 않는다', () async {
-    final repository = _WateringRepository()
-      ..editInfo = const PlantEditInfo(
-        name: '몬스테라',
-        lastWateredDate: '2026-11-29T00:01:00+09:00',
-      );
-    final container = _container(repository);
-    final message = await container
-        .read(_provider.notifier)
-        .recordWatering(displayedImageUrl: null);
+  for (final timestamp in [
+    '2026-11-29T00:01:00+09:00',
+    '2026-11-29 00:01:00+09:00',
+  ]) {
+    test('UTC 전날에 해당해도 오늘 날짜로 저장된 물주기를 다시 보내지 않는다 ($timestamp)', () async {
+      final repository = _WateringRepository()
+        ..editInfo = PlantEditInfo(name: '몬스테라', lastWateredDate: timestamp);
+      final container = _container(repository);
+      final message = await container
+          .read(_provider.notifier)
+          .recordWatering(displayedImageUrl: null);
 
-    expect(message, contains('기록했어요'));
-    expect(repository.editCalls, 1);
-    expect(repository.updates, isEmpty);
-  });
+      expect(message, contains('기록했어요'));
+      expect(repository.editCalls, 1);
+      expect(repository.updates, isEmpty);
+    });
+  }
 
   test('저장 중 같은 식물의 중복 입력을 막고 기존 사진을 보존한다', () async {
     final repository = _WateringRepository()

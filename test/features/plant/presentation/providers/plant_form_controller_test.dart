@@ -390,6 +390,27 @@ void main() {
       expect(repository.updatedImageKeys, [null]);
     });
 
+    test('이름만 수정하면 UTC 전날인 물주기 시각도 조회한 달력 날짜로 전송한다', () async {
+      final repository = _RecordingPlantRepository(
+        editInfo: const PlantEditInfo(
+          name: '몬테',
+          lastWateredDate: '2026-11-29T00:01:00+09:00',
+        ),
+      );
+      final container = await _openPhotoEdit(repository);
+      final initial = container.read(_photoEdit);
+      final controller = container.read(_photoEdit.notifier);
+      controller.updateName('몬테라');
+      final result = await controller.submit();
+
+      expect(result?.destination, PlantFormSubmitDestination.plantDetail);
+      expect(repository.updateCalls, 1);
+      expect(repository.latestUpdateNickname, '몬테라');
+      expect(repository.latestUpdateLastWateredDate, '2026-11-29');
+      expect(initial.currentLastWateredDate, '2026-11-29');
+      expect(initial.hasChanges, isFalse);
+    });
+
     for (final changeName in [true, false]) {
       test('${changeName ? '이름' : '날짜'}만 수정해도 기존 이미지 key를 전달한다', () async {
         final repository = _RecordingPlantRepository(

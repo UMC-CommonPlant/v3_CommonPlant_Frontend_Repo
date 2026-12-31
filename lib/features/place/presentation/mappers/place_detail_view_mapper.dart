@@ -31,8 +31,8 @@ PlaceDetailViewData? mapPlaceDetailToViewData(
 }
 
 PlaceDetailPlantItem _mapPlant(PlacePlant plant, String? listName) {
-  final wateredDay = _calendarDay(plant.lastWateredDate);
-  final date = wateredDay ?? _calendarDay(plant.registeredAt);
+  final wateredDay = apiCalendarDay(plant.lastWateredDate);
+  final date = wateredDay ?? apiCalendarDay(plant.registeredAt);
   final dateTypeLabel = wateredDay != null
       ? '마지막 물주기'
       : date != null
@@ -55,9 +55,6 @@ PlaceDetailPlantItem _mapPlant(PlacePlant plant, String? listName) {
     imageUrl: _nonBlank(plant.imageUrl),
   );
 }
-
-String? _calendarDay(String? value) =>
-    parseApiCalendarDate(value)?.toIso8601String().substring(0, 10);
 
 String? _nonBlank(String? value) {
   final normalized = value?.trim();

@@ -1,3 +1,4 @@
+import 'package:commonplant_frontend/core/network/api_calendar_date.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/api_response_parser.dart';
 import 'package:commonplant_frontend/core/network/paged_list.dart';
@@ -102,9 +103,16 @@ PlantDetail plantDetailFromJson(
 }
 
 PlantEditInfo plantEditInfoFromJson(JsonMap json) {
+  final rawDate = json['lastWateredDate'];
+  final day = rawDate is String ? apiCalendarDay(rawDate) : null;
+  if (day == null &&
+      rawDate != null &&
+      (rawDate is! String || rawDate.trim().isNotEmpty)) {
+    throw const ApiException(message: '마지막 물 준 날짜를 확인할 수 없습니다.');
+  }
   return PlantEditInfo(
     name: readRequiredString(json, const ['nickname', 'name'], '식물 애칭'),
-    lastWateredDate: readOptionalString(json, const ['lastWateredDate']),
+    lastWateredDate: day,
     imageKey: readOptionalString(json, const ['imageKey']),
     imageUrl: readOptionalString(json, const ['imageUrl']),
   );

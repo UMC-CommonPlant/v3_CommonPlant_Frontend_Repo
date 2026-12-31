@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_calendar_date.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
@@ -112,9 +113,7 @@ class PlantFormController extends Notifier<PlantFormState> {
                 name: info.name.trim(),
                 imageKey: info.imageKey,
                 imageUrl: info.imageUrl,
-                lastWateredDate: _normalizedLastWateredDate(
-                  info.lastWateredDate,
-                ),
+                lastWateredDate: apiCalendarDay(info.lastWateredDate),
               );
             },
             error: (error, stackTrace) => PlantFormState.failure(
@@ -493,12 +492,6 @@ String? _effectiveSelectedPlaceId(
   }
 
   return places.isEmpty ? null : places.first.id;
-}
-
-String? _normalizedLastWateredDate(String? lastWateredDate) {
-  final normalized = lastWateredDate?.trim();
-
-  return normalized == null || normalized.isEmpty ? null : normalized;
 }
 
 String _formatPlantWateringDate(DateTime date) {

@@ -113,28 +113,35 @@ void main() {
     expect(find.text('날짜 선택'), findsNothing);
   });
 
-  testWidgets('식물 수정 화면은 API에서 불러온 마지막 물 준 날짜를 복원한다', (tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authenticatedUserDataSession,
-          useRemoteApiProvider.overrideWithValue(true),
-          plantRepositoryProvider.overrideWithValue(
-            _StaticEditInfoPlantRepository(
-              const PlantEditInfo(name: '필로덴드론', lastWateredDate: '2026-05-25'),
+  for (final (apiDate, displayDate) in [
+    ('2026-05-25', '2026. 05. 25'),
+    ('2026-11-29T00:01:00+09:00', '2026. 11. 29'),
+  ]) {
+    testWidgets('식물 수정 화면은 API에서 불러온 마지막 물 준 날짜를 복원한다 ($apiDate)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authenticatedUserDataSession,
+            useRemoteApiProvider.overrideWithValue(true),
+            plantRepositoryProvider.overrideWithValue(
+              _StaticEditInfoPlantRepository(
+                PlantEditInfo(name: '필로덴드론', lastWateredDate: apiDate),
+              ),
             ),
+          ],
+          child: const MaterialApp(
+            home: PlantFormPage(plantId: 'plant-1', placeId: 'place-1'),
           ),
-        ],
-        child: const MaterialApp(
-          home: PlantFormPage(plantId: 'plant-1', placeId: 'place-1'),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('2026. 05. 25'), findsOneWidget);
-    expect(find.text('필로덴드론'), findsOneWidget);
-  });
+      expect(find.text(displayDate), findsOneWidget);
+      expect(find.text('필로덴드론'), findsOneWidget);
+    });
+  }
 
   testWidgets('미래 API 날짜는 보존하되 날짜 선택기는 오늘 이후를 허용하지 않는다', (tester) async {
     final today = DateUtils.dateOnly(DateTime.now());

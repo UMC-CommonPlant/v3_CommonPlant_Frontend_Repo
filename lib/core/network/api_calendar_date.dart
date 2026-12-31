@@ -22,3 +22,7 @@ DateTime? parseApiCalendarDate(String? raw) {
   }
   return date;
 }
+
+/// 표시와 LocalDate 요청에 사용할 원본 달력일(yyyy-MM-dd).
+String? apiCalendarDay(String? value) =>
+    parseApiCalendarDate(value)?.toIso8601String().substring(0, 10);
