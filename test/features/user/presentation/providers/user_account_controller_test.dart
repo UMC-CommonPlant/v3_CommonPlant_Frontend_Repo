@@ -17,6 +17,38 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('탈퇴 기본 대기는 500ms와 1초이며 세 번째 실패 뒤 자동 요청을 멈춘다', (tester) async {
+    final repository = _RecordingUserRepository(
+      deleteError: const ApiException(message: '서버 오류', statusCode: 503),
+    );
+    final store = _MemoryAuthTokenStore();
+    final container = _container(store, repository);
+    addTearDown(container.dispose);
+    container.listen(userAccountControllerProvider, (_, _) {});
+    await container.read(authSessionControllerProvider.future);
+    final result = container
+        .read(userAccountControllerProvider.notifier)
+        .deleteAccount();
+    await tester.pump();
+    expect(repository.requests, ['delete']);
+    for (final delay in [500, 1000]) {
+      final before = repository.requests.toList();
+      await tester.pump(Duration(milliseconds: delay - 1));
+      expect(repository.requests, before);
+      expect(
+        container.read(userAccountControllerProvider).isSubmitting,
+        isTrue,
+      );
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(repository.requests, [...before, 'get', 'delete']);
+    }
+    expect(await result, isFalse);
+    await tester.pump(const Duration(seconds: 2));
+    expect(repository.requests, ['delete', 'get', 'delete', 'get', 'delete']);
+    expect(store.clearCalls, 0);
+    expect(container.read(userAccountControllerProvider).isSubmitting, isFalse);
+  });
+
   test('로그아웃은 서버 호출 없이 로컬 token과 인증 세션을 제거한다', () async {
     final tokenStore = _MemoryAuthTokenStore();
     final repository = _RecordingUserRepository();

@@ -16,6 +16,7 @@ import 'package:commonplant_frontend/features/login/presentation/providers/auth_
 import 'package:commonplant_frontend/features/login/presentation/providers/login_controller.dart';
 import 'package:commonplant_frontend/features/onboarding/presentation/providers/onboarding_controller.dart';
 import 'package:commonplant_frontend/features/plant/presentation/pages/plant_detail_page.dart';
+import 'package:commonplant_frontend/features/user/presentation/providers/user_account_controller.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -618,7 +619,18 @@ void main() {
       );
     }
 
-    final container = _container(store, server);
+    final delays = <Duration>[];
+    final ready = <Completer<void>>[];
+    final container = _container(
+      store,
+      server,
+      waitForRetry: (delay) {
+        delays.add(delay);
+        final gate = Completer<void>();
+        ready.add(gate);
+        return gate.future;
+      },
+    );
     addTearDown(container.dispose);
     await _pumpApp(tester, container);
     final router = container.read(appRouterProvider);
@@ -651,19 +663,21 @@ void main() {
       (2, const Duration(seconds: 1)),
     ]) {
       failAttempt(attempt);
-      await tester.pump();
-      const tick = Duration(milliseconds: 1);
-      await tester.pump(delay - tick);
+      await tester.pump(Duration.zero);
+      // 기기에서는 pump 사이에도 시간이 흐른다. 실제 지연 경계는 가상 시계로 별도 검증한다.
+      expect(delays, hasLength(attempt));
+      expect(delays.last, delay);
       expect(server.accountDeletionCalls, attempt);
       expect(tester.widget<CommonButton>(deleteButton).onPressed, isNull);
 
-      await tester.pump(tick);
+      ready.last.complete();
+      await tester.pump(Duration.zero);
       expect(server.accountDeletionCalls, attempt + 1);
     }
 
     failAttempt(3);
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(delays, hasLength(2));
     expect(server.accountDeletionCalls, 3);
     expect(
       find.text('모든 장소에서 나갔어요. 계정 탈퇴 결과를 확인하지 못했어요. 다시 시도해 주세요.'),
@@ -860,6 +874,7 @@ ProviderContainer _container(
   _AuthAdapter server, {
   SocialAuthTokenLoader? tokenLoader,
   ImageSelectionGateway? imageGateway,
+  Future<void> Function(Duration)? waitForRetry,
 }) {
   final dio = Dio(BaseOptions(baseUrl: 'https://test.invalid'))
     ..httpClientAdapter = server;
@@ -868,6 +883,10 @@ ProviderContainer _container(
       useRemoteApiProvider.overrideWithValue(true),
       dioProvider.overrideWithValue(dio),
       authTokenStoreProvider.overrideWithValue(store),
+      if (waitForRetry != null)
+        userAccountControllerProvider.overrideWith(
+          () => UserAccountController(waitForRetry: waitForRetry),
+        ),
       if (imageGateway != null)
         imageSelectionGatewayProvider.overrideWithValue(imageGateway),
       onboardingLocalStoreProvider.overrideWithValue(

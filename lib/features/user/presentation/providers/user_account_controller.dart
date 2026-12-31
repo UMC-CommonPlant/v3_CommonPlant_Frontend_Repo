@@ -24,6 +24,10 @@ final userAccountControllerProvider =
 enum _AccountCheck { none, pending, stillActive }
 
 class UserAccountController extends Notifier<FormSubmitState> {
+  UserAccountController({Future<void> Function(Duration)? waitForRetry})
+    : _waitForRetry = waitForRetry ?? Future<void>.delayed;
+
+  final Future<void> Function(Duration) _waitForRetry;
   static const _maxDeletionAttempts = 3;
 
   bool _hasLeftAllPlaces = false;
@@ -127,7 +131,7 @@ class UserAccountController extends Notifier<FormSubmitState> {
 
     for (var attempt = 1; attempt <= _maxDeletionAttempts; attempt++) {
       if (attempt > 1) {
-        await Future<void>.delayed(Duration(milliseconds: 500 * (attempt - 1)));
+        await _waitForRetry(Duration(milliseconds: 500 * (attempt - 1)));
       }
       if (!isCurrentUserDataSession(requestRef, session)) return;
 
