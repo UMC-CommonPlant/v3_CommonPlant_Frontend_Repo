@@ -301,7 +301,9 @@ class PlantFormController extends Notifier<PlantFormState> {
       return result;
     } catch (error) {
       if (!isCurrentUserDataSession(requestRef, session)) return null;
-      if (isEdit && state.selectedImage != null && _mayHaveSavedPhoto(error)) {
+      if (isEdit &&
+          state.selectedImage != null &&
+          (error is! ApiException || error.isWriteUnconfirmed)) {
         // 응답이 끊긴 뒤 선택을 취소해도 예전 키로 서버 사진을 덮지 않는다.
         _unconfirmedPhoto = true;
       }
@@ -314,12 +316,6 @@ class PlantFormController extends Notifier<PlantFormState> {
 
       return null;
     }
-  }
-
-  bool _mayHaveSavedPhoto(Object error) {
-    if (error is! ApiException) return true;
-    final status = error.statusCode;
-    return status == null || status == 408 || status < 400 || status >= 500;
   }
 
   void _syncRegistrationPlaces() {

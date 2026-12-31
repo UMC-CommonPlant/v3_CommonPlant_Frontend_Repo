@@ -86,6 +86,12 @@ class ApiException implements Exception {
   bool get requiresReauthentication =>
       statusCode == 401 && const {'A003', 'A004', 'A009'}.contains(code);
 
+  /// 명시적인 요청 거절과 서버 반영 여부를 알 수 없는 실패를 구분한다.
+  bool get isWriteUnconfirmed {
+    final status = statusCode;
+    return status == null || status == 408 || status < 400 || status >= 500;
+  }
+
   Map<String, String> get fieldErrorMessages {
     final messages = <String, String>{};
 

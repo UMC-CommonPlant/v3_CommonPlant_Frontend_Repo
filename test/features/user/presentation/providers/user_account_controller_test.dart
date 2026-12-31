@@ -9,7 +9,10 @@ import 'package:commonplant_frontend/features/login/data/gateways/social_auth_cr
 import 'package:commonplant_frontend/features/login/presentation/providers/auth_session_controller.dart';
 import 'package:commonplant_frontend/features/login/presentation/providers/auth_session_state.dart';
 import 'package:commonplant_frontend/features/place/domain/repositories/place_repository.dart';
+import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
 import 'package:commonplant_frontend/features/place/place_repository_provider.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_list_provider.dart';
+import 'package:commonplant_frontend/features/plant/presentation/providers/plant_list_provider.dart';
 import 'package:commonplant_frontend/features/user/data/repositories/user_repository.dart';
 import 'package:commonplant_frontend/features/user/presentation/providers/user_account_controller.dart';
 import 'package:commonplant_frontend/features/user/presentation/providers/user_settings_controller.dart';
@@ -17,6 +20,62 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  for (final failure in [
+    const UnconfirmedResponseException(),
+    const ApiException(message: '응답 유실', kind: ApiFailureKind.timeout),
+  ]) {
+    test(
+      '전체 장소 나가기 결과가 불분명하면 계정 삭제를 멈추고 홈 캐시를 갱신한다 (${failure.kind})',
+      () async {
+        final store = _MemoryAuthTokenStore();
+        final repository = _RecordingUserRepository();
+        final places = _WithdrawalPlaceRepository(leaveError: failure);
+        final container = ProviderContainer.test(
+          overrides: [
+            useRemoteApiProvider.overrideWithValue(true),
+            authTokenStoreProvider.overrideWithValue(store),
+            userRepositoryProvider.overrideWithValue(repository),
+            placeRepositoryProvider.overrideWithValue(places),
+            userPlaceSummariesProvider.overrideWith(
+              (ref) async => [
+                if (places.leaveCalls == 0)
+                  const PlaceSummary(id: 'home', name: '집'),
+              ],
+            ),
+            remotePlantListProvider.overrideWith(
+              (ref) async => [
+                if (places.leaveCalls == 0)
+                  const PlantSummary(id: '1', name: '새싹'),
+              ],
+            ),
+          ],
+        );
+        await container.read(authSessionControllerProvider.future);
+        container.listen(userAccountControllerProvider, (_, _) {});
+        expect(
+          await container.read(userPlaceSummariesProvider.future),
+          hasLength(1),
+        );
+        expect(
+          await container.read(remotePlantListProvider.future),
+          hasLength(1),
+        );
+
+        final action = container.read(userAccountControllerProvider.notifier);
+        expect(await action.deleteAccount(), isFalse);
+        expect(places.leaveCalls, 1);
+        expect(repository.requests, isEmpty);
+        expect(store.clearCalls, 0);
+        expect(
+          await container.read(userPlaceSummariesProvider.future),
+          isEmpty,
+        );
+        expect(await container.read(remotePlantListProvider.future), isEmpty);
+        expect(container.read(userAccountControllerProvider).hasError, isTrue);
+      },
+    );
+  }
+
   testWidgets('탈퇴 기본 대기는 500ms와 1초이며 세 번째 실패 뒤 자동 요청을 멈춘다', (tester) async {
     final repository = _RecordingUserRepository(
       deleteError: const ApiException(message: '서버 오류', statusCode: 503),

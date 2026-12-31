@@ -74,7 +74,16 @@ class UserAccountController extends Notifier<FormSubmitState> {
             }
             _accountCheck = _AccountCheck.none;
           }
-          await requestRef.read(placeRepositoryProvider).leaveAllPlaces();
+          try {
+            await requestRef.read(placeRepositoryProvider).leaveAllPlaces();
+          } on ApiException catch (error) {
+            // 응답이 끊겨도 서버에서는 나가기가 끝났을 수 있다. 계정 삭제는 계속 막는다.
+            if (error.isWriteUnconfirmed &&
+                isCurrentUserDataSession(requestRef, session)) {
+              _refreshPlaceData(requestRef);
+            }
+            rethrow;
+          }
           if (!isCurrentUserDataSession(requestRef, session)) return;
           _hasLeftAllPlaces = true;
           _refreshPlaceData(requestRef);
