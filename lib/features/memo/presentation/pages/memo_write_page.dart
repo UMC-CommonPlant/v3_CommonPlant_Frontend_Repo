@@ -32,11 +32,12 @@ class MemoWritePage extends ConsumerWidget {
   Future<void> _submit(BuildContext context, WidgetRef ref) async {
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final provider = memoWriteControllerProvider(_target);
+    final session = ref.read(userDataSessionProvider);
     final didSubmit = await ref.read(provider.notifier).submit();
-    if (!context.mounted) return;
-
-    if (didSubmit) {
-      _leave(context);
+    if (didSubmit ||
+        !context.mounted ||
+        ModalRoute.isCurrentOf(context) != true ||
+        !identical(session, ref.read(userDataSessionProvider))) {
       return;
     }
 
@@ -96,6 +97,18 @@ class MemoWritePage extends ConsumerWidget {
     final provider = memoWriteControllerProvider(_target);
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
+
+    // 알림으로 다른 화면이 올라오면 이 폼이 다시 맨 위에 있을 때만 닫는다.
+    if (state.submitStatus == MemoWriteSubmitStatus.success &&
+        ModalRoute.isCurrentOf(context) == true) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted &&
+            ModalRoute.isCurrentOf(context) == true &&
+            identical(state, ref.read(provider))) {
+          _leave(context);
+        }
+      });
+    }
 
     final title = memoId == null ? '메모 작성' : '메모 수정';
     if (state.isLoading) {

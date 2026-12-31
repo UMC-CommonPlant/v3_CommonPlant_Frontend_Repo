@@ -43,7 +43,12 @@ class MemoWriteController extends Notifier<MemoWriteState> {
   void retry() => ref.invalidate(memoEditProvider(target));
 
   void updateContent(String content) {
-    if (state.isSubmitting || state.loadFailed || state.isLoading) return;
+    if (state.isSubmitting ||
+        state.loadFailed ||
+        state.isLoading ||
+        state.submitStatus == MemoWriteSubmitStatus.success) {
+      return;
+    }
     state = state.copyWith(
       content: content,
       submitStatus: MemoWriteSubmitStatus.idle,
@@ -97,6 +102,8 @@ class MemoWriteController extends Notifier<MemoWriteState> {
     if (remote && !session.isActive) return false;
     final content = state.content.trim();
     final id = target.memoId;
+    // 저장 중 화면이 교체되어도 같은 세션의 목록과 미리보기는 갱신한다.
+    final pending = remote ? requestRef.keepAlive() : null;
     state = state.copyWith(
       submitStatus: MemoWriteSubmitStatus.submitting,
       clearErrorMessage: true,
@@ -145,6 +152,8 @@ class MemoWriteController extends Notifier<MemoWriteState> {
         ),
       );
       return false;
+    } finally {
+      pending?.close();
     }
   }
 }
