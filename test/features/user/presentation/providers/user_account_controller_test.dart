@@ -215,6 +215,127 @@ void main() {
     );
   }
 
+  for (final (outcome, failure, left) in const [
+    ('성공', null, true),
+    (
+      '응답 유실',
+      ApiException(message: '시간 초과', kind: ApiFailureKind.timeout),
+      true,
+    ),
+    ('거절', ApiException(message: '권한 없음', statusCode: 403), false),
+  ]) {
+    for (final switched in [false, true]) {
+      test(
+        '탈퇴 화면 종료 뒤 장소 나가기 $outcome 시 ${switched ? '새 계정의 목록을 보존한다' : '기존 계정의 소속만 확인한다'}',
+        () async {
+          final response = Completer<void>();
+          final places = _WithdrawalPlaceRepository(
+            leaveResponse: response,
+            leaveError: failure,
+          );
+          final store = _MemoryAuthTokenStore();
+          final users = _RecordingUserRepository();
+          final delays = <Duration>[];
+          var placeReads = 0;
+          var plantReads = 0;
+          var leftA = false;
+          final container = ProviderContainer.test(
+            overrides: [
+              useRemoteApiProvider.overrideWithValue(true),
+              authTokenStoreProvider.overrideWithValue(store),
+              userRepositoryProvider.overrideWithValue(users),
+              placeRepositoryProvider.overrideWithValue(places),
+              userAccountControllerProvider.overrideWith(
+                () => UserAccountController(
+                  waitForRetry: (delay) async => delays.add(delay),
+                ),
+              ),
+              userPlaceSummariesProvider.overrideWith((ref) async {
+                final account = requireUserDataSession(ref).generation == 1
+                    ? 'A'
+                    : 'B';
+                placeReads++;
+                return [
+                  if (account == 'B' || !leftA)
+                    PlaceSummary(id: 'place-$account', name: '집'),
+                ];
+              }),
+              remotePlantListProvider.overrideWith((ref) async {
+                final account = requireUserDataSession(ref).generation == 1
+                    ? 'A'
+                    : 'B';
+                plantReads++;
+                return [
+                  if (account == 'B' || !leftA)
+                    PlantSummary(
+                      id: 'plant-$account',
+                      name: '새싹',
+                      placeId: 'place-$account',
+                    ),
+                ];
+              }),
+            ],
+          );
+          await container.read(authSessionControllerProvider.future);
+          Future<void> checkHome(String? account) async {
+            final home = await container.read(
+              userPlaceSummariesProvider.future,
+            );
+            final plants = await container.read(remotePlantListProvider.future);
+            expect(home.map((place) => place.id), [
+              if (account != null) 'place-$account',
+            ]);
+            expect(plants.map((plant) => plant.id), [
+              if (account != null) 'plant-$account',
+            ]);
+          }
+
+          await checkHome('A');
+          final screen = container.listen(
+            userAccountControllerProvider,
+            (_, _) {},
+          );
+          final result = container
+              .read(userAccountControllerProvider.notifier)
+              .deleteAccount();
+          expect(places.leaveCalls, 1);
+          screen.close();
+          await container.pump();
+          if (switched) {
+            container.read(userDataSessionProvider.notifier).start();
+            await checkHome('B');
+          }
+          final before = [placeReads, plantReads];
+          leftA = left;
+          response.complete();
+          expect(await result, isFalse);
+          await container.pump();
+          await checkHome(
+            switched
+                ? 'B'
+                : left
+                ? null
+                : 'A',
+          );
+          expect([placeReads, plantReads], !switched && left ? [2, 2] : before);
+          expect(places.leaveCalls, 1);
+          expect(users.requests, isEmpty);
+          expect(delays, isEmpty);
+          expect(store.clearCalls, 0);
+          expect(container.read(userDataSessionProvider).isActive, isTrue);
+          expect(
+            container
+                .read(authSessionControllerProvider)
+                .requireValue
+                .isAuthenticated,
+            isTrue,
+          );
+          expect(container.exists(userAccountControllerProvider), isFalse);
+        },
+      );
+    }
+  }
+
   for (final switchAccount in [false, true]) {
     test(
       switchAccount

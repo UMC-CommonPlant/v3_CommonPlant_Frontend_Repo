@@ -43,7 +43,7 @@ class UserAccountController extends Notifier<FormSubmitState> {
 
   Future<bool> logout() async {
     return _run(
-      action: (_, _) async {},
+      action: (_, _) async => true,
       onFailure: (error) =>
           FormSubmitState.failureFrom(error, fallbackMessage: '로그아웃하지 못했어요'),
     );
@@ -52,7 +52,7 @@ class UserAccountController extends Notifier<FormSubmitState> {
   Future<bool> deleteAccount({bool isRetry = false}) async {
     return _run(
       action: (requestRef, session) async {
-        if (!requestRef.read(useRemoteApiProvider)) return;
+        if (!requestRef.read(useRemoteApiProvider)) return true;
         if (!session.isActive) {
           throw const ApiException(
             message: sessionExpiredMessage,
@@ -69,24 +69,15 @@ class UserAccountController extends Notifier<FormSubmitState> {
             final active = await _checkAccount(
               requestRef.read(userRepositoryProvider),
             );
-            if (!active || !isCurrentUserDataSession(requestRef, session)) {
-              return;
-            }
+            if (!isCurrentUserDataSession(requestRef, session)) return false;
+            if (!active) return true;
             _accountCheck = _AccountCheck.none;
           }
-          try {
-            await requestRef.read(placeRepositoryProvider).leaveAllPlaces();
-          } on ApiException catch (error) {
-            // 응답이 끊겨도 서버에서는 나가기가 끝났을 수 있다. 계정 삭제는 계속 막는다.
-            if (error.isWriteUnconfirmed &&
-                isCurrentUserDataSession(requestRef, session)) {
-              _refreshPlaceData(requestRef);
-            }
-            rethrow;
+          final canContinue = await _leavePlaces(requestRef, session);
+          if (!canContinue || !isCurrentUserDataSession(requestRef, session)) {
+            return false;
           }
-          if (!isCurrentUserDataSession(requestRef, session)) return;
           _hasLeftAllPlaces = true;
-          _refreshPlaceData(requestRef);
         }
 
         try {
@@ -94,6 +85,7 @@ class UserAccountController extends Notifier<FormSubmitState> {
         } on ApiException catch (error) {
           if (!_isDeletedAccount(error)) rethrow;
         }
+        return true;
       },
       onFailure: (error) {
         if (_hasLeftAllPlaces || _accountCheck != _AccountCheck.none) {
@@ -115,6 +107,28 @@ class UserAccountController extends Notifier<FormSubmitState> {
         );
       },
     );
+  }
+
+  Future<bool> _leavePlaces(Ref requestRef, UserDataSession session) async {
+    // 전송을 마친 장소 정리 결과는 반영하지만, 마지막 구독이 끊기면 계정 삭제로 넘어가지 않는다.
+    final pending = requestRef.keepAlive();
+    var interrupted = false;
+    final stop = requestRef.onCancel(() => interrupted = true);
+    try {
+      await requestRef.read(placeRepositoryProvider).leaveAllPlaces();
+      if (!isCurrentUserDataSession(requestRef, session)) return false;
+      _refreshPlaceData(requestRef);
+      return !interrupted;
+    } on ApiException catch (error) {
+      if (error.isWriteUnconfirmed &&
+          isCurrentUserDataSession(requestRef, session)) {
+        _refreshPlaceData(requestRef);
+      }
+      rethrow;
+    } finally {
+      stop();
+      pending.close();
+    }
   }
 
   // 계정 삭제나 상태 확인에서만 U101을 탈퇴 완료로 해석한다.
@@ -197,7 +211,7 @@ class UserAccountController extends Notifier<FormSubmitState> {
   }
 
   Future<bool> _run({
-    required Future<void> Function(Ref, UserDataSession) action,
+    required Future<bool> Function(Ref, UserDataSession) action,
     required FormSubmitState Function(Object) onFailure,
   }) async {
     if (state.isSubmitting) {
@@ -209,9 +223,10 @@ class UserAccountController extends Notifier<FormSubmitState> {
     state = const FormSubmitState.submitting();
 
     try {
-      await action(requestRef, session);
+      final completed = await action(requestRef, session);
       if (!isCurrentUserDataSession(requestRef, session)) return false;
       state = const FormSubmitState.idle();
+      if (!completed) return false;
       await ref.read(authSessionControllerProvider.notifier).clearSession();
 
       return true;
