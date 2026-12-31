@@ -177,9 +177,10 @@ class HomeBody extends ConsumerWidget {
         children: [
           for (final plant in plants) ...[
             Semantics(
-              label: plant.name,
               button: true,
               child: CommonPlantCard(
+                key: ValueKey(plant.id),
+                title: plant.name,
                 imageProvider: plant.imageUrl == null
                     ? null
                     : NetworkImage(plant.imageUrl!),

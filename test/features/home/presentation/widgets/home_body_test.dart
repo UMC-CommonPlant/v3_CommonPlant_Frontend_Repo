@@ -138,6 +138,24 @@ void main() {
     expect(find.text('재시도'), findsNothing);
   });
 
+  testWidgets('같은 기본 이미지의 식물을 애칭으로 구분하고 확대 시 전체 이름을 읽는다', (tester) async {
+    await configureTextLayout(tester, scale: 2);
+    const other = PlantSummary(id: 'second', name: '창문 옆에서 자라는 긴 이름의 식물');
+    await tester.pumpWidget(
+      _buildHomeBody(const AsyncData(0), plants: const [_plant, other]),
+    );
+    await tester.pumpAndSettle();
+    for (final item in [_plant, other]) {
+      final title = find.text(item.name);
+      expect(title, findsOneWidget);
+      await tester.ensureVisible(title);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(item.name), findsOneWidget);
+      expect(tester.widget<Text>(title).overflow, TextOverflow.ellipsis);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('양수 친구 요청 수를 그대로 표시한다', (tester) async {
     await tester.pumpWidget(_buildHomeBody(const AsyncData(4)));
     await tester.pumpAndSettle();

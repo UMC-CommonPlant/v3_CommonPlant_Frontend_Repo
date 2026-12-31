@@ -14,6 +14,7 @@ const double _placePlantCardDetailsMinWidth = 156;
 class CommonPlantCard extends StatelessWidget {
   const CommonPlantCard({
     super.key,
+    this.title,
     this.imageProvider,
     this.onTap,
     this.width = AppSizes.plantCardWidth,
@@ -21,6 +22,7 @@ class CommonPlantCard extends StatelessWidget {
     this.placeholder,
   });
 
+  final String? title;
   final ImageProvider<Object>? imageProvider;
   final VoidCallback? onTap;
   final double width;
@@ -37,36 +39,47 @@ class CommonPlantCard extends StatelessWidget {
       child: SizedBox(
         width: width,
         height: height,
-        child: Stack(
-          fit: StackFit.expand,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ColoredBox(
-              color: tokens.surfaceMuted,
-              child: CommonCardImage(
-                image: imageProvider,
-                placeholder: Center(
-                  child:
-                      placeholder ??
-                      const CommonSvgIcon(
-                        AppIconAssets.plantEmpty,
-                        height: AppSizes.plantEmptyIconHeight,
-                        semanticsLabel: '식물 기본 이미지',
-                      ),
+            Expanded(
+              child: ColoredBox(
+                color: tokens.surfaceMuted,
+                child: ExcludeSemantics(
+                  excluding: title != null,
+                  child: CommonCardImage(
+                    image: imageProvider,
+                    placeholder: Center(
+                      child:
+                          placeholder ??
+                          const CommonSvgIcon(
+                            AppIconAssets.plantEmpty,
+                            height: AppSizes.plantEmptyIconHeight,
+                            semanticsLabel: '식물 기본 이미지',
+                          ),
+                    ),
+                  ),
                 ),
               ),
             ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: AppSizes.plantCardFadeBottom,
-              height: AppSizes.plantCardFadeHeight,
-              child: const Opacity(
-                opacity: 0.6,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(gradient: AppGradients.softFade),
+            if (title case final label?)
+              ColoredBox(
+                color: tokens.surfaceAlt,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.x12,
+                    vertical: AppSpacing.x4,
+                  ),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.size14Medium.copyWith(
+                      color: AppColors.textHeadline,
+                    ),
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),

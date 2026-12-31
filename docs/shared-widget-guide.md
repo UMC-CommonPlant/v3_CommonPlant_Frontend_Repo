@@ -238,7 +238,7 @@ CommonAddressOrPlaceField(
 - 크기: 164x108
 - radius: 16
 - 빈 상태 아이콘: `plant_empty.svg`
-- 하단 soft fade 영역: 높이 28, bottom 8
+- 홈은 `title`에 애칭을 전달해 사진 아래 한 줄로 표시합니다. 긴 애칭은 말줄임하고 전체 이름은 화면 읽기에 유지합니다. 사진 오류 시에도 애칭이 남습니다.
 
 ### CommonPlacePlantCard
 

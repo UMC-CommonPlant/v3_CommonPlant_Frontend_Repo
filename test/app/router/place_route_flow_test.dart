@@ -518,6 +518,13 @@ void main() {
     expect(find.bySemanticsLabel('식물 추가'), findsOneWidget);
     expect(tester.getSize(find.bySemanticsLabel('식물 추가')), const Size(24, 24));
     expect(find.bySemanticsLabel('몬스테라 델리오사'), findsOneWidget);
+    final title = find.text('몬스테라 델리오사');
+    await tester.ensureVisible(title);
+    await tester.pumpAndSettle();
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(router.state.pathParameters['plantId'], 'plant-1');
+    expect(find.text('몬스테라 델리오사'), findsWidgets);
   });
 
   testWidgets('place form에서 주소 검색과 친구 추가 화면으로 이동한다', (
