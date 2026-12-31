@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_form_controller.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_form_state.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_form_scaffold.dart';
@@ -185,6 +186,7 @@ class PlantFormPage extends ConsumerWidget {
     WidgetRef ref,
     String? currentDate,
   ) async {
+    final session = ref.read(userDataSessionProvider);
     final today = DateUtils.dateOnly(DateTime.now());
     final firstDate = DateTime(1900);
     final selectedDate = await showDatePicker(
@@ -198,7 +200,9 @@ class PlantFormPage extends ConsumerWidget {
       lastDate: today,
     );
 
-    if (selectedDate == null || !context.mounted) {
+    if (selectedDate == null ||
+        !context.mounted ||
+        !identical(session, ref.read(userDataSessionProvider))) {
       return;
     }
 

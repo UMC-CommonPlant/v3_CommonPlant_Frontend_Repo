@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_radius.dart';
 import 'package:commonplant_frontend/core/theme/app_theme_tokens.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/address_search_result.dart';
@@ -114,6 +115,7 @@ class PlaceFormPage extends ConsumerWidget {
   }
 
   Future<void> _chooseImage(BuildContext context, WidgetRef ref) async {
+    final session = ref.read(userDataSessionProvider);
     FocusManager.instance.primaryFocus?.unfocus();
     final tokens =
         Theme.of(context).extension<AppThemeTokens>() ?? AppThemeTokens.light;
@@ -130,7 +132,10 @@ class PlaceFormPage extends ConsumerWidget {
       useSafeArea: true,
       builder: (context) => const CommonImageActionSheet(title: '장소 사진 설정'),
     );
-    if (!context.mounted) return;
+    if (!context.mounted ||
+        !identical(session, ref.read(userDataSessionProvider))) {
+      return;
+    }
 
     switch (action) {
       case CommonImageSheetAction.selectFromAlbum:

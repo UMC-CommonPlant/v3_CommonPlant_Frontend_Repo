@@ -2,6 +2,7 @@ import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/assets/app_image_assets.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/config/image_upload_limits.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_radius.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
@@ -61,6 +62,7 @@ class MemoWritePage extends ConsumerWidget {
       _leave(context);
       return;
     }
+    final session = ref.read(userDataSessionProvider);
     FocusScope.of(context).unfocus();
     final discard = await showCommonDialog<bool>(
       context: context,
@@ -83,6 +85,7 @@ class MemoWritePage extends ConsumerWidget {
     );
     if (discard == true &&
         context.mounted &&
+        identical(session, ref.read(userDataSessionProvider)) &&
         ModalRoute.isCurrentOf(context) == true) {
       _leave(context);
     }
