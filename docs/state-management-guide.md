@@ -231,7 +231,7 @@ Provider 책임은 아래처럼 나눕니다.
 | `authSessionControllerProvider` | token 복원·인증 결과·로그아웃·확인된 인증 만료로 route 상태와 데이터 세션을 전환합니다. 만료 상태는 로그인 안내 이유를 보존합니다. |
 | `SocialAuthCredentialGateway` | #285에서 Kakao access token, Google ID token, iPhone 앱의 Apple identity token을 로그인 Controller에 전달합니다. credential 미설정은 API 호출 전에 설정 안내로 종료합니다. |
 | 로그인/회원가입 Controller | repository 호출과 유효한 결과의 인증 전환을 담당합니다. 실제 token 저장은 repository가 `AuthTokenWriter`를 통해 수행합니다. |
-| 로그아웃 Controller | 즉시 `unauthenticated`로 전환하고 로컬 token clear를 기다립니다. 서버 로그아웃 API 연동은 현재 우선순위에서 제외합니다. |
+| 로그아웃 Controller | 사용자 데이터 세션을 즉시 닫고 `AsyncLoading`에서 로컬 token과 소셜 SDK 세션을 정리합니다. 같은 세션이면 정리 후 `unauthenticated`로 전환합니다. 서버 로그아웃 API 연동은 현재 우선순위에서 제외합니다. |
 
 온보딩은 인증과 수명이 다르므로 같은 상태나 secure storage에 넣지 않습니다.
 
@@ -259,7 +259,7 @@ API 모드는 [인증 라우팅 기준](routing-guide.md#인증-라우팅-기준
 
 갱신에는 새 access token이 필요합니다. 새 refresh token이 생략되거나 null이면 기존 refresh token을 사용합니다. 읽기나 갱신에 실패하면 해당 시도의 token을 정리하고 로그인으로 이동합니다.
 
-활성 세션의 인증 요청에서 HTTP 401과 `A003`, `A004`, `A009` 중 하나가 확인되면 세션 종료를 한 번 알립니다. 원요청을 재전송하지 않습니다. Android 복원 표식 쓰기가 실패해도 보안 저장소의 로그아웃 표식과 구형 키 정리를 시도합니다. 정리에 실패하면 같은 종료 세션에 `tokenCleanupFailed`를 표시합니다. 모든 저장소가 실패하면 앱 재시작 후 상태까지 보장할 수 없습니다.
+활성 세션의 인증 요청에서 HTTP 401과 `A003`, `A004`, `A009` 중 하나가 확인되면 세션 종료를 한 번 알립니다. 원요청을 재전송하지 않습니다. Android 복원 표식 쓰기가 실패해도 보안 저장소의 로그아웃 표식과 구형 키 정리를 시도합니다. 복원이나 만료 처리 중 정리에 실패하면 같은 종료 세션에 `tokenCleanupFailed`를 표시합니다. 명시적 로그아웃의 정리 실패는 `logoutCleanupFailed`, 가입 취소의 정리 실패는 `signupCleanupFailed`로 구분합니다. 모든 저장소가 실패하면 앱 재시작 후 상태까지 보장할 수 없습니다.
 
 ### 사용자 데이터 세션 격리
 
