@@ -12,10 +12,12 @@ class MemoListContent extends StatelessWidget {
   const MemoListContent({
     super.key,
     required this.memos,
+    this.growth = false,
     required this.onOpenMenu,
   });
 
   final List<MemoItem> memos;
+  final bool growth;
   final void Function(MemoItem memo, BuildContext anchorContext) onOpenMenu;
 
   @override
@@ -24,10 +26,31 @@ class MemoListContent extends StatelessWidget {
       width: double.infinity,
       child: Column(
         children: [
-          const SizedBox(height: AppSpacing.x32),
-          for (final memo in memos) ...[
+          for (final (index, memo) in memos.indexed) ...[
+            if (growth &&
+                (index == 0 || memos[index - 1].monthLabel != memo.monthLabel))
+              Semantics(
+                header: true,
+                child: Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: AppSpacing.x12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.x20,
+                    vertical: AppSpacing.x12,
+                  ),
+                  color: AppColors.brandSoft,
+                  child: Text(
+                    memo.monthLabel,
+                    style: AppTextStyles.size16Bold.copyWith(
+                      color: AppColors.textStrong,
+                    ),
+                  ),
+                ),
+              ),
             _MemoFeedItem(
+              key: ValueKey(memo.id),
               memo: memo,
+              growth: growth,
               onOpenMenu: (anchorContext) => onOpenMenu(memo, anchorContext),
             ),
             if (memo != memos.last)
@@ -43,7 +66,14 @@ class MemoListContent extends StatelessWidget {
 }
 
 class _MemoFeedItem extends StatelessWidget {
-  const _MemoFeedItem({required this.memo, required this.onOpenMenu});
+  const _MemoFeedItem({
+    super.key,
+    required this.memo,
+    required this.growth,
+    required this.onOpenMenu,
+  });
+
+  final bool growth;
 
   final MemoItem memo;
   final ValueChanged<BuildContext> onOpenMenu;
@@ -101,7 +131,9 @@ class _MemoFeedItem extends StatelessWidget {
                 ),
             ],
           ),
-          if (memo.imageAsset != null || memo.imageUrl != null) ...[
+          if (memo.hasPhoto && memo.imageAsset == null && memo.imageUrl == null)
+            const Text('사진을 불러오지 못했어요.')
+          else if (memo.hasPhoto) ...[
             const SizedBox(height: AppSpacing.x12),
             ClipRRect(
               borderRadius: BorderRadius.circular(AppRadius.small),
@@ -131,7 +163,7 @@ class _MemoFeedItem extends StatelessWidget {
           Align(
             alignment: Alignment.centerRight,
             child: Text(
-              memo.dateLabel,
+              growth ? memo.writtenDateLabel : memo.dateLabel,
               style: AppTextStyles.size14Medium.copyWith(
                 color: AppColors.iconInactive,
               ),

@@ -28,6 +28,7 @@ class MemoItem {
     required this.author,
     required this.content,
     required this.dateLabel,
+    this.createdAt,
     this.avatarAsset,
     this.imageAsset,
     this.imageAlignment = Alignment.center,
@@ -41,6 +42,25 @@ class MemoItem {
   final String author;
   final String content;
   final String dateLabel;
+  final DateTime? createdAt;
+
+  bool get hasPhoto =>
+      imageAsset != null || imageUrl != null || imageKey != null;
+
+  String get monthLabel {
+    final date = createdAt;
+    return date == null ? '날짜 정보 없음' : '${date.year}년 ${date.month}월';
+  }
+
+  String get writtenDateLabel {
+    final date = createdAt;
+    if (date == null) return '날짜 정보 없음';
+    return '작성일 ${_formatDate(date)}';
+  }
+
+  static String _formatDate(DateTime date) =>
+      date.toIso8601String().substring(0, 10).replaceAll('-', '.');
+
   final String? avatarAsset;
   final String? imageAsset;
   final Alignment imageAlignment;
@@ -50,15 +70,12 @@ class MemoItem {
   final String? imageKey;
 
   factory MemoItem.fromMemo(PlantMemo item) {
-    final day = item.createdAt
-        .toIso8601String()
-        .substring(0, 10)
-        .replaceAll('-', '.');
     return MemoItem(
       id: item.id,
       author: item.author,
       content: item.content,
-      dateLabel: day,
+      dateLabel: _formatDate(item.createdAt),
+      createdAt: item.createdAt,
       mine: item.mine,
       imageKey: item.imageKey,
       imageUrl: item.imageUrl,
@@ -76,7 +93,7 @@ class MemoListNotifier extends Notifier<Map<String, List<MemoItem>>> {
     _nextId = 1;
     return ref.read(useRemoteApiProvider)
         ? const {}
-        : const {'plant-1': _defaultMemoItems};
+        : {'plant-1': _defaultMemoItems};
   }
 
   MemoItem addMemo({
@@ -89,6 +106,7 @@ class MemoListNotifier extends Notifier<Map<String, List<MemoItem>>> {
       author: '커먼플랜트',
       content: content,
       dateLabel: '오늘',
+      createdAt: DateTime.now(),
       avatarAsset: AppImageAssets.profileSetupSampleAvatar,
       imageAsset: hasPhoto ? AppImageAssets.placeDetailMonstera : null,
     );
@@ -121,6 +139,7 @@ class MemoListNotifier extends Notifier<Map<String, List<MemoItem>>> {
               id: memo.id,
               author: memo.author,
               dateLabel: memo.dateLabel,
+              createdAt: memo.createdAt,
               content: content,
               avatarAsset: memo.avatarAsset,
               imageAsset: hasPhoto
@@ -147,13 +166,14 @@ class MemoListNotifier extends Notifier<Map<String, List<MemoItem>>> {
   }
 }
 
-const List<MemoItem> _defaultMemoItems = [
+final List<MemoItem> _defaultMemoItems = List.unmodifiable([
   MemoItem(
     id: 'sample-memo-1',
     author: '커먼플랜트',
     content:
         '장마여서 물주는 날짜를 조금 늦춤 하지만 해는 맑구나 몬테랑 함께한 지 벌써 56일이 되었구나 요즘 잎이 갈라지니 채광이 더 드는 곳으로 자리를 옮겨야 할 것 같다.',
     dateLabel: '2022.11.20',
+    createdAt: DateTime(2022, 11, 20),
     avatarAsset: AppImageAssets.profileSetupSampleAvatar,
     imageAsset: AppImageAssets.memoListMonstera,
   ),
@@ -162,6 +182,7 @@ const List<MemoItem> _defaultMemoItems = [
     author: '커먼맘',
     content: '오늘은 잎이 조금 시들하구나 커먼아 해결책은?',
     dateLabel: '2022.11.20',
+    createdAt: DateTime(2022, 11, 20),
     avatarAsset: AppImageAssets.placeDetailAvatarCommonMom,
   ),
   MemoItem(
@@ -170,6 +191,7 @@ const List<MemoItem> _defaultMemoItems = [
     content:
         '오늘은 잎의 상태가 매우 좋다 커먼아 앱에서 알려준 물주기의 주기가 아주 딱 맞는 것 같구나. 요즘 내가 물 주기 누르는 거 자꾸 깜빡깜빡하니 커먼이 네가 조금 더 신경써주길 바란다.',
     dateLabel: '2022.11.20',
+    createdAt: DateTime(2022, 11, 20),
     avatarAsset: AppImageAssets.placeDetailAvatarCommonMom,
     imageAsset: AppImageAssets.memoListMonstera,
     imageAlignment: Alignment.topCenter,
@@ -179,8 +201,9 @@ const List<MemoItem> _defaultMemoItems = [
     author: '커먼 파파',
     content: '오늘도 맑음',
     dateLabel: '2022.11.20',
+    createdAt: DateTime(2022, 11, 20),
   ),
-];
+]);
 
 typedef MemoTarget = ({String plantId, String? memoId});
 

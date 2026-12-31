@@ -4,10 +4,12 @@ import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_delete_controller.dart';
+import 'package:commonplant_frontend/features/memo/presentation/providers/memo_growth_provider.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_list_provider.dart';
 import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_delete_dialog.dart';
 import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_empty_view.dart';
 import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_list_content.dart';
+import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_view_selector.dart';
 import 'package:commonplant_frontend/shared/widgets/common_dialog.dart';
 import 'package:commonplant_frontend/shared/widgets/common_edit_delete_popup.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
@@ -150,8 +152,9 @@ class MemoListPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final provider = memoFeedProvider(plantId);
-    final feed = ref.watch(provider).unwrapPrevious();
+    final view = ref.watch(memoViewProvider(plantId));
+    final growth = view == MemoView.growth;
+    final feed = ref.watch(visibleMemosProvider(plantId));
     final deleting = ref
         .watch(memoDeleteControllerProvider(plantId))
         .isSubmitting;
@@ -175,35 +178,44 @@ class MemoListPage extends ConsumerWidget {
         shape: const CircleBorder(),
         child: const Icon(Icons.add, size: AppSizes.iconLarge),
       ),
-      child: feed.when(
-        loading: () => const Center(
-          child: CircularProgressIndicator(semanticsLabel: '메모 목록 불러오는 중'),
-        ),
-        error: (_, _) => Center(
-          child: Column(
-            children: [
-              const Text('메모를 불러오지 못했어요.'),
-              TextButton(
-                onPressed: () => ref.invalidate(provider),
-                child: const Text('다시 시도'),
-              ),
-            ],
+      child: Column(
+        children: [
+          MemoViewSelector(
+            view: view,
+            onSelected: ref.read(memoViewProvider(plantId).notifier).select,
           ),
-        ),
-        data: (memos) => memos.isEmpty
-            ? const MemoEmptyView()
-            : MemoListContent(
-                memos: memos,
-                onOpenMenu: (memo, anchorContext) {
-                  if (deleting || !memo.mine) return;
-                  _showActionPopup(
-                    context: context,
-                    ref: ref,
-                    memo: memo,
-                    anchorContext: anchorContext,
-                  );
-                },
+          feed.when(
+            loading: () => const Center(
+              child: CircularProgressIndicator(semanticsLabel: '메모 목록 불러오는 중'),
+            ),
+            error: (_, _) => Center(
+              child: Column(
+                children: [
+                  const Text('메모를 불러오지 못했어요.'),
+                  TextButton(
+                    onPressed: () => ref.invalidate(memoFeedProvider(plantId)),
+                    child: const Text('다시 시도'),
+                  ),
+                ],
               ),
+            ),
+            data: (memos) => memos.isEmpty
+                ? MemoEmptyView(growth: growth)
+                : MemoListContent(
+                    memos: memos,
+                    growth: growth,
+                    onOpenMenu: (memo, anchorContext) {
+                      if (deleting || !memo.mine) return;
+                      _showActionPopup(
+                        context: context,
+                        ref: ref,
+                        memo: memo,
+                        anchorContext: anchorContext,
+                      );
+                    },
+                  ),
+          ),
+        ],
       ),
     );
     return CommonSubmissionGuard.blocking(
