@@ -2,14 +2,18 @@ import 'dart:async';
 
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
+import 'package:commonplant_frontend/features/place/domain/entities/place_summary.dart';
 import 'package:commonplant_frontend/features/place/domain/repositories/place_repository.dart';
 import 'package:commonplant_frontend/features/place/place_repository_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/pages/place_detail_page.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_remote_provider.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_form_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_detail_remote_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_form_edit_provider.dart';
 import 'package:commonplant_frontend/shared/widgets/common_watering_button.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -126,6 +130,82 @@ void main() {
     expect([detailReads, editReads], [3, 3]);
   });
 
+  testWidgets('장소 복귀 후 이름만 수정할 때 새로 등록된 대표 사진의 삭제를 막는다', (tester) async {
+    final repository = _EditingPlaceRepository();
+    await tester.pumpWidget(_app(repository));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PlaceDetailPage)),
+    );
+    final form = placeFormControllerProvider('shared');
+    final firstVisit = container.listen(form, (_, _) {});
+    await tester.pumpAndSettle();
+    expect(container.read(form).hasExistingImage, isFalse);
+    firstVisit.close();
+    await tester.pump();
+    await container.read(placeSummaryProvider('other').future);
+
+    const sharedPhoto = 'https://example.com/shared.png';
+    repository.sharedPhoto = sharedPhoto;
+    await resumeFromBackground(tester);
+    repository.refresh.complete(
+      const PlaceDetail(
+        code: 'shared',
+        name: '공동 정원',
+        address: '서울시',
+        isOwner: true,
+        imageUrl: sharedPhoto,
+        members: [],
+        plants: [],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.summaryReads, ['shared', 'other']);
+
+    final nextVisit = container.listen(form, (_, _) {});
+    addTearDown(nextVisit.close);
+    await tester.pumpAndSettle();
+    await container.read(placeSummaryProvider('other').future);
+    expect(container.read(form).initialImageUrl, sharedPhoto);
+    expect(repository.summaryReads, ['shared', 'other', 'shared']);
+    final controller = container.read(form.notifier);
+    controller.updateName('바뀐 정원');
+    expect(await controller.submit(), isNull);
+    expect(repository.updateCalls, 0);
+    expect(
+      container.read(form).submitState.errorMessage,
+      placeFormImagePreservationMessage,
+    );
+  });
+
+  testWidgets('로딩 중 복귀 후 상세 재시도에도 이전 대표 사진을 재사용하지 않는다', (tester) async {
+    final repository = _EditingPlaceRepository();
+    await tester.pumpWidget(_app(repository));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PlaceDetailPage)),
+    );
+    final summary = placeSummaryProvider('shared');
+    expect((await container.read(summary.future)).imageUrl, isNull);
+    container.invalidate(placeDetailProvider('shared'));
+    await tester.pump();
+    expect(repository.calls, 2);
+
+    repository.sharedPhoto = 'https://example.com/shared.png';
+    await resumeFromBackground(tester);
+    expect(repository.calls, 2);
+    repository.refresh.completeError(StateError('조회 실패'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('다시 시도'));
+    await tester.pumpAndSettle();
+    expect(repository.calls, 3);
+    expect(repository.summaryReads, ['shared']);
+    expect(
+      (await container.read(summary.future)).imageUrl,
+      repository.sharedPhoto,
+    );
+  });
+
   testWidgets('다른 화면 아래에 남은 장소는 앱 복귀 시 재조회하지 않는다', (tester) async {
     final repository = _PlaceRepository();
     await tester.pumpWidget(_app(repository));
@@ -183,5 +263,34 @@ class _PlaceRepository extends Fake implements PlaceRepository {
     }
     if (calls == 2) return refresh.future;
     return _updated;
+  }
+}
+
+class _EditingPlaceRepository extends _PlaceRepository {
+  String? sharedPhoto;
+  final summaryReads = <String>[];
+  int updateCalls = 0;
+
+  @override
+  Future<PlaceSummary> fetchPlace(String code) async {
+    summaryReads.add(code);
+    return PlaceSummary(
+      id: code,
+      name: '공동 정원',
+      address: '서울시',
+      imageUrl: code == 'shared' ? sharedPhoto : null,
+    );
+  }
+
+  @override
+  Future<PlaceSummary> updatePlace({
+    required String code,
+    required String name,
+    required String address,
+    String? imageKey,
+    MultipartFile? image,
+  }) async {
+    updateCalls++;
+    return PlaceSummary(id: code, name: name, address: address);
   }
 }
