@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/place/presentation/fixtures/place_friend_fixture.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_friend_selection_controller.dart';
 import 'package:commonplant_frontend/features/user/data/datasources/user_remote_data_source.dart';
@@ -68,14 +69,23 @@ void main() {
     controller.updateQuery('커먼맘');
     expect(search.read().result.isLoading, isTrue);
     await container.pump();
+    final session = container.read(userDataSessionProvider);
+    final previousRequest = userSearchProvider((
+      keyword: '커먼',
+      session: session,
+    ));
+    final currentRequest = userSearchProvider((
+      keyword: '커먼맘',
+      session: session,
+    ));
     expect(repository.requests.keys, ['커먼', '커먼맘']);
-    expect(container.exists(userSearchProvider('커먼')), isFalse);
-    expect(container.exists(userSearchProvider('커먼맘')), isTrue);
+    expect(container.exists(previousRequest), isFalse);
+    expect(container.exists(currentRequest), isTrue);
 
     repository.requests['커먼맘']!.complete(const [
       UserProfile(id: 'new', name: '커먼맘'),
     ]);
-    await container.read(userSearchProvider('커먼맘').future);
+    await container.read(currentRequest.future);
     final current = search.read().result.requireValue.single;
     expect(current.id, 'new');
     controller.toggle(current);
@@ -84,12 +94,12 @@ void main() {
     ]);
     await container.pump();
     expect(search.read().result.requireValue.single.id, 'new');
-    expect(container.exists(userSearchProvider('커먼')), isFalse);
+    expect(container.exists(previousRequest), isFalse);
 
     controller.updateQuery(' ');
     await container.pump();
     expect(search.read().result.requireValue, isEmpty);
-    expect(container.exists(userSearchProvider('커먼맘')), isFalse);
+    expect(container.exists(currentRequest), isFalse);
     expect(container.read(placeFriendSelectionControllerProvider).selectedIds, {
       'new',
     });
@@ -120,7 +130,12 @@ void main() {
     container
         .read(placeFriendSelectionControllerProvider.notifier)
         .updateQuery('커먼');
-    await container.read(userSearchProvider('커먼').future);
+    await container.read(
+      userSearchProvider((
+        keyword: '커먼',
+        session: container.read(userDataSessionProvider),
+      )).future,
+    );
 
     final searchState = container.read(placeFriendSearchProvider);
     expect(searchState.showEmptyState, isTrue);

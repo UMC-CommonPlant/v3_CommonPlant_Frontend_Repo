@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
@@ -108,6 +109,7 @@ class PlaceFriendAddPage extends ConsumerWidget {
                   onRemove: controller.remove,
                 ),
               CommonSearchTextField(
+                key: ObjectKey(ref.watch(userDataSessionProvider)),
                 hintText: '닉네임 검색',
                 horizontalPadding: AppSpacing.x16,
                 onChanged: controller.updateQuery,

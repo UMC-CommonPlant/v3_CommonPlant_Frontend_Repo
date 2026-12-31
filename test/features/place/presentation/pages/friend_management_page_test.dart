@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
 import 'package:commonplant_frontend/features/place/domain/repositories/place_repository.dart';
 import 'package:commonplant_frontend/features/place/place_repository_provider.dart';
@@ -67,6 +68,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('검색 결과가 없어요'), findsOneWidget);
     expect(repository.calls, 1);
+  });
+
+  testWidgets('계정이 바뀌면 친구 관리 검색어를 비우고 새 멤버 목록에서만 검색한다', (tester) async {
+    final members = [
+      const PlaceMember(nanoId: 'old', name: '옥상 친구', isOwner: true),
+    ];
+    final repository = _MembersRepository(members: members);
+    await tester.pumpWidget(_remoteApp(repository));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(FriendManagementPage)),
+      listen: false,
+    );
+    final field = find.byType(TextField);
+    await tester.enterText(field, '옥상');
+    await tester.pumpAndSettle();
+    expect(find.text('옥상 친구'), findsOneWidget);
+
+    members
+      ..clear()
+      ..addAll(const [
+        PlaceMember(nanoId: 'new', name: '거실 친구', isOwner: true),
+        PlaceMember(nanoId: 'other', name: '베란다 친구', isOwner: false),
+      ]);
+    container.read(userDataSessionProvider.notifier).start();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    expect(find.text('옥상 친구'), findsNothing);
+    expect(find.text('거실 친구'), findsOneWidget);
+    expect(find.text('베란다 친구'), findsOneWidget);
+
+    await tester.enterText(field, '거실');
+    await tester.pumpAndSettle();
+    expect(find.text('거실 친구'), findsOneWidget);
+    expect(find.text('베란다 친구'), findsNothing);
+    expect(repository.calls, 2);
   });
 
   testWidgets('API 멤버가 없으면 빈 목록 안내를 표시한다', (tester) async {

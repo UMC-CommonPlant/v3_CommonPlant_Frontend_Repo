@@ -219,6 +219,7 @@ class FriendManagementPage extends ConsumerWidget {
                   separatorWidth: _friendManagementSelectedMarkGap,
                 ),
               CommonSearchTextField(
+                key: ObjectKey(ref.watch(userDataSessionProvider)),
                 hintText: '닉네임 검색',
                 horizontalPadding: AppSpacing.x16,
                 onChanged: controller.updateQuery,

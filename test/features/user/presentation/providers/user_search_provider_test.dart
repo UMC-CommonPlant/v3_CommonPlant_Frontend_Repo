@@ -1,3 +1,4 @@
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/user/data/repositories/user_repository.dart';
 import 'package:commonplant_frontend/features/user/domain/entities/user_profile.dart';
 import 'package:commonplant_frontend/features/user/presentation/providers/user_search_provider.dart';
@@ -17,7 +18,12 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final users = await container.read(userSearchProvider('  ').future);
+    final users = await container.read(
+      userSearchProvider((
+        keyword: '  ',
+        session: container.read(userDataSessionProvider),
+      )).future,
+    );
 
     expect(users, isEmpty);
     expect(repository.searchCalls, 0);
@@ -38,11 +44,43 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final users = await container.read(userSearchProvider(' 커먼 ').future);
+    final users = await container.read(
+      userSearchProvider((
+        keyword: ' 커먼 ',
+        session: container.read(userDataSessionProvider),
+      )).future,
+    );
 
     expect(repository.searchCalls, 1);
     expect(repository.lastKeyword, '커먼');
     expect(users.map((user) => user.name), ['커먼맘', '커먼 파파']);
+  });
+
+  test('계정을 바꾼 직후 같은 검색어를 직접 조회하면 새 계정의 결과를 반환한다', () async {
+    final repository = _UserSearchRepository(
+      users: const [UserProfile(id: 'A', name: '초록')],
+    );
+    final container = ProviderContainer.test(
+      overrides: [
+        authenticatedUserDataSession,
+        userRepositoryProvider.overrideWithValue(repository),
+      ],
+    );
+    final query = userSearchProvider((
+      keyword: '초록',
+      session: container.read(userDataSessionProvider),
+    ));
+    expect((await container.read(query.future)).single.id, 'A');
+    repository.users = const [UserProfile(id: 'B', name: '초록')];
+    container.read(userDataSessionProvider.notifier).start();
+    expect(await container.read(query.future), isEmpty);
+    expect(repository.searchCalls, 1);
+    final sameKeyword = userSearchProvider((
+      keyword: '초록',
+      session: container.read(userDataSessionProvider),
+    ));
+    expect((await container.read(sameKeyword.future)).single.id, 'B');
+    expect(repository.searchCalls, 2);
   });
 
   for (final fails in [false, true]) {
@@ -59,7 +97,10 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final provider = userSearchProvider('커먼');
+      final provider = userSearchProvider((
+        keyword: '커먼',
+        session: container.read(userDataSessionProvider),
+      ));
       final first = container.listen(provider, (_, _) {});
       final second = container.listen(provider, (_, _) {});
       if (fails) {

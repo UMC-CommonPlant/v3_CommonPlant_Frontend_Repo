@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/friend/data/datasources/friend_remote_data_source.dart';
 import 'package:commonplant_frontend/features/friend/data/dtos/friend_requests.dart';
 import 'package:commonplant_frontend/features/friend/data/repositories/friend_repository.dart';
@@ -184,6 +185,34 @@ void main() {
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
   });
 
+  testWidgets('계정이 바뀌면 친구 검색 입력과 선택을 지우고 새 검색어만 조회한다', (tester) async {
+    final repository = _KeywordUserRepository();
+    await tester.pumpWidget(_friendAddRemoteApp(repository));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PlaceFriendAddPage)),
+      listen: false,
+    );
+    final field = find.byType(TextField);
+    await tester.enterText(field, '민지');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('민지의 정원'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    expect(repository.queries, ['민지']);
+
+    container.read(userDataSessionProvider.notifier).start();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    expect(find.text('민지의 정원'), findsNothing);
+    expect(find.byIcon(Icons.check_circle), findsNothing);
+
+    await tester.enterText(field, '지수');
+    await tester.pumpAndSettle();
+    expect(repository.queries, ['민지', '지수']);
+    expect(find.text('지수의 정원'), findsOneWidget);
+    expect(find.text('민지의 정원'), findsNothing);
+  });
+
   for (final failFirst in [false, true]) {
     testWidgets(
       failFirst
@@ -343,6 +372,16 @@ Widget _friendAddRemoteApp(UserRepository repository) {
       child: MaterialApp.router(routerConfig: router),
     ),
   );
+}
+
+class _KeywordUserRepository extends Fake implements UserRepository {
+  final queries = <String>[];
+
+  @override
+  Future<List<UserProfile>> searchUsers(String keyword) async {
+    queries.add(keyword);
+    return [UserProfile(id: 'user-$keyword', name: '$keyword의 정원')];
+  }
 }
 
 class _PendingUserRepository extends UserRepository {
