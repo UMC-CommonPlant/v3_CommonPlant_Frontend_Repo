@@ -3,6 +3,7 @@ import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/features/friend/data/datasources/friend_remote_data_source.dart';
 import 'package:commonplant_frontend/features/friend/data/dtos/friend_requests.dart';
 import 'package:commonplant_frontend/features/friend/data/repositories/friend_repository.dart';
+import 'package:commonplant_frontend/features/place/domain/entities/place_summary.dart';
 import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_invitation.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_invitation_controller.dart';
@@ -130,11 +131,74 @@ void main() {
     expect([dataSource.placesReads, dataSource.plantReads], [1, 1]);
   });
 
-  test('이미 사라진 요청(F201)은 성공 처리 없이 서버 목록과 배지를 갱신한다', () async {
+  for (final timedOut in [true, false]) {
+    final action = timedOut ? '수락 응답 유실 뒤 직접 재시도' : '이미 사라진 초대 수락';
+    test('$action 시 F201이면 성공으로 간주하지 않고 장소·식물을 다시 조회한다', () async {
+      final dataSource = _FakeFriendRemoteDataSource(
+        timeoutAfterAcceptance: timedOut,
+      );
+      final container = _remoteContainer(dataSource);
+      addTearDown(container.dispose);
+      final badge = container.listen(
+        placeInvitationRequestCountProvider,
+        (_, _) {},
+      );
+      addTearDown(badge.close);
+      final invitation = (await container.read(
+        remotePlaceInvitationsProvider.future,
+      )).single;
+      expect(await container.read(userPlaceSummariesProvider.future), isEmpty);
+      expect(await container.read(remotePlantListProvider.future), isEmpty);
+      final controller = container.read(
+        placeInvitationControllerProvider.notifier,
+      );
+      Future<void> accept() =>
+          controller.accept(invitation.id, friendId: invitation.friendId);
+
+      if (timedOut) {
+        // 서버 반영 뒤 응답만 유실된다. 연속 탭과 자동 재전송으로 겹치지 않아야 한다.
+        await Future.wait([accept(), accept()]);
+        final failed = container.read(placeInvitationControllerProvider);
+        expect(dataSource.acceptCalls, 1);
+        expect(failed.isSubmitting(invitation.id), isFalse);
+        expect(failed.resultFor(invitation.id), isNull);
+        expect(failed.actionErrorMessage, '요청 시간이 초과됐어요. 다시 시도해 주세요.');
+        expect(badge.read().requireValue, 1);
+      } else {
+        dataSource._resolved = true;
+      }
+
+      await accept();
+      expect(dataSource.acceptCalls, timedOut ? 2 : 1);
+      expect(
+        await container.read(remotePlaceInvitationsProvider.future),
+        isEmpty,
+      );
+      expect(badge.read().requireValue, 0);
+      final state = container.read(placeInvitationControllerProvider);
+      expect(state.resultFor(invitation.id), isNull);
+      expect(state.isSubmitting(invitation.id), isFalse);
+      expect(state.actionErrorMessage, '이미 처리되었거나 삭제된 친구 요청이에요');
+      final places = await container.read(userPlaceSummariesProvider.future);
+      final plants = await container.read(remotePlantListProvider.future);
+      expect([dataSource.placesReads, dataSource.plantReads], [2, 2]);
+      if (timedOut) {
+        expect(places.single.id, 'place-code');
+        expect(plants.single.placeId, places.single.id);
+      } else {
+        expect(places, isEmpty);
+        expect(plants, isEmpty);
+      }
+    });
+  }
+
+  test('이미 사라진 요청 삭제(F201)는 성공 처리 없이 서버 목록과 배지만 갱신한다', () async {
     final dataSource = _FakeFriendRemoteDataSource();
     final container = _remoteContainer(dataSource);
     addTearDown(container.dispose);
 
+    await container.read(userPlaceSummariesProvider.future);
+    await container.read(remotePlantListProvider.future);
     final invitation = (await container.read(
       remotePlaceInvitationsProvider.future,
     )).single;
@@ -154,6 +218,9 @@ void main() {
       isEmpty,
     );
     expect(container.read(placeInvitationRequestCountProvider).value, 0);
+    await container.read(userPlaceSummariesProvider.future);
+    await container.read(remotePlantListProvider.future);
+    expect([dataSource.placesReads, dataSource.plantReads], [1, 1]);
   });
 
   test('받은 요청 삭제 실패는 항목을 유지하고 오류 상태를 저장한다', () async {
@@ -193,20 +260,35 @@ ProviderContainer _remoteContainer(_FakeFriendRemoteDataSource dataSource) {
       friendRemoteDataSourceProvider.overrideWithValue(dataSource),
       userPlaceSummariesProvider.overrideWith((ref) async {
         dataSource.placesReads++;
-        return [];
+        return [
+          if (dataSource.acceptedFriendId != null)
+            const PlaceSummary(id: 'place-code', name: '거실 정원'),
+        ];
       }),
       remotePlantListProvider.overrideWith((ref) async {
         dataSource.plantReads++;
-        return [];
+        return [
+          if (dataSource.acceptedFriendId != null)
+            const PlantSummary(
+              id: 'plant-id',
+              name: '공유 식물',
+              placeId: 'place-code',
+            ),
+        ];
       }),
     ],
   );
 }
 
 class _FakeFriendRemoteDataSource extends FriendRemoteDataSource {
-  _FakeFriendRemoteDataSource({this.shouldFailDecision = false}) : super(Dio());
+  _FakeFriendRemoteDataSource({
+    this.shouldFailDecision = false,
+    this.timeoutAfterAcceptance = false,
+  }) : super(Dio());
 
   final bool shouldFailDecision;
+  final bool timeoutAfterAcceptance;
+  int acceptCalls = 0;
   int placesReads = 0, plantReads = 0;
   int? acceptedFriendId;
   int? deletedFriendId;
@@ -235,17 +317,24 @@ class _FakeFriendRemoteDataSource extends FriendRemoteDataSource {
 
   @override
   Future<void> acceptRequest(FriendDecisionRequest request) async {
-    if (shouldFailDecision) {
-      throw StateError('decision failed');
-    }
-
+    acceptCalls++;
+    _resolve();
     acceptedFriendId = request.friendId;
-    _resolved = true;
+    if (timeoutAfterAcceptance) {
+      throw const ApiException(
+        message: 'timeout',
+        kind: ApiFailureKind.timeout,
+      );
+    }
   }
 
   @override
   Future<void> deleteRequest(FriendDecisionRequest request) async {
     deletedFriendId = request.friendId;
+    _resolve();
+  }
+
+  void _resolve() {
     if (_resolved) {
       throw const ApiException(
         statusCode: 404,

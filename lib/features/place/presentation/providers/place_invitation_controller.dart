@@ -139,22 +139,23 @@ class PlaceInvitationController extends Notifier<PlaceInvitationState> {
       await remoteAction(FriendDecisionRequest(friendId: friendId));
       if (!isCurrentUserDataSession(requestRef, session)) return;
       _setResult(invitationId, result);
-      ref.invalidate(remotePlaceInvitationsProvider);
-      if (result == PlaceInvitationResult.accepted) {
-        ref.invalidate(userPlaceSummariesProvider);
-        ref.invalidate(remotePlantListProvider);
-      }
     } catch (error) {
       if (!isCurrentUserDataSession(requestRef, session)) return;
-      if (error is ApiException && error.code == 'F201') {
-        _setActionFailure('이미 처리되었거나 삭제된 친구 요청이에요', invitationId);
-        ref.invalidate(remotePlaceInvitationsProvider);
+      if (error is! ApiException || error.code != 'F201') {
+        _setActionFailure(
+          apiUserMessage(error, fallback: '친구 요청을 처리하지 못했어요'),
+          invitationId,
+        );
         return;
       }
-      _setActionFailure(
-        apiUserMessage(error, fallback: '친구 요청을 처리하지 못했어요'),
-        invitationId,
-      );
+      _setActionFailure('이미 처리되었거나 삭제된 친구 요청이에요', invitationId);
+    }
+
+    ref.invalidate(remotePlaceInvitationsProvider);
+    // 수락 응답이 유실된 뒤 재시도하면 F201일 수 있어 공유 여부는 목록에서 확인한다.
+    if (result == PlaceInvitationResult.accepted) {
+      ref.invalidate(userPlaceSummariesProvider);
+      ref.invalidate(remotePlantListProvider);
     }
   }
 
