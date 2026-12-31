@@ -219,6 +219,24 @@ void main() {
     });
   }
 
+  test('시작 시 갱신과 로컬 정리가 모두 실패하면 재로그인을 안내한다', () async {
+    final store = _MemoryAuthTokenStore(
+      refreshToken: 'refresh-only',
+      clearError: StateError('clear failed'),
+    );
+    final source = _RefreshRemoteDataSource(
+      error: const ApiException(message: 'expired', statusCode: 401),
+    );
+    final container = _remoteContainer(store, source: source);
+    addTearDown(container.dispose);
+    final session = await container.read(authSessionControllerProvider.future);
+    expect(session.isUnauthenticated, isTrue);
+    expect(session.noticeMessage, contains('지우지 못했어요'));
+    expect(container.read(userDataSessionProvider).isActive, isFalse);
+    expect(source.requests, hasLength(1));
+    expect(store.clearCalls, 1);
+  });
+
   test('잘못된 refresh 응답도 인증하지 않고 부분 token을 삭제한다', () async {
     final store = _MemoryAuthTokenStore(refreshToken: 'refresh-only');
     final container = _remoteContainer(
@@ -651,6 +669,44 @@ void main() {
     );
   });
 
+  for (final switched in [false, true]) {
+    test('만료 시 저장소 정리 실패 안내는 종료된 세션에만 적용한다 (계정 변경 $switched)', () async {
+      final barrier = Completer<void>();
+      final store = _MemoryAuthTokenStore(
+        accessToken: 'A',
+        refreshToken: 'A',
+        clearBarrier: barrier,
+        clearError: StateError('clear failed'),
+      );
+      final container = _remoteContainer(store);
+      addTearDown(container.dispose);
+      await container.read(authSessionControllerProvider.future);
+      final controller = container.read(authSessionControllerProvider.notifier);
+      final pending = controller.expireSession(
+        container.read(userDataSessionProvider),
+      );
+      expect(container.read(userDataSessionProvider).isActive, isFalse);
+      expect(
+        container.read(authSessionControllerProvider).requireValue.endReason,
+        AuthSessionEndReason.expired,
+      );
+      if (switched) {
+        controller.applyAuthResult(
+          const AuthenticatedResult(accessToken: 'B', refreshToken: 'B'),
+        );
+      }
+      barrier.complete();
+      await pending;
+      final session = container
+          .read(authSessionControllerProvider)
+          .requireValue;
+      expect(session.isAuthenticated, switched);
+      expect(container.read(userDataSessionProvider).isActive, switched);
+      expect(session.noticeMessage, switched ? isNull : contains('지우지 못했어요'));
+      expect(store.clearCalls, 1);
+    });
+  }
+
   test('이전 계정 세션의 만료 요청은 현재 계정과 저장 토큰을 건드리지 않는다', () async {
     final store = _MemoryAuthTokenStore(accessToken: 'A', refreshToken: 'A');
     final container = _remoteContainer(store);
@@ -717,7 +773,10 @@ class _MemoryAuthTokenStore implements AuthTokenStore {
   @override
   Future<void> clear() async {
     clearCalls++;
-    if (clearError != null) throw clearError!;
+    if (clearError != null) {
+      await clearBarrier?.future;
+      throw clearError!;
+    }
     accessToken = null;
     refreshToken = null;
     await clearBarrier?.future;

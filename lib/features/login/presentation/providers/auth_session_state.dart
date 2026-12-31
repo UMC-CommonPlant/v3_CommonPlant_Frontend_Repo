@@ -6,7 +6,7 @@ enum AuthSessionEndReason {
   expired,
   logoutCleanupFailed,
   signupCleanupFailed,
-  restoreCleanupFailed,
+  tokenCleanupFailed,
 }
 
 class AuthSessionState {
@@ -51,7 +51,7 @@ class AuthSessionState {
     AuthSessionEndReason.expired => sessionExpiredMessage,
     AuthSessionEndReason.logoutCleanupFailed =>
       '로그아웃 정보를 완전히 정리하지 못했어요. 다시 로그인해 주세요.',
-    AuthSessionEndReason.restoreCleanupFailed ||
+    AuthSessionEndReason.tokenCleanupFailed ||
     AuthSessionEndReason.signupCleanupFailed =>
       '인증 정보를 완전히 지우지 못했어요. 계정을 다시 선택해 주세요.',
     null => null,

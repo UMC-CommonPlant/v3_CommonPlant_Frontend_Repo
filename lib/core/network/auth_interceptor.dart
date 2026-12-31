@@ -81,14 +81,15 @@ class AuthInterceptor extends Interceptor {
       return;
     }
 
-    final apiError = ApiException.fromDio(err);
     if (attachAccessToken &&
         err.requestOptions.extra[skipAccessTokenExtraKey] != true &&
         !_expirationNotified &&
-        apiError.requiresReauthentication &&
-        onSessionExpired != null) {
+        onSessionExpired != null &&
+        err.response?.statusCode == 401 &&
+        ApiException.fromDio(err).requiresReauthentication) {
       _expirationNotified = true;
-      unawaited(onSessionExpired!().catchError((Object _, StackTrace _) {}));
+      // 정리 실패는 세션 상태에 반영하고 네트워크 요청에는 원래의 401을 전달한다.
+      unawaited(onSessionExpired!());
     }
 
     handler.next(err);

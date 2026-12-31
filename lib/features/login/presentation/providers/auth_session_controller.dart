@@ -38,7 +38,7 @@ class AuthSessionController extends AsyncNotifier<AuthSessionState> {
       try {
         await buildRef.read(authTokenWriterProvider).clear();
       } catch (_) {
-        reason = AuthSessionEndReason.restoreCleanupFailed;
+        reason = AuthSessionEndReason.tokenCleanupFailed;
       }
       return newerSession() ?? AuthSessionState.unauthenticated(reason: reason);
     }
@@ -65,9 +65,14 @@ class AuthSessionController extends AsyncNotifier<AuthSessionState> {
         await buildRef
             .read(authRepositoryProvider)
             .refresh(RefreshRequest(refreshToken: refreshToken.trim()));
-      } catch (_) {
+      } catch (error) {
         // 갱신 실패 시 토큰 정리는 Repository가 해당 인증 시도에 한해 수행한다.
-        return newerSession() ?? const AuthSessionState.unauthenticated();
+        return newerSession() ??
+            AuthSessionState.unauthenticated(
+              reason: error is RefreshCleanupException
+                  ? AuthSessionEndReason.tokenCleanupFailed
+                  : null,
+            );
       }
       if (newerSession() case final newer?) return newer;
     }
@@ -105,23 +110,7 @@ class AuthSessionController extends AsyncNotifier<AuthSessionState> {
       return;
     }
 
-    // 가입 인증은 메모리에만 있다. 이미 시작한 가입 결과 저장 뒤에 삭제를 예약한다.
-    ref.read(userDataSessionProvider.notifier).end();
-    final endedSession = ref.read(userDataSessionProvider);
-    final clearing = ref.read(authTokenWriterProvider).clear();
-    state = const AsyncData(AuthSessionState.unauthenticated());
-
-    try {
-      await clearing;
-    } catch (_) {
-      if (isCurrentUserDataSession(requestRef, endedSession)) {
-        state = const AsyncData(
-          AuthSessionState.unauthenticated(
-            reason: AuthSessionEndReason.signupCleanupFailed,
-          ),
-        );
-      }
-    }
+    await _endAndClear(onFailure: AuthSessionEndReason.signupCleanupFailed);
   }
 
   Future<void> clearSession() async {
@@ -152,10 +141,28 @@ class AuthSessionController extends AsyncNotifier<AuthSessionState> {
     }
 
     // 시작 시 refresh-only 복원과 별개로, 활성 요청의 자동 재전송은 하지 않는다.
-    ref.read(userDataSessionProvider.notifier).end();
-    state = const AsyncData(
-      AuthSessionState.unauthenticated(reason: AuthSessionEndReason.expired),
+    await _endAndClear(
+      reason: AuthSessionEndReason.expired,
+      onFailure: AuthSessionEndReason.tokenCleanupFailed,
     );
-    await ref.read(authTokenWriterProvider).clear();
+  }
+
+  Future<void> _endAndClear({
+    AuthSessionEndReason? reason,
+    required AuthSessionEndReason onFailure,
+  }) async {
+    final requestRef = ref;
+    ref.read(userDataSessionProvider.notifier).end();
+    final endedSession = ref.read(userDataSessionProvider);
+    // 진행 중인 저장 뒤에 삭제를 예약하고 화면에는 즉시 세션 종료를 알린다.
+    final clearing = ref.read(authTokenWriterProvider).clear();
+    state = AsyncData(AuthSessionState.unauthenticated(reason: reason));
+    try {
+      await clearing;
+    } catch (_) {
+      if (isCurrentUserDataSession(requestRef, endedSession)) {
+        state = AsyncData(AuthSessionState.unauthenticated(reason: onFailure));
+      }
+    }
   }
 }
