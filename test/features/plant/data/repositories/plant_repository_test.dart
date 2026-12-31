@@ -146,6 +146,43 @@ void main() {
       expect(source.editIds, isEmpty);
     });
 
+    test('이름이 있어도 요청한 식물과 다른 상세는 반환하지 않는다', () async {
+      for (final key in ['plantId', 'id']) {
+        final source = _DetailSource({key: 20, 'nickname': '다른 식물'});
+        await expectLater(
+          PlantRepositoryImpl(source).fetchPlant(plantId: '19'),
+          throwsA(isA<ApiException>()),
+          reason: key,
+        );
+        expect(source.editIds, isEmpty);
+      }
+    });
+
+    test('이름이 있고 ID를 생략한 기존 응답은 요청 ID를 사용한다', () async {
+      final source = _DetailSource({'nickname': '새싹'});
+      final detail = await PlantRepositoryImpl(
+        source,
+      ).fetchPlant(plantId: '19');
+      expect(detail.id, '19');
+      expect(detail.name, '새싹');
+      expect(source.editIds, isEmpty);
+    });
+
+    test('다른 식물의 수정 정보에서 애칭과 기존 사진 키를 가져오지 않는다', () async {
+      final source = _DetailSource(
+        {'plantId': 19},
+        editInfo: {'plantId': 20, 'nickname': '다른 식물', 'imageKey': 'other.jpg'},
+      );
+      final repository = PlantRepositoryImpl(source);
+      await expectLater(
+        repository.fetchPlantEditInfo(plantId: '19'),
+        throwsA(isA<ApiException>()),
+      );
+      final detail = await repository.fetchPlant(plantId: '19');
+      expect(detail.nameLookupFailed, isTrue);
+      expect(detail.name, isNot('다른 식물'));
+    });
+
     test('이름과 ID가 없거나 다른 식물의 응답이면 애칭을 섞지 않는다', () async {
       for (final id in [null, 20]) {
         final source = _DetailSource({'plantId': id});
@@ -255,8 +292,9 @@ class _ImagePlantRemoteDataSource extends Fake
 }
 
 class _DetailSource extends Fake implements PlantRemoteDataSource {
-  _DetailSource(this.detail);
+  _DetailSource(this.detail, {this.editInfo = const {'nickname': '새싹'}});
   final Map<String, Object?> detail;
+  final Map<String, Object?> editInfo;
   final editIds = <String>[];
 
   @override
@@ -267,9 +305,7 @@ class _DetailSource extends Fake implements PlantRemoteDataSource {
   @override
   Future<Object?> getPlantEditInfo({required String plantId}) async {
     editIds.add(plantId);
-    return {
-      'result': {'nickname': '새싹'},
-    };
+    return {'result': editInfo};
   }
 }
 

@@ -32,16 +32,25 @@ PlantDetail plantDetailFromResponse(
   return plantDetailFromJson(object, fallbackId: fallbackId);
 }
 
-PlantEditInfo plantEditInfoFromResponse(Object? data) {
+PlantEditInfo plantEditInfoFromResponse(Object? data, {String? expectedId}) {
   final object = unwrapJsonObject(data, context: '식물 수정 정보 조회');
+  if (expectedId != null) plantIdFromJson(object, expectedId: expectedId);
 
   return plantEditInfoFromJson(object);
+}
+
+String? plantIdFromJson(JsonMap json, {String? expectedId}) {
+  final id = readConsistentId(json, const ['id', 'plantId']);
+  if (expectedId != null && id != null && id != expectedId) {
+    throw const ApiException(message: '요청한 식물과 응답의 ID가 다릅니다.');
+  }
+  return id;
 }
 
 PlantSummary plantSummaryFromJson(JsonMap json) {
   return PlantSummary(
     id:
-        readConsistentId(json, const ['id', 'plantId']) ??
+        plantIdFromJson(json) ??
         (throw const ApiException(message: '식물 ID가 없습니다.')),
     name: readRequiredString(json, const ['nickname', 'name'], '식물 이름'),
     placeId: readOptionalString(json, const ['placeId', 'placeCode']),
@@ -71,7 +80,7 @@ PlantDetail plantDetailFromJson(
     throw const ApiException(message: '식물 이름을 확인할 수 없습니다.');
   }
   return PlantDetail(
-    id: readConsistentId(json, const ['id', 'plantId']) ?? fallbackId,
+    id: plantIdFromJson(json) ?? fallbackId,
     name: name.trim(),
     nameLookupFailed: nameLookupFailed,
     placeId:

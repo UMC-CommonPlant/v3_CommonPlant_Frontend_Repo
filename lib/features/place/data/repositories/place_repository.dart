@@ -1,3 +1,4 @@
+import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/features/place/data/datasources/place_remote_data_source.dart';
 import 'package:commonplant_frontend/features/place/data/dtos/place_requests.dart';
 import 'package:commonplant_frontend/features/place/data/mappers/place_mapper.dart';
@@ -29,14 +30,18 @@ class PlaceRepositoryImpl implements PlaceRepository {
   Future<PlaceSummary> fetchPlace(String code) async {
     final data = await _remoteDataSource.getPlace(code);
 
-    return placeSummaryFromResponse(data, fallbackId: code);
+    final place = placeSummaryFromResponse(data, fallbackId: code);
+    _requireMatchingCode(place.id, code);
+    return place;
   }
 
   @override
   Future<PlaceDetail> fetchPlaceDetail(String code) async {
     final data = await _remoteDataSource.getPlace(code);
 
-    return placeDetailFromResponse(data, fallbackCode: code);
+    final detail = placeDetailFromResponse(data, fallbackCode: code);
+    _requireMatchingCode(detail.code, code);
+    return detail;
   }
 
   @override
@@ -89,7 +94,9 @@ class PlaceRepositoryImpl implements PlaceRepository {
       image: image,
     );
 
-    return updatedPlaceFromResponse(data, fallbackCode: code);
+    final place = updatedPlaceFromResponse(data, fallbackCode: code);
+    _requireMatchingCode(place.id, code);
+    return place;
   }
 
   @override
@@ -105,5 +112,11 @@ class PlaceRepositoryImpl implements PlaceRepository {
   @override
   Future<void> leaveAllPlaces() {
     return _remoteDataSource.leaveAllPlaces();
+  }
+}
+
+void _requireMatchingCode(String actual, String requested) {
+  if (actual != requested) {
+    throw const ApiException(message: '요청한 장소와 응답의 코드가 다릅니다.');
   }
 }
