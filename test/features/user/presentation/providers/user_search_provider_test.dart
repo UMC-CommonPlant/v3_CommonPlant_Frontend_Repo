@@ -1,8 +1,6 @@
-import 'package:commonplant_frontend/features/user/data/datasources/user_remote_data_source.dart';
 import 'package:commonplant_frontend/features/user/data/repositories/user_repository.dart';
 import 'package:commonplant_frontend/features/user/domain/entities/user_profile.dart';
 import 'package:commonplant_frontend/features/user/presentation/providers/user_search_provider.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -46,13 +44,54 @@ void main() {
     expect(repository.lastKeyword, '커먼');
     expect(users.map((user) => user.name), ['커먼맘', '커먼 파파']);
   });
+
+  for (final fails in [false, true]) {
+    test('마지막 구독을 닫으면 검색 ${fails ? '오류' : '결과'}를 버리고 재진입 시 다시 조회한다', () async {
+      final repository = _UserSearchRepository(
+        users: const [UserProfile(id: 'old', name: '커먼맘')],
+      );
+      if (fails) repository.error = StateError('조회 실패');
+      final container = ProviderContainer(
+        overrides: [
+          authenticatedUserDataSession,
+          userRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final provider = userSearchProvider('커먼');
+      final first = container.listen(provider, (_, _) {});
+      final second = container.listen(provider, (_, _) {});
+      if (fails) {
+        await expectLater(container.read(provider.future), throwsStateError);
+      } else {
+        expect((await container.read(provider.future)).single.id, 'old');
+      }
+      first.close();
+      await container.pump();
+      expect(repository.searchCalls, 1);
+      expect(container.exists(provider), isTrue);
+      expect(second.read().hasError, fails);
+
+      second.close();
+      await container.pump();
+      expect(container.exists(provider), isFalse);
+      repository
+        ..error = null
+        ..users = const [UserProfile(id: 'new', name: '커먼 파파')];
+      final reopened = container.listen(provider, (_, _) {});
+      addTearDown(reopened.close);
+      expect((await container.read(provider.future)).single.id, 'new');
+      expect(repository.searchCalls, 2);
+    });
+  }
 }
 
-class _UserSearchRepository extends UserRepository {
-  _UserSearchRepository({this.users = const []})
-    : super(UserRemoteDataSource(Dio()));
+class _UserSearchRepository extends Fake implements UserRepository {
+  _UserSearchRepository({this.users = const []});
 
-  final List<UserProfile> users;
+  List<UserProfile> users;
+  Object? error;
   int searchCalls = 0;
   String? lastKeyword;
 
@@ -60,6 +99,7 @@ class _UserSearchRepository extends UserRepository {
   Future<List<UserProfile>> searchUsers(String keyword) async {
     searchCalls++;
     lastKeyword = keyword;
+    if (error case final failure?) throw failure;
 
     return users;
   }
