@@ -188,7 +188,7 @@ void main() {
     testWidgets(
       failFirst
           ? '친구 요청 실패 안내가 떠 있어도 선택을 유지하고 즉시 재시도한다'
-          : '완료하면 선택한 친구 이름과 장소 코드로 요청하고 홈으로 이동한다',
+          : '완료하면 선택한 친구 ID와 장소 코드로 요청하고 홈으로 이동한다',
       (WidgetTester tester) async {
         final repository = _RecordingFriendRepository()..failFirst = failFirst;
         final harness = _friendAddRemoteRouterApp(
@@ -210,6 +210,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(repository.sendCalls, 1);
+        expect(repository.latestRequest?.receiverNanoIds, ['user-1']);
+        expect(repository.latestRequest?.placeCode, 'place-code');
         if (failFirst) {
           expect(find.text('친구 요청을 보내지 못했어요'), findsOneWidget);
           expect(
@@ -219,9 +221,9 @@ void main() {
           await tapRetryDuringSnackBar(tester, button);
           expect(repository.sendCalls, 2);
           expect(find.byType(SnackBar), findsNothing);
+          expect(repository.latestRequest?.receiverNanoIds, ['user-1']);
+          expect(repository.latestRequest?.placeCode, 'place-code');
         }
-        expect(repository.latestRequest?.receiverNames, ['커먼맘']);
-        expect(repository.latestRequest?.placeCode, 'place-code');
         expect(find.text('홈 완료'), findsOneWidget);
       },
     );

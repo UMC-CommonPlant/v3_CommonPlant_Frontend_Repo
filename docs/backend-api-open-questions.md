@@ -27,10 +27,10 @@
 | PLACE-07 | Place | 장소 조회에 제공할 x/y 좌표의 최종 필드명·응답 위치·좌표계는 무엇인가? | #302 임시 `xPosition`·`yPosition`, 계약 확정 후 프런트 공공데이터 날씨 연결 | Partial |
 | PLANT-01 | Plant | 식물에서 소속 장소 code를 조회할 수 있는 계약을 제공하는가? | #273에서 기존 Place 목록·상세의 정확한 plant ID 대조로 code 복원 | Answered |
 | FRIEND-01 | Friend | `GET /friends/requests` response schema는 무엇인가? | #241 요청 목록·Home 배지 연결 | Answered |
-| FRIEND-02 | Friend | 친구 요청 전송/수락/거절 성공 response와 화면 갱신 정책은 무엇인가? | #241 수락·거절·갱신, #243 전송 연결 | Answered |
-| FRIEND-03 | Friend | `sendFriendReq.receiverName`은 display name인가, 고유 user id인가? | #243에서 위험 수용 후 연결, 고유 ID 전환 필요 | Answered |
+| FRIEND-02 | Friend | 친구 요청 전송·수락·삭제 후 화면 갱신 정책은 무엇인가? | #277 삭제와 거절 구분 | Answered |
+| FRIEND-03 | Friend | 수신자를 어떤 ID로 지정하는가? | #277 검색 결과의 id로 전송 | Answered |
 | FRIEND-04 | Friend | `friendDecisionReq.friendId`는 요청 id인가, 사용자 id인가? | 요청 PK 사용 확인, 수락·거절 연결 가능 | Answered |
-| FRIEND-05 | Friend | 고유 대상 요청과 다중 대상 원자성·부분 결과 계약은 무엇인가? | #277 고유 ID payload·대상별 상태 연결 보류 | Blocked |
+| FRIEND-05 | Friend | 고유 대상 요청과 다중 대상 원자성·부분 결과 계약은 무엇인가? | #277 고유 ID 전환 완료, 재시도 규칙 미확정 | Blocked |
 | IMAGE-01 | Image | `/s3/images`의 성공 본문을 Swagger에도 제공하는가? | #323에서 소스 기반으로 파싱. Swagger schema와 실제 응답 확인 남음 | Partial |
 | IMAGE-02 | Image | 화면 이미지는 `/s3/images` 선업로드 방식인가, 도메인 multipart 직접 전송 방식인가? | #297 Swagger 직접 multipart 재확인, URL 발급 대기 철회 | Answered |
 | IMAGE-03 | Image | Garage 공개 URL 응답 필드와 wrapper 구조는 무엇인가? | #323에서 `result.imageUrl`을 검증해 반환 | Answered |
@@ -180,7 +180,7 @@
 
 ### FRIEND-01. 친구 요청 목록 response schema
 
-- 현재 근거: 백엔드 `7d572cb`의 `FriendController`, `FriendDto`, `FriendServiceImpl`에서 목록 응답과 생성 로직을 확인했다.
+- 현재 근거: 백엔드 `0b74b32`는 수신자의 nanoId에 해당하는 대기 중인 요청만 반환한다.
 - 프론트 영향: 장소 친구 요청 화면의 DTO와 loading/empty/error/success 상태를 확정할 수 있다.
 - 확인 질문: 해결됨. 생성일은 응답에 포함되지 않는다.
 - 프론트 반영: #241에서 typed 요청 목록 Provider와 Home 요청 수,
@@ -188,43 +188,27 @@
 - 답변: `result.requests[]` 항목은 `friendId`, `senderName`, `senderImgUrl`, `placeCode`, `placeName`, `placeAddress`, `status`를 가진다.
 - 상태: Answered
 
-### FRIEND-02. 친구 요청 액션 성공 response와 갱신 정책
+### FRIEND-02. 액션 결과와 갱신
 
-- 현재 근거: 백엔드 Controller에서 전송은 `sendFriendRes`, 수락·거절은 null을 `JsonResponse.result`로 반환한다.
-- 프론트 영향: 수락·거절 성공은 HTTP 성공 후 해당 요청을 로컬 목록에서 제거하고 목록 Provider를 invalidate하는 정책으로 구현할 수 있다.
-- 확인 질문: 해결됨. 원격 성공 항목을 화면에서 제거하고 목록 Provider를
-  invalidate하는 정책을 #241에서 검증했다.
-- 프론트 반영: #241에서 항목별 중복 submit 방지, 실패 복구, 수락·거절 후
-  목록과 Home 요청 수 갱신을 구현했다.
-- 답변: 전송 result는 `{ placeCode, receiverList }`, 수락·거절 result는 null이다.
+- 전송 결과는 `{ placeCode, receiverList }`이고 수락·거절·삭제의 결과는 null이다.
+- #277에서 ‘삭제’에 `DELETE /friends/request/{friendId}`를 연결했다. 수락·삭제 성공과 F201 응답 시 목록과 홈 배지를 갱신한다.
 - 상태: Answered
 
-### FRIEND-03. `receiverName` 의미
+### FRIEND-03. 수신자 식별자
 
-- 현재 근거: `FriendServiceImpl`은 `receiverName`의 각 문자열을 사용자 이름 검색에 넣고 첫 결과를 receiver로 사용한다.
-- 프론트 영향: payload 타입은 확정됐지만 표시 이름이 중복되면 화면에서 선택한 사용자와 다른 사용자가 초대될 수 있다.
-- 확인 질문: receiver를 고유 user id로 바꾸거나 exact unique name을 보장할지 백엔드 결정이 필요하다.
-- 프론트 반영: 사용자 결정에 따라 #243에서 표시 이름 배열 전송을 화면에 연결했다. 오초대·부분 성공 위험과 중단 조건은 `docs/accepted-implementation-risks.md`에서 추적한다.
-- 답변: 현재 구현은 사용자 표시 이름 배열이며 부분 검색 결과의 첫 사용자를 선택한다.
+- 백엔드 #195부터 `sendFriendReq.receiverNanoId`는 검색 결과의 `id`를 담은 문자열 배열이다. #277에서 이름 전송을 제거했다.
 - 상태: Answered
 
 ### FRIEND-04. `friendId` 의미
 
-- 현재 근거: `FriendServiceImpl`은 `findByFriendIdxAndReceiver(friendId, currentUserName)`로 요청을 찾는다.
-- 프론트 영향: 요청 목록의 `friendId`를 그대로 수락·거절 payload에 넣을 수 있다.
-- 확인 질문: 해결됨.
-- 프론트 반영: #241의 `FriendInvitation.id`와 수락·거절
-  `FriendDecisionRequest.friendId`에 반영했다.
-- 답변: `friendId`는 친구 요청 테이블의 `friendIdx`, 즉 요청 PK이다.
+- 수신자의 nanoId로 소유 여부를 검사한다. 수락·거절 본문과 삭제 경로에는 요청 PK인 숫자 `friendId`를 넣는다.
 - 상태: Answered
 
-### FRIEND-05. 고유 대상 요청과 다중 대상 결과
+### FRIEND-05. 다중 대상 처리와 재시도
 
-- 현재 근거: live OpenAPI와 backend main `7d572cb`의 `sendFriendReq`는 `receiverName[]`을 받는다. 서비스는 각 이름의 부분 검색 첫 결과를 검사한 뒤 별도 loop에서 요청을 저장하고, 응답은 입력 이름을 담은 `receiverList`뿐이다.
-- 프론트 영향: 검색 결과의 고유 `UserResponse.id`를 선택 상태에 보존해도 요청 payload로 전달할 수 없다. 서버의 transaction 원자성·대상별 결과가 명세되지 않아 전체 성공·실패·부분 성공 UI를 결정할 수 없다.
-- 확인 질문: 대상 payload를 고유 user ID로 바꾸는가? 여러 대상은 전체 원자성인가, 부분 성공인가? 부분 성공이면 ID별 성공·실패와 안전한 오류 code, 중복·재시도 멱등 규칙은 무엇인가?
-- 프론트 반영: #277은 [backend #150](https://github.com/UMC-CommonPlant/v3_CommonPlant_Backend_Repo/issues/150) 답변 전 `receiverId` 같은 미확인 필드를 만들거나 `receiverList`를 대상별 성공으로 해석하지 않는다. #243의 사용자 승인 아래 수용한 현재 경계는 위험 등록부에서 계속 추적한다.
-- 답변: 미확인
+- 백엔드 `0b74b32`는 하나의 트랜잭션에서 모든 대상을 검증한 뒤 저장한다. `receiverList`에는 요청에 담긴 nanoId들이 반환된다.
+- 확인 질문: 이미 대기 중인 초대나 응답 유실 뒤 재전송을 어떻게 처리하는가? 실제 저장·롤백과 재초대 시 중복 처리를 확인해야 한다.
+- 프론트 반영: #277에서 중복 제출을 차단한다. 실패 후 자동으로 재전송하지 않는다.
 - 상태: Blocked
 
 ## Image
@@ -323,7 +307,7 @@
 - 현재 근거: `GET /users/{keyword}`는 schema가 있지만 검색 매칭 방식은 명시되지 않았다. backend main `7d572cb`는 `findByNameContainingAndStatus`로 부분 검색하나 정렬·exact 우선·중복 이름 정책은 없다.
 - 프론트 영향: 친구 추가 화면의 debounce, empty text, 중복 이름 처리 정책이 모호하다.
 - 확인 질문: keyword는 부분 검색인가, exact 검색인가? 자기 자신과 이미 초대된 사용자는 포함되는가?
-- 프론트 반영: #277에서 backend #150 답변 후 친구 추가 UX와 고유 ID 요청 경계를 함께 조정한다.
+- 프론트 반영: #277에서 backend #150 답변 후 친구 추가 검색 UX를 검토한다. 고유 ID 전송은 연결했다.
 - 답변: 미확인
 - 상태: Open
 

@@ -35,4 +35,8 @@ class FriendRepository {
   Future<void> declineRequest(FriendDecisionRequest request) {
     return _remoteDataSource.declineRequest(request);
   }
+
+  Future<void> deleteRequest(FriendDecisionRequest request) {
+    return _remoteDataSource.deleteRequest(request);
+  }
 }

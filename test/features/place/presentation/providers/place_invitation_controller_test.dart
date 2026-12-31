@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/features/friend/data/datasources/friend_remote_data_source.dart';
 import 'package:commonplant_frontend/features/friend/data/dtos/friend_requests.dart';
 import 'package:commonplant_frontend/features/friend/data/repositories/friend_repository.dart';
@@ -102,7 +103,60 @@ void main() {
     expect(container.read(placeInvitationRequestCountProvider).value, 0);
   });
 
-  test('원격 요청 처리 실패는 항목을 유지하고 오류 상태를 저장한다', () async {
+  test('받은 요청 삭제 후 목록과 배지만 갱신한다', () async {
+    final dataSource = _FakeFriendRemoteDataSource();
+    final container = _remoteContainer(dataSource);
+    addTearDown(container.dispose);
+
+    await container.read(userPlaceSummariesProvider.future);
+    await container.read(remotePlantListProvider.future);
+    final invitation = (await container.read(
+      remotePlaceInvitationsProvider.future,
+    )).single;
+    expect(container.read(placeInvitationRequestCountProvider).value, 1);
+
+    await container
+        .read(placeInvitationControllerProvider.notifier)
+        .delete(invitation.id, friendId: invitation.friendId);
+
+    expect(dataSource.deletedFriendId, 41);
+    expect(
+      await container.read(remotePlaceInvitationsProvider.future),
+      isEmpty,
+    );
+    expect(container.read(placeInvitationRequestCountProvider).value, 0);
+    await container.read(userPlaceSummariesProvider.future);
+    await container.read(remotePlantListProvider.future);
+    expect([dataSource.placesReads, dataSource.plantReads], [1, 1]);
+  });
+
+  test('이미 사라진 요청(F201)은 성공 처리 없이 서버 목록과 배지를 갱신한다', () async {
+    final dataSource = _FakeFriendRemoteDataSource();
+    final container = _remoteContainer(dataSource);
+    addTearDown(container.dispose);
+
+    final invitation = (await container.read(
+      remotePlaceInvitationsProvider.future,
+    )).single;
+    expect(container.read(placeInvitationRequestCountProvider).value, 1);
+    dataSource._resolved = true;
+
+    await container
+        .read(placeInvitationControllerProvider.notifier)
+        .delete(invitation.id, friendId: invitation.friendId);
+
+    final state = container.read(placeInvitationControllerProvider);
+    expect(state.resultFor(invitation.id), isNull);
+    expect(state.isSubmitting(invitation.id), isFalse);
+    expect(state.actionErrorMessage, '이미 처리되었거나 삭제된 친구 요청이에요');
+    expect(
+      await container.read(remotePlaceInvitationsProvider.future),
+      isEmpty,
+    );
+    expect(container.read(placeInvitationRequestCountProvider).value, 0);
+  });
+
+  test('받은 요청 삭제 실패는 항목을 유지하고 오류 상태를 저장한다', () async {
     final dataSource = _FakeFriendRemoteDataSource(shouldFailDecision: true);
     final container = _remoteContainer(dataSource);
     addTearDown(container.dispose);
@@ -123,6 +177,7 @@ void main() {
     await container.read(userPlaceSummariesProvider.future);
     await container.read(remotePlantListProvider.future);
     expect([dataSource.placesReads, dataSource.plantReads], [1, 1]);
+    expect(dataSource.deletedFriendId, 41);
     expect(state.resultFor(invitation.id), isNull);
     expect(state.isSubmitting(invitation.id), isFalse);
     expect(state.actionErrorMessage, '친구 요청을 처리하지 못했어요');
@@ -154,6 +209,7 @@ class _FakeFriendRemoteDataSource extends FriendRemoteDataSource {
   final bool shouldFailDecision;
   int placesReads = 0, plantReads = 0;
   int? acceptedFriendId;
+  int? deletedFriendId;
   bool _resolved = false;
 
   @override
@@ -188,7 +244,15 @@ class _FakeFriendRemoteDataSource extends FriendRemoteDataSource {
   }
 
   @override
-  Future<void> declineRequest(FriendDecisionRequest request) async {
+  Future<void> deleteRequest(FriendDecisionRequest request) async {
+    deletedFriendId = request.friendId;
+    if (_resolved) {
+      throw const ApiException(
+        statusCode: 404,
+        code: 'F201',
+        message: 'not found',
+      );
+    }
     if (shouldFailDecision) {
       throw StateError('decision failed');
     }
