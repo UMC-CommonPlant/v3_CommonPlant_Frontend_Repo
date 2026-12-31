@@ -420,6 +420,31 @@ void main() {
       },
     );
   }
+  testWidgets('식물 삭제 완료가 알림으로 연 다른 상세를 닫지 않는다', (tester) async {
+    final repository = _DeletablePlantRepository(
+      const PlantDetail(id: 'plant-remote', name: '필로덴드론', placeName: '거실 정원'),
+    );
+    await tester.pumpWidget(_remotePlantDetailApp(repository));
+    await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(PlantDetailPage)));
+    await tester.tap(find.byTooltip('식물 상세 메뉴'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('삭제하기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('삭제'));
+    await tester.pump();
+    expect(repository.deleteCalls, 1);
+    unawaited(router.push<void>('/plants/7'));
+    await tester.pumpAndSettle();
+    repository.barrier.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('알림 상세'), findsOneWidget);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('홈'), findsOneWidget);
+    expect(repository.deleteCalls, 1);
+    expect(repository.detailFetchCalls, 1);
+  });
 }
 
 Widget _remotePlantDetailApp(PlantRepository repository) {
@@ -430,6 +455,7 @@ Widget _remotePlantDetailApp(PlantRepository repository) {
         path: '/',
         builder: (context, state) => const Scaffold(body: Text('홈')),
         routes: [
+          GoRoute(path: 'plants/7', builder: (_, _) => const Text('알림 상세')),
           GoRoute(
             path: 'plants/:plantId',
             builder: (context, state) => PlantDetailPage(

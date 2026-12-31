@@ -176,6 +176,86 @@ void main() {
     expect(find.text(displayDate), findsOneWidget);
   });
 
+  for (final isEdit in [false, true]) {
+    testWidgets(
+      '식물 ${isEdit ? '수정' : '등록'} 성공 시 알림 상세를 유지하고 복귀하면 완료 경로로 한 번 이동한다',
+      (tester) async {
+        configureTestViewport(tester, TestViewports.reference);
+        late final create = _PendingPlantCreateRepository();
+        late final edit = _PendingPlantRepository();
+        final formRoute = isEdit
+            ? AppRouteNames.plantEdit
+            : AppRouteNames.plantCreateDetails;
+        final savedLocation = isEdit
+            ? AppRoutePaths.plantDetailLocation('7', placeId: 'room')
+            : AppRoutePaths.home;
+        final router = GoRouter(
+          initialLocation: isEdit
+              ? AppRoutePaths.plantEditLocation('7', placeId: 'room')
+              : AppRoutePaths.plantCreateDetails,
+          routes: [
+            buildAppRoutes().whereType<GoRoute>().singleWhere(
+              (route) => route.name == formRoute,
+            ),
+            GoRoute(
+              path: AppRoutePaths.home,
+              builder: (_, _) => const Scaffold(body: Text('테스트 홈')),
+            ),
+            GoRoute(
+              path: AppRoutePaths.plantDetail,
+              builder: (_, state) =>
+                  Scaffold(body: Text('식물 ${state.pathParameters['plantId']}')),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              authenticatedUserDataSession,
+              useRemoteApiProvider.overrideWithValue(true),
+              plantRepositoryProvider.overrideWithValue(isEdit ? edit : create),
+              plantRegistrationPlaceProvider.overrideWith(
+                (ref) => [plantRegistrationPlaceFallbacks.first],
+              ),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pumpAndSettle();
+        var arrivals = 0;
+        router.routerDelegate.addListener(() {
+          if (router.state.uri.toString() == savedLocation) arrivals++;
+        });
+        await tester.enterText(find.byType(TextField).first, '반려식물');
+        await tester.pump();
+        await tester.tap(
+          find.widgetWithText(FilledButton, isEdit ? '완료' : '등록'),
+        );
+        await tester.pump();
+        expect(isEdit ? edit.updateCalls : create.createCalls, 1);
+
+        unawaited(router.push<void>(AppRoutePaths.plantDetailLocation('42')));
+        await tester.pumpAndSettle();
+        expect(find.text('식물 42'), findsOneWidget);
+        (isEdit ? edit._completer : create._completer).complete();
+        await tester.pumpAndSettle();
+        expect(find.text('식물 42'), findsOneWidget);
+        expect(arrivals, 0);
+
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+        expect(router.state.uri.toString(), savedLocation);
+        expect(find.text(isEdit ? '식물 7' : '테스트 홈'), findsOneWidget);
+        expect(find.byType(PlantFormPage), findsNothing);
+        expect(arrivals, 1);
+        expect(router.canPop(), isFalse);
+        expect(isEdit ? edit.updateCalls : create.createCalls, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final (result, fails, retries) in [
     ('성공하면 홈으로 돌아가 목록을 한 번 갱신한다', false, false),
     ('실패하면 초안을 유지하고 갱신 없이 취소할 수 있다', true, false),

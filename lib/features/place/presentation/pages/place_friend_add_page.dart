@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/app/router/submission_route.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
@@ -47,11 +48,12 @@ class PlaceFriendAddPage extends ConsumerWidget {
     List<PlaceFriendProfile> friends,
   ) async {
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    final submission = SubmissionRoute(ref);
     final succeeded = await ref
         .read(placeFriendRequestControllerProvider.notifier)
         .submit(placeCode: placeCode, friends: friends);
 
-    if (!context.mounted) {
+    if (!await submission.canPresent() || !context.mounted) {
       return;
     }
 

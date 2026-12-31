@@ -560,6 +560,31 @@ void main() {
     });
   }
 
+  testWidgets('장소 삭제 완료가 알림으로 연 다른 상세를 닫지 않는다', (tester) async {
+    final repository = _DeletablePlaceRepository(_detail(true))
+      ..pending = Completer<void>();
+    await tester.pumpWidget(_remotePlaceDetailApp(repository));
+    await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(PlaceDetailPage)));
+    await tester.tap(find.bySemanticsLabel('장소 상세 메뉴'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('장소 삭제하기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('삭제'));
+    await tester.pump();
+    expect(repository.deleteCalls, 1);
+    unawaited(router.push<void>('/plants/7'));
+    await tester.pumpAndSettle();
+    repository.pending!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('알림 상세'), findsOneWidget);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('홈'), findsOneWidget);
+    expect(repository.deleteCalls, 1);
+    expect(repository.detailFetchCalls, 1);
+  });
+
   testWidgets('확인 전 계정 전환은 이전 탈퇴 확인을 무효화한다', (tester) async {
     final repository = _DeletablePlaceRepository(_detail(false));
     await tester.pumpWidget(_remotePlaceDetailApp(repository));
@@ -628,6 +653,7 @@ Widget _remotePlaceDetailApp(PlaceRepository repository) {
     initialLocation: '/places/remote-place',
     routes: [
       GoRoute(path: '/', builder: (context, state) => const Text('홈')),
+      GoRoute(path: '/plants/7', builder: (_, _) => const Text('알림 상세')),
       GoRoute(
         path: '/places/:placeId',
         builder: (context, state) => PlaceDetailPage(

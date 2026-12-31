@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/app/router/submission_route.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
@@ -49,7 +50,7 @@ class PlantDetailPage extends ConsumerWidget {
               !identical(ref.read(userDataSessionProvider), session)) {
             return;
           }
-          unawaited(_handleDeleteResult(context, ref, placeCode, session));
+          unawaited(_handleDeleteResult(context, ref, placeCode));
         },
       ),
     );
@@ -98,8 +99,8 @@ class PlantDetailPage extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     String? placeCode,
-    UserDataSession session,
   ) async {
+    final submission = SubmissionRoute(ref);
     final didDelete = await ref
         .read(plantDeleteControllerProvider.notifier)
         .delete(
@@ -108,8 +109,7 @@ class PlantDetailPage extends ConsumerWidget {
           detailClosed: ModalRoute.of(context)?.completed,
         );
 
-    if (!context.mounted ||
-        !identical(ref.read(userDataSessionProvider), session)) {
+    if (!await submission.canPresent() || !context.mounted) {
       return;
     }
 

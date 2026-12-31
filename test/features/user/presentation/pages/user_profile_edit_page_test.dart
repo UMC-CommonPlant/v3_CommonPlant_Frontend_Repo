@@ -111,6 +111,70 @@ void main() {
     });
   }
 
+  testWidgets('회원정보 저장 성공 시 알림 상세를 유지하고 복귀하면 프로필로 한 번 돌아간다', (tester) async {
+    configureTestViewport(tester, TestViewports.reference);
+    final repository = _RetryUserRepository();
+    final router = GoRouter(
+      initialLocation: AppRoutePaths.userProfile,
+      routes: [
+        GoRoute(
+          path: AppRoutePaths.userProfile,
+          builder: (_, _) => const Scaffold(body: Text('프로필 도착')),
+        ),
+        GoRoute(
+          path: AppRoutePaths.userProfileEdit,
+          builder: (_, _) => const UserProfileEditPage(),
+        ),
+        GoRoute(
+          path: AppRoutePaths.plantDetail,
+          builder: (_, _) => const Scaffold(body: Text('알림 식물 상세')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          userRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    unawaited(router.push<void>(AppRoutePaths.userProfileEdit));
+    await tester.pumpAndSettle();
+    var returns = 0;
+    router.routerDelegate.addListener(() {
+      if (router.state.uri.path == AppRoutePaths.userProfile) returns++;
+    });
+    await tester.enterText(find.byType(TextField), '초록');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '수정 완료'));
+    await tester.pump();
+    expect(repository.names, ['초록']);
+
+    unawaited(router.push<void>(AppRoutePaths.plantDetailLocation('42')));
+    await tester.pumpAndSettle();
+    expect(find.text('알림 식물 상세'), findsOneWidget);
+    repository.firstResponse.complete(
+      _RetryUserRepository._user.copyWith(name: '초록'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('알림 식물 상세'), findsOneWidget);
+    expect(returns, 0);
+
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('프로필 도착'), findsOneWidget);
+    expect(find.byType(UserProfileEditPage), findsNothing);
+    expect(returns, 1);
+    expect(router.canPop(), isFalse);
+    expect(repository.names, ['초록']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('회원정보 저장 중 뒤로가기를 막고 실패 후에는 다시 나갈 수 있다', (tester) async {
     configureTestViewport(tester, TestViewports.reference);
     final repository = _RetryUserRepository();

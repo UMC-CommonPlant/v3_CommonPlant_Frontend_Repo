@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/app/router/submission_route.dart';
 import 'package:commonplant_frontend/core/assets/app_icon_assets.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
@@ -120,15 +121,14 @@ class PlaceDetailPage extends ConsumerWidget {
     WidgetRef ref,
     PlaceRemovalMode mode,
   ) async {
-    final session = ref.read(userDataSessionProvider);
+    final submission = SubmissionRoute(ref);
     final controller = ref.read(placeExitControllerProvider.notifier);
     final detailClosed = ModalRoute.of(context)?.completed;
     final didExit = await (mode == PlaceRemovalMode.leave
         ? controller.leave(placeId, detailClosed: detailClosed)
         : controller.exit(placeId, detailClosed: detailClosed));
 
-    if (!context.mounted ||
-        !identical(ref.read(userDataSessionProvider), session)) {
+    if (!await submission.canPresent() || !context.mounted) {
       return;
     }
 

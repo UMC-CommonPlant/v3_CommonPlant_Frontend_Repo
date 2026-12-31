@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/app/router/submission_route.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
@@ -151,10 +152,11 @@ class _UserProfileEditForm extends ConsumerWidget {
 
   Future<void> _submit(BuildContext context, WidgetRef ref) async {
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    final submission = SubmissionRoute(ref);
     final provider = userProfileEditControllerProvider(_args);
     final succeeded = await ref.read(provider.notifier).submit();
 
-    if (!context.mounted) {
+    if (!await submission.canPresent() || !context.mounted) {
       return;
     }
 

@@ -100,13 +100,16 @@ void main() {
     expect(source.writes, 1);
   });
 
-  for (final (replaced, fails) in [
-    (false, false),
-    (true, false),
-    (false, true),
+  for (final (replaced, fails, reopened) in [
+    (false, false, false),
+    (true, false, false),
+    (false, true, false),
+    (true, false, true),
   ]) {
     testWidgets(
-      fails
+      reopened
+          ? '저장 중 같은 작성 화면을 다시 열어도 완료된 폼이 남지 않고 미리보기로 돌아간다'
+          : fails
           ? '다른 화면에서 저장이 실패해도 그 화면에 오류를 표시하지 않고 돌아오면 다시 저장할 수 있다'
           : '저장 완료 전 ${replaced ? '작성 폼을 교체해도' : '다른 화면을 올려도'} 현재 상세를 유지하고 미리보기를 갱신한다',
       (tester) async {
@@ -148,6 +151,12 @@ void main() {
         }
         await tester.pumpAndSettle();
         expect(find.text('아직 작성된 메모가 없어요'), findsOneWidget);
+        if (reopened) {
+          unawaited(router.push<void>(AppRoutePaths.memoWriteLocation(_plant)));
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(find.byType(TextField), findsOneWidget);
+        }
         if (fails) {
           source.writeBarrier!.completeError(StateError('저장 실패'));
         } else {
@@ -155,6 +164,7 @@ void main() {
         }
         await tester.pumpAndSettle();
         expect(router.state.uri.path, detail);
+        expect(source.writes, 1);
         expect(find.byType(SnackBar), findsNothing);
         expect(find.text('새 기록'), fails ? findsNothing : findsOneWidget);
         expect(

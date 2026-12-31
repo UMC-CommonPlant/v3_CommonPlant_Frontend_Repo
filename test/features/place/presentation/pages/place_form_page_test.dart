@@ -290,6 +290,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('장소 수정 중 연 알림 상세를 유지하고 복귀할 때만 저장을 마친다', (tester) async {
+    final saved = Completer<PlaceSummary>();
+    final repository = _EditablePlaceRepository(
+      const PlaceSummary(id: 'place-1', name: '루프탑', address: '서울시 성북구'),
+    )..updateResponse = saved;
+    await tester.pumpWidget(_remotePlaceEditApp(repository));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '새 정원');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '완료'));
+    await tester.pump();
+    expect(repository.updateCalls, 1);
+    final router = GoRouter.of(tester.element(find.byType(PlaceFormPage)));
+    unawaited(router.push<void>('/plants/7'));
+    await tester.pumpAndSettle();
+    saved.complete(
+      const PlaceSummary(id: 'place-1', name: '새 정원', address: '서울시 성북구'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('알림 상세'), findsOneWidget);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('홈'), findsOneWidget);
+    expect(repository.updateCalls, 1);
+    expect(repository.fetchCalls, 1);
+  });
+
   testWidgets('remote 장소 검증 오류를 폼 필드에 표시하고 원격 상세 메시지는 숨긴다', (tester) async {
     final repository =
         _EditablePlaceRepository(
@@ -331,6 +358,7 @@ Widget _remotePlaceEditApp(PlaceRepository repository) {
     initialLocation: '/places/place-1/edit',
     routes: [
       GoRoute(path: '/', builder: (context, state) => const Text('홈')),
+      GoRoute(path: '/plants/7', builder: (_, _) => const Text('알림 상세')),
       GoRoute(
         path: '/places/:placeId/edit',
         builder: (context, state) =>

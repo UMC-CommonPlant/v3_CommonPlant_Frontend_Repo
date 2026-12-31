@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/friend/data/datasources/friend_remote_data_source.dart';
@@ -324,6 +325,65 @@ void main() {
     expect(requests, 1);
     expect(find.text('홈 완료'), findsOneWidget);
   });
+
+  for (final failFirst in [false, true]) {
+    testWidgets(
+      failFirst
+          ? '초대 실패 안내를 알림으로 연 상세에 띄우지 않고 복귀 후 같은 친구에게 재시도할 수 있다'
+          : '초대 성공 시 알림으로 연 상세를 유지하고 복귀하면 중복 전송 없이 홈으로 이동한다',
+      (tester) async {
+        final pending = Completer<void>();
+        final repository = _RecordingFriendRepository()
+          ..firstSend = pending.future
+          ..failFirst = failFirst;
+        final harness = _friendAddRemoteRouterApp(
+          userRepository: _StaticUserRepository(const [
+            UserProfile(id: 'user-1', name: '커먼맘'),
+          ]),
+          friendRepository: repository,
+          placeCode: 'place-code',
+        );
+        addTearDown(harness.router.dispose);
+        await tester.pumpWidget(harness.app);
+        await tester.enterText(find.byType(TextField), '커먼');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('커먼맘'));
+        await tester.pumpAndSettle();
+        final button = find.widgetWithText(FilledButton, '완료');
+        await tester.tap(button);
+        await tester.pump();
+        expect(repository.sendCalls, 1);
+        expect(repository.latestRequest?.receiverNanoIds, ['user-1']);
+
+        unawaited(
+          harness.router.push<void>(AppRoutePaths.plantDetailLocation('7')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('식물 상세'), findsOneWidget);
+        pending.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('식물 상세'), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+        expect(repository.sendCalls, 1);
+        if (failFirst) {
+          expect(
+            find.byKey(const ValueKey('selected-friend-user-1')),
+            findsOneWidget,
+          );
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+          expect(repository.sendCalls, 2);
+          expect(repository.latestRequest?.receiverNanoIds, ['user-1']);
+          expect(repository.latestRequest?.placeCode, 'place-code');
+        }
+        expect(find.text('홈 완료'), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+      },
+    );
+  }
 }
 
 Widget _friendAddApp() {
@@ -356,6 +416,10 @@ Widget _friendAddRemoteApp(UserRepository repository) {
       GoRoute(
         path: '/friends',
         builder: (context, state) => PlaceFriendAddPage(placeCode: placeCode),
+      ),
+      GoRoute(
+        path: AppRoutePaths.plantDetail,
+        builder: (context, state) => const Scaffold(body: Text('식물 상세')),
       ),
     ],
   );
@@ -427,6 +491,7 @@ class _RetryUserRepository extends UserRepository {
 class _RecordingFriendRepository extends FriendRepository {
   _RecordingFriendRepository() : super(FriendRemoteDataSource(Dio()));
 
+  Future<void>? firstSend;
   bool failFirst = false;
   int sendCalls = 0;
   SendFriendRequest? latestRequest;
@@ -435,6 +500,7 @@ class _RecordingFriendRepository extends FriendRepository {
   Future<void> sendRequest(SendFriendRequest request) async {
     latestRequest = request;
     sendCalls++;
+    if (sendCalls == 1 && firstSend != null) await firstSend;
     if (failFirst && sendCalls == 1) throw StateError('친구 요청 실패');
   }
 }

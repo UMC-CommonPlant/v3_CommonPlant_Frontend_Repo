@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/app/router/submission_route.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_form_controller.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_form_state.dart';
@@ -233,12 +234,13 @@ class PlantFormPage extends ConsumerWidget {
 
   Future<void> _submit(BuildContext context, WidgetRef ref) async {
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    final submission = SubmissionRoute(ref);
     final provider = plantFormControllerProvider(_args);
     final result = await ref
         .read(provider.notifier)
         .submit(closeOnSuccess: true);
 
-    if (!context.mounted) {
+    if (!await submission.canPresent() || !context.mounted) {
       return;
     }
 

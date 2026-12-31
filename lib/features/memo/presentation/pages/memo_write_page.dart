@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/app/router/submission_route.dart';
 import 'package:commonplant_frontend/core/assets/app_image_assets.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/config/image_upload_limits.dart';
@@ -32,14 +33,9 @@ class MemoWritePage extends ConsumerWidget {
   Future<void> _submit(BuildContext context, WidgetRef ref) async {
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final provider = memoWriteControllerProvider(_target);
-    final session = ref.read(userDataSessionProvider);
+    final submission = SubmissionRoute(ref);
     final didSubmit = await ref.read(provider.notifier).submit();
-    if (didSubmit ||
-        !context.mounted ||
-        ModalRoute.isCurrentOf(context) != true ||
-        !identical(session, ref.read(userDataSessionProvider))) {
-      return;
-    }
+    if (didSubmit || !await submission.canPresent() || !context.mounted) return;
 
     final errorMessage = ref.read(provider).errorMessage;
     if (errorMessage != null) {
@@ -98,7 +94,7 @@ class MemoWritePage extends ConsumerWidget {
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
 
-    // 알림으로 다른 화면이 올라오면 이 폼이 다시 맨 위에 있을 때만 닫는다.
+    // 저장 중 같은 작성 화면을 다시 열 수도 있어 현재 폼이 성공을 관찰하고 닫는다.
     if (state.submitStatus == MemoWriteSubmitStatus.success &&
         ModalRoute.isCurrentOf(context) == true) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
