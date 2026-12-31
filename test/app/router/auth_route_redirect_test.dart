@@ -131,6 +131,44 @@ void main() {
     );
   });
 
+  for (final target in [AppRoutePaths.home, AppRoutePaths.placeCreate]) {
+    testWidgets('가입 중단 후 프로필로 되돌아가지 않고 기존 계정은 원래 위치로 간다 ($target)', (
+      tester,
+    ) async {
+      final session = ValueNotifier<AsyncValue<AuthSessionState>>(
+        const AsyncData(AuthSessionState.unauthenticated()),
+      );
+      addTearDown(session.dispose);
+      final router = createAppRouter(
+        initialLocation: target,
+        authSessionReader: () => session.value,
+        refreshListenable: session,
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(_routerApp(router));
+      await tester.pumpAndSettle();
+      Uri current() => router.routeInformationProvider.value.uri;
+      expect(current().path, AppRoutePaths.login);
+
+      session.value = const AsyncData(
+        AuthSessionState.signupRequired(signupToken: 'signup-token'),
+      );
+      await tester.pumpAndSettle();
+      expect(current().path, AppRoutePaths.profileSetup);
+      session.value = const AsyncData(AuthSessionState.unauthenticated());
+      await tester.pumpAndSettle();
+      expect(current().path, AppRoutePaths.login);
+      expect(
+        current().queryParameters['redirect'],
+        target == AppRoutePaths.home ? isNull : target,
+      );
+
+      session.value = const AsyncData(AuthSessionState.authenticated());
+      await tester.pumpAndSettle();
+      expect(current().path, target);
+    });
+  }
+
   testWidgets('인증 사용자는 로그인 route의 보존 위치로 복귀한다', (tester) async {
     final authSession = ValueNotifier<AsyncValue<AuthSessionState>>(
       const AsyncData(AuthSessionState.authenticated()),

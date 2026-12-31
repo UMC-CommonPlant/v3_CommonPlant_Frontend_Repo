@@ -3,6 +3,8 @@ import 'package:commonplant_frontend/shared/forms/profile_nickname.dart';
 
 enum ProfileSetupSubmitStatus { idle, submitting, success, failure }
 
+enum ProfileSetupRecovery { retry, alreadyRegistered, expired, invalid }
+
 class ProfileSetupState {
   const ProfileSetupState({
     required this.nickname,
@@ -15,7 +17,11 @@ class ProfileSetupState {
     this.isPickingImage = false,
     this.errorMessage,
     this.nicknameErrorMessage,
-  });
+    this.recovery,
+    String? initialNickname,
+    bool? initialHasImage,
+  }) : _initialNickname = initialNickname ?? nickname,
+       _initialHasImage = initialHasImage ?? hasImage;
 
   const ProfileSetupState.initial({
     String nickname = '',
@@ -29,6 +35,8 @@ class ProfileSetupState {
          submitStatus: ProfileSetupSubmitStatus.idle,
        );
 
+  final String _initialNickname;
+  final bool _initialHasImage;
   final SelectedImage? selectedImage;
   final bool isPickingImage;
 
@@ -40,13 +48,29 @@ class ProfileSetupState {
   final ProfileSetupSubmitStatus submitStatus;
   final String? errorMessage;
   final String? nicknameErrorMessage;
+  final ProfileSetupRecovery? recovery;
+
+  bool get hasEdits =>
+      nickname != _initialNickname ||
+      selectedImage != null ||
+      hasImage != _initialHasImage ||
+      isAgeConfirmed ||
+      isPrivacyTermsAccepted;
+
+  bool get requiresNewSession =>
+      recovery != null && recovery != ProfileSetupRecovery.retry;
 
   bool get hasValidNickname => validateProfileNickname(nickname) == null;
 
   bool get isSubmitting => submitStatus == ProfileSetupSubmitStatus.submitting;
 
+  bool get canChangeImage =>
+      !isSubmitting && !isPickingImage && !requiresNewSession;
+
   bool get canSubmit =>
       hasValidNickname &&
+      nicknameErrorMessage == null &&
+      !requiresNewSession &&
       isAgeConfirmed &&
       isPrivacyTermsAccepted &&
       !isSubmitting &&
@@ -62,6 +86,7 @@ class ProfileSetupState {
     bool? isAgeConfirmed,
     bool? isPrivacyTermsAccepted,
     ProfileSetupSubmitStatus? submitStatus,
+    ProfileSetupRecovery? recovery,
     String? errorMessage,
     bool clearErrorMessage = false,
     String? nicknameErrorMessage,
@@ -69,6 +94,8 @@ class ProfileSetupState {
     bool clearProfileImageUrl = false,
   }) {
     return ProfileSetupState(
+      initialNickname: _initialNickname,
+      initialHasImage: _initialHasImage,
       selectedImage: clearSelectedImage
           ? null
           : selectedImage ?? this.selectedImage,
@@ -82,6 +109,7 @@ class ProfileSetupState {
       isPrivacyTermsAccepted:
           isPrivacyTermsAccepted ?? this.isPrivacyTermsAccepted,
       submitStatus: submitStatus ?? this.submitStatus,
+      recovery: clearErrorMessage ? null : recovery ?? this.recovery,
       errorMessage: clearErrorMessage
           ? null
           : errorMessage ?? this.errorMessage,

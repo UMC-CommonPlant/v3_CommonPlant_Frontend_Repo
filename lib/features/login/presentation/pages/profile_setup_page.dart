@@ -1,6 +1,10 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
+import 'package:commonplant_frontend/features/login/presentation/providers/auth_session_controller.dart';
 import 'package:commonplant_frontend/features/login/presentation/providers/profile_setup_controller.dart';
 import 'package:commonplant_frontend/features/login/presentation/widgets/profile_setup_layout.dart';
+import 'package:commonplant_frontend/features/login/presentation/widgets/signup_dialogs.dart';
 import 'package:commonplant_frontend/shared/widgets/common_form_image_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
 import 'package:flutter/material.dart';
@@ -20,12 +24,27 @@ class ProfileSetupPage extends ConsumerWidget {
     }
   }
 
-  void _goBack(BuildContext context) {
-    if (context.canPop()) {
-      context.pop();
+  Future<void> _goBack(BuildContext context, WidgetRef ref) async {
+    if (ModalRoute.isCurrentOf(context) != true) return;
+    final state = ref.read(profileSetupControllerProvider);
+    if (state.isSubmitting || state.isPickingImage) return;
+
+    final session = ref.read(userDataSessionProvider);
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (state.hasEdits &&
+        await confirmSignupCancellation(context) != SignupAction.leave) {
       return;
     }
-    context.go(AppRoutePaths.login);
+    if (!context.mounted) return;
+    if (ref.read(useRemoteApiProvider)) {
+      await ref
+          .read(authSessionControllerProvider.notifier)
+          .cancelSignup(session);
+    } else if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go(AppRoutePaths.login);
+    }
   }
 
   void _openTerms(BuildContext context) {
@@ -44,32 +63,49 @@ class ProfileSetupPage extends ConsumerWidget {
   }
 
   Future<void> _handleComplete(BuildContext context, WidgetRef ref) async {
-    final state = ref.read(profileSetupControllerProvider);
-    if (!state.canSubmit) return;
+    if (ModalRoute.isCurrentOf(context) != true) return;
+    final session = ref.read(userDataSessionProvider);
+    while (ref.read(profileSetupControllerProvider).canSubmit) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      final didSubmit = await ref
+          .read(profileSetupControllerProvider.notifier)
+          .submit();
+      if (!context.mounted) return;
+      if (didSubmit) {
+        context.go(AppRoutePaths.home);
+        return;
+      }
+      if (ref.read(userDataSessionProvider) != session) return;
 
-    final didSubmit = await ref
-        .read(profileSetupControllerProvider.notifier)
-        .submit();
+      final state = ref.read(profileSetupControllerProvider);
+      final recovery = state.recovery;
+      if (recovery == null) {
+        if (state.errorMessage case final message?) {
+          showCommonSnackBar(context, message);
+        }
+        return;
+      }
 
-    if (!context.mounted) {
+      final action = await showSignupRecoveryDialog(
+        context,
+        recovery,
+        errorMessage: state.errorMessage,
+      );
+      if (!context.mounted || ref.read(userDataSessionProvider) != session) {
+        return;
+      }
+      if (action == SignupAction.retry) continue;
+      if (action == SignupAction.leave) {
+        if (state.requiresNewSession) {
+          await ref
+              .read(authSessionControllerProvider.notifier)
+              .cancelSignup(session);
+        } else {
+          await _goBack(context, ref);
+        }
+      }
       return;
     }
-
-    if (!didSubmit) {
-      _showSubmitError(context, ref);
-      return;
-    }
-
-    context.go(AppRoutePaths.home);
-  }
-
-  void _showSubmitError(BuildContext context, WidgetRef ref) {
-    final message = ref.read(profileSetupControllerProvider).errorMessage;
-    if (message == null) {
-      return;
-    }
-
-    showCommonSnackBar(context, message);
   }
 
   @override
@@ -77,43 +113,47 @@ class ProfileSetupPage extends ConsumerWidget {
     final state = ref.watch(profileSetupControllerProvider);
     final controller = ref.read(profileSetupControllerProvider.notifier);
 
-    return ProfileSetupLayout(
-      imageField: CommonFormImageField(
-        key: const ValueKey('profileAvatar'),
-        isCircular: true,
-        imageProvider: state.selectedImage == null
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _goBack(context, ref);
+      },
+      child: ProfileSetupLayout(
+        imageField: CommonFormImageField(
+          key: const ValueKey('profileAvatar'),
+          isCircular: true,
+          imageProvider: state.selectedImage == null
+              ? null
+              : MemoryImage(state.selectedImage!.bytes),
+          isPicking: state.isPickingImage,
+          onPick: state.canChangeImage ? () => _pickImage(context, ref) : null,
+          onReset: state.selectedImage != null && state.canChangeImage
+              ? controller.clearSelectedImage
+              : null,
+        ),
+        nickname: state.nickname,
+        nicknameErrorMessage: state.nicknameErrorMessage,
+        hasImage: state.hasImage,
+        profileImageUrl: state.profileImageUrl,
+        isAgeConfirmed: state.isAgeConfirmed,
+        isTermsAccepted: state.isPrivacyTermsAccepted,
+        isCompleteEnabled: state.canSubmit,
+        isSubmitting: state.isSubmitting,
+        onBack: () => _goBack(context, ref),
+        onImagePressed: () => _pickImage(context, ref),
+        onNicknameChanged: controller.updateNickname,
+        onAgeCheckPressed: state.isSubmitting
             ? null
-            : MemoryImage(state.selectedImage!.bytes),
-        isPicking: state.isPickingImage,
-        onPick: state.isPickingImage || state.isSubmitting
+            : controller.toggleAgeConfirmed,
+        onTermsPressed: state.isSubmitting
             ? null
-            : () => _pickImage(context, ref),
-        onReset:
-            state.selectedImage != null &&
-                !state.isPickingImage &&
-                !state.isSubmitting
-            ? controller.clearSelectedImage
-            : null,
+            : () =>
+                  _handleTermsCheck(context, ref, state.isPrivacyTermsAccepted),
+        onTermsViewPressed: state.isSubmitting
+            ? null
+            : () => _openTerms(context),
+        onComplete: () => _handleComplete(context, ref),
       ),
-      nickname: state.nickname,
-      nicknameErrorMessage: state.nicknameErrorMessage,
-      hasImage: state.hasImage,
-      profileImageUrl: state.profileImageUrl,
-      isAgeConfirmed: state.isAgeConfirmed,
-      isTermsAccepted: state.isPrivacyTermsAccepted,
-      isCompleteEnabled: state.canSubmit,
-      isSubmitting: state.isSubmitting,
-      onBack: () => _goBack(context),
-      onImagePressed: () => _pickImage(context, ref),
-      onNicknameChanged: controller.updateNickname,
-      onAgeCheckPressed: state.isSubmitting
-          ? null
-          : controller.toggleAgeConfirmed,
-      onTermsPressed: state.isSubmitting
-          ? null
-          : () => _handleTermsCheck(context, ref, state.isPrivacyTermsAccepted),
-      onTermsViewPressed: () => _openTerms(context),
-      onComplete: () => _handleComplete(context, ref),
     );
   }
 }
