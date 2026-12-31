@@ -12,6 +12,7 @@ import 'package:commonplant_frontend/features/place/presentation/providers/place
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
 import 'package:commonplant_frontend/features/plant/domain/repositories/plant_repository.dart';
 import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
+import 'package:commonplant_frontend/features/plant/presentation/providers/plant_list_provider.dart';
 import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
 import 'package:commonplant_frontend/shared/widgets/common_watering_button.dart';
 import 'package:dio/dio.dart';
@@ -268,19 +269,7 @@ void main() {
   testWidgets('물주기 저장이 끝나면 오늘 날짜를 표시하고 버튼을 숨긴다', (tester) async {
     configureTestViewport(tester, TestViewports.compactWidth);
     final repository = _WateringPlaceRepository();
-    final target = (placeId: 'water-place', plantId: '1');
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authenticatedUserDataSession,
-          useRemoteApiProvider.overrideWithValue(true),
-          placeRepositoryProvider.overrideWithValue(repository),
-          plantRepositoryProvider.overrideWithValue(repository),
-          wateringNowProvider.overrideWithValue(() => DateTime(2026, 11, 29)),
-        ],
-        child: MaterialApp(home: PlaceDetailPage(placeId: target.placeId)),
-      ),
-    );
+    await tester.pumpWidget(_wateringApp(repository));
     await tester.pumpAndSettle();
 
     expect(find.text('2026.11.28'), findsOneWidget);
@@ -300,6 +289,44 @@ void main() {
     expect(find.text('오늘 물주기를 기록했어요.'), findsOneWidget);
     expect(repository.fetchCalls, 2);
     expect(button, findsNothing);
+  });
+
+  testWidgets('물주기는 선택한 카드만 잠그고 장소를 떠난 뒤에도 홈과 장소를 갱신한다', (tester) async {
+    final repository = _WateringPlaceRepository()
+      ..additionalPlants.add(const PlacePlant(id: '2', nickname: '고무나무'));
+    await tester.pumpWidget(_wateringApp(repository));
+    await tester.pumpAndSettle();
+
+    final buttons = find.byType(CommonWateringButton);
+    expect(buttons, findsNWidgets(2));
+    await tester.ensureVisible(buttons.first);
+    await tester.tap(buttons.first);
+    await tester.pump();
+    expect(
+      tester.widget<CommonWateringButton>(buttons.first).onPressed,
+      isNull,
+    );
+    expect(
+      tester.widget<CommonWateringButton>(buttons.last).onPressed,
+      isNotNull,
+    );
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(PlaceDetailPage, skipOffstage: false), findsNothing);
+    expect(repository.listReads, 1);
+    repository.pendingSave.complete();
+    await tester.pumpAndSettle();
+    expect(repository.listReads, 2);
+    expect(find.byType(SnackBar), findsNothing);
+
+    unawaited(
+      Navigator.of(tester.element(find.text('홈'))).pushNamed('/detail'),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.fetchCalls, 2);
+    expect(find.text('2026.11.29'), findsOneWidget);
+    expect(buttons, findsOneWidget);
   });
 
   testWidgets('remote 식물 목록이 비어 있으면 empty 안내를 표시한다', (tester) async {
@@ -381,7 +408,10 @@ void main() {
     expect(find.text('장소를 삭제하시겠어요?'), findsOneWidget);
     expect(find.text('삭제하면 장소의 식물과 메모도 함께 사라져요.'), findsOneWidget);
 
+    final pending = repository.pending = Completer<void>();
     await tester.tap(find.text('삭제'));
+    await _expectExitLocked(tester);
+    pending.complete();
     await tester.pumpAndSettle();
 
     expect(repository.deleteCalls, 1);
@@ -417,7 +447,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('장소 나가기'));
       await tester.pumpAndSettle();
+      final pending = repository.pending = Completer<void>();
       await tester.tap(find.text('나가기'));
+      await _expectExitLocked(tester);
+      pending.complete();
       await tester.pumpAndSettle();
       expect(repository.leaveCalls, 1);
       expect(repository.latestLeaveCode, 'remote-place');
@@ -443,6 +476,7 @@ void main() {
 
     await leave();
     expect(find.text('장소 나가기에 실패했어요'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_ios_new), findsOneWidget);
     expect(find.text('홈'), findsNothing);
     repository.failLeave = false;
     await leave();
@@ -470,6 +504,17 @@ void main() {
     expect(repository.deleteCalls, 0);
     expect(tester.takeException(), isNull);
   });
+}
+
+Future<void> _expectExitLocked(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  expect(find.byType(PlaceDetailPage), findsOneWidget);
+  expect(find.bySemanticsLabel('장소 상세 메뉴').hitTestable(), findsNothing);
+  expect(find.byIcon(Icons.arrow_back_ios_new).hitTestable(), findsNothing);
+  expect(await tester.binding.handlePopRoute(), isTrue);
+  await tester.pump();
+  expect(find.text('홈'), findsNothing);
 }
 
 PlaceDetail _detail(bool isOwner) => PlaceDetail(
@@ -506,11 +551,39 @@ Widget _remotePlaceDetailApp(PlaceRepository repository) {
   );
 }
 
+Widget _wateringApp(_WateringPlaceRepository repository) => ProviderScope(
+  overrides: [
+    authenticatedUserDataSession,
+    useRemoteApiProvider.overrideWithValue(true),
+    placeRepositoryProvider.overrideWithValue(repository),
+    plantRepositoryProvider.overrideWithValue(repository),
+    wateringNowProvider.overrideWithValue(() => DateTime(2026, 11, 29)),
+  ],
+  child: MaterialApp(
+    initialRoute: '/detail',
+    routes: {'/detail': (_) => const PlaceDetailPage(placeId: 'water-place')},
+    home: Consumer(
+      builder: (context, ref, _) {
+        ref.watch(remotePlantListProvider);
+        return const Scaffold(body: Text('홈'));
+      },
+    ),
+  ),
+);
+
 class _WateringPlaceRepository extends Fake
     implements PlaceRepository, PlantRepository {
   final pendingSave = Completer<void>();
+  final additionalPlants = <PlacePlant>[];
   int fetchCalls = 0;
+  int listReads = 0;
   String? lastWateredDate = '2026-11-28';
+
+  @override
+  Future<List<PlantSummary>> fetchPlants({int page = 0, int size = 20}) async {
+    listReads++;
+    return const [];
+  }
 
   @override
   Future<PlaceDetail> fetchPlaceDetail(String code) async {
@@ -528,6 +601,7 @@ class _WateringPlaceRepository extends Fake
           scientificNameKo: '몬스테라',
           lastWateredDate: lastWateredDate,
         ),
+        ...additionalPlants,
       ],
     );
   }
@@ -611,11 +685,13 @@ class _DeletablePlaceRepository extends Fake implements PlaceRepository {
   int leaveCalls = 0;
   String? latestLeaveCode;
   bool failLeave = false;
+  Completer<void>? pending;
 
   @override
   Future<void> leavePlace(String code) async {
     leaveCalls++;
     latestLeaveCode = code;
+    await pending?.future;
     if (failLeave) throw StateError('leave failed');
   }
 
@@ -628,5 +704,6 @@ class _DeletablePlaceRepository extends Fake implements PlaceRepository {
   Future<void> deletePlace(String code) async {
     deleteCalls++;
     latestDeleteCode = code;
+    await pending?.future;
   }
 }

@@ -12,6 +12,7 @@ import 'package:commonplant_frontend/shared/widgets/common_dialog.dart';
 import 'package:commonplant_frontend/shared/widgets/common_edit_delete_popup.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
+import 'package:commonplant_frontend/shared/widgets/common_submission_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -160,7 +161,7 @@ class MemoListPage extends ConsumerWidget {
       }
     });
 
-    return CommonScaffold(
+    final page = CommonScaffold(
       title: 'Memo',
       bodyPadding: EdgeInsets.zero,
       trailingWidth: _writeActionWidth,
@@ -204,6 +205,11 @@ class MemoListPage extends ConsumerWidget {
                 },
               ),
       ),
+    );
+    return CommonSubmissionGuard.blocking(
+      isSubmitting: deleting,
+      progressLabel: '메모 삭제 중',
+      child: page,
     );
   }
 }
