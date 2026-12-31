@@ -259,9 +259,10 @@ class PlantFormController extends Notifier<PlantFormState> {
 
     final requestRef = ref;
     final session = ref.read(userDataSessionProvider);
-    if (ref.read(useRemoteApiProvider) && !session.isActive) return null;
+    final isRemote = ref.read(useRemoteApiProvider);
+    if (isRemote && !session.isActive) return null;
     if (state.isEdit &&
-        ref.read(useRemoteApiProvider) &&
+        isRemote &&
         (state.hasUnresolvedImage || _unconfirmedPhoto) &&
         state.selectedImage == null) {
       state = state.copyWith(
@@ -274,6 +275,7 @@ class PlantFormController extends Notifier<PlantFormState> {
 
     final isEdit = state.isEdit;
     final submitted = state;
+    final pending = isRemote && isEdit ? requestRef.keepAlive() : null;
     state = state.copyWith(submitState: const FormSubmitState.submitting());
 
     try {
@@ -285,7 +287,7 @@ class PlantFormController extends Notifier<PlantFormState> {
       }
       state = state.copyWith(submitState: const FormSubmitState.idle());
 
-      if (isEdit && ref.read(useRemoteApiProvider)) {
+      if (isEdit && isRemote) {
         // 폼이 구독하는 수정 정보는 성공 결과를 확정한 뒤 갱신한다.
         ref.invalidate(remotePlantListProvider);
         ref.invalidate(remotePlantDetailProvider(result.plantId!));
@@ -321,6 +323,8 @@ class PlantFormController extends Notifier<PlantFormState> {
       );
 
       return null;
+    } finally {
+      pending?.close();
     }
   }
 
@@ -356,17 +360,23 @@ class PlantFormController extends Notifier<PlantFormState> {
         );
         return null;
       }
-      await ref
-          .read(plantRepositoryProvider)
-          .createPlant(
-            placeCode: selectedPlace.id,
-            nickname: plantName,
-            lastWateredDate: draft.currentLastWateredDate,
-            image: draft.selectedImage?.toMultipartFile(),
-          );
-      if (!isCurrentUserDataSession(requestRef, session)) return null;
-      ref.invalidate(remotePlantListProvider);
-      ref.invalidate(placeDetailProvider(selectedPlace.id));
+      // 장소 확인 중 폼을 닫으면 등록하지 않는다. 전송을 시작한 뒤에만 갱신까지 유지한다.
+      final pending = requestRef.keepAlive();
+      try {
+        await ref
+            .read(plantRepositoryProvider)
+            .createPlant(
+              placeCode: selectedPlace.id,
+              nickname: plantName,
+              lastWateredDate: draft.currentLastWateredDate,
+              image: draft.selectedImage?.toMultipartFile(),
+            );
+        if (!isCurrentUserDataSession(requestRef, session)) return null;
+        ref.invalidate(remotePlantListProvider);
+        ref.invalidate(placeDetailProvider(selectedPlace.id));
+      } finally {
+        pending.close();
+      }
     }
 
     ref

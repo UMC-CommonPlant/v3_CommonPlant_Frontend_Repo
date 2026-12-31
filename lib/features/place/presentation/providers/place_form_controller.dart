@@ -184,6 +184,8 @@ class PlaceFormController extends Notifier<PlaceFormState> {
     if (isRemote && !session.isActive) return null;
     final isEdit = state.isEdit;
     final submitted = state;
+    // 알림 화면에서 홈으로 돌아간 뒤에도 전송한 저장의 결과는 목록에 반영한다.
+    final pending = isRemote ? requestRef.keepAlive() : null;
     state = state.copyWith(submitState: const FormSubmitState.submitting());
 
     try {
@@ -225,6 +227,8 @@ class PlaceFormController extends Notifier<PlaceFormState> {
       );
 
       return null;
+    } finally {
+      pending?.close();
     }
   }
 
