@@ -4,10 +4,12 @@ import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_delete_controller.dart';
+import 'package:commonplant_frontend/features/memo/presentation/providers/memo_growth_provider.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_list_provider.dart';
 import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_delete_dialog.dart';
 import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_empty_view.dart';
 import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_list_content.dart';
+import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_view_selector.dart';
 import 'package:commonplant_frontend/shared/widgets/common_dialog.dart';
 import 'package:commonplant_frontend/shared/widgets/common_edit_delete_popup.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
@@ -150,8 +152,9 @@ class MemoListPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final provider = memoFeedProvider(plantId);
-    final feed = ref.watch(provider).unwrapPrevious();
+    final view = ref.watch(memoViewProvider(plantId));
+    final growth = view == MemoView.growth;
+    final feed = ref.watch(visibleMemosProvider(plantId));
     final deleting = ref
         .watch(memoDeleteControllerProvider(plantId))
         .isSubmitting;
@@ -161,9 +164,20 @@ class MemoListPage extends ConsumerWidget {
       }
     });
 
+    final title = growth ? '성장 기록' : 'Memo';
     final page = CommonScaffold(
-      title: 'Memo',
-      bodyPadding: EdgeInsets.zero,
+      // 다른 보기를 선택하면 이전 목록의 스크롤 위치를 물려받지 않는다.
+      key: ValueKey(view),
+      title: title,
+      navigationTitle: MemoViewSelector(
+        title: title,
+        view: view,
+        sideWidth: _writeActionWidth,
+        onSelected: ref.read(memoViewProvider(plantId).notifier).select,
+      ),
+      bodyPadding: const EdgeInsets.only(
+        bottom: AppSizes.fabSize + AppSpacing.x16,
+      ),
       trailingWidth: _writeActionWidth,
       trailing: _buildWriteAction(context),
       floatingActionButton: FloatingActionButton(
@@ -184,16 +198,17 @@ class MemoListPage extends ConsumerWidget {
             children: [
               const Text('메모를 불러오지 못했어요.'),
               TextButton(
-                onPressed: () => ref.invalidate(provider),
+                onPressed: () => ref.invalidate(memoFeedProvider(plantId)),
                 child: const Text('다시 시도'),
               ),
             ],
           ),
         ),
         data: (memos) => memos.isEmpty
-            ? const MemoEmptyView()
+            ? MemoEmptyView(growth: growth)
             : MemoListContent(
                 memos: memos,
+                growth: growth,
                 onOpenMenu: (memo, anchorContext) {
                   if (deleting || !memo.mine) return;
                   _showActionPopup(

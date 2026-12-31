@@ -9,6 +9,7 @@ class MemoWriteState {
   const MemoWriteState({
     required this.plantId,
     required this.content,
+    this.originalContent = '',
     required this.hasPhoto,
     required this.submitStatus,
     this.errorMessage,
@@ -38,9 +39,16 @@ class MemoWriteState {
   final bool loadFailed;
   final String plantId;
   final String content;
+  final String originalContent;
   final bool hasPhoto;
   final MemoWriteSubmitStatus submitStatus;
   final String? errorMessage;
+
+  bool get hasUnsavedChanges =>
+      submitStatus != MemoWriteSubmitStatus.success &&
+      (content != originalContent ||
+          selectedImage != null ||
+          hasPhoto != (hasOriginalPhoto || imageAsset != null));
 
   bool get isSubmitting => submitStatus == MemoWriteSubmitStatus.submitting;
 
@@ -79,6 +87,7 @@ class MemoWriteState {
     return MemoWriteState(
       plantId: plantId,
       content: content ?? this.content,
+      originalContent: originalContent,
       hasPhoto: hasPhoto ?? this.hasPhoto,
       isPicking: isPicking ?? this.isPicking,
       isLoading: isLoading,
@@ -88,7 +97,7 @@ class MemoWriteState {
           : selectedImage ?? this.selectedImage,
       imageKey: imageKey,
       imageUrl: imageUrl,
-      imageAsset: clearSelection ? null : imageAsset,
+      imageAsset: imageAsset,
       submitStatus: submitStatus ?? this.submitStatus,
       errorMessage: clearErrorMessage
           ? null

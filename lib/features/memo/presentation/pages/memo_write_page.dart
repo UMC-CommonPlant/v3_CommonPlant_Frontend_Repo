@@ -12,6 +12,7 @@ import 'package:commonplant_frontend/features/memo/presentation/providers/memo_w
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_write_state.dart';
 import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_content_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
+import 'package:commonplant_frontend/shared/widgets/common_dialog.dart';
 import 'package:commonplant_frontend/shared/widgets/common_form_bottom_bar.dart';
 import 'package:commonplant_frontend/shared/widgets/common_photo_add_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
@@ -34,17 +35,56 @@ class MemoWritePage extends ConsumerWidget {
     if (!context.mounted) return;
 
     if (didSubmit) {
-      if (context.canPop()) {
-        context.pop();
-      } else {
-        context.go(AppRoutePaths.memoListLocation(plantId));
-      }
+      _leave(context);
       return;
     }
 
     final errorMessage = ref.read(provider).errorMessage;
     if (errorMessage != null) {
       showCommonSnackBar(context, errorMessage);
+    }
+  }
+
+  void _leave(BuildContext context) {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go(AppRoutePaths.memoListLocation(plantId));
+    }
+  }
+
+  Future<void> _requestExit(BuildContext context, WidgetRef ref) async {
+    if (ModalRoute.isCurrentOf(context) == false) return;
+    final state = ref.read(memoWriteControllerProvider(_target));
+    if (state.isSubmitting || state.isPicking) return;
+    if (!state.hasUnsavedChanges) {
+      _leave(context);
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final discard = await showCommonDialog<bool>(
+      context: context,
+      child: Builder(
+        builder: (dialogContext) => CommonDialogCard(
+          title: '작성을 그만둘까요?',
+          message: '저장하지 않은 글과 사진 변경 사항이 사라져요.',
+          actions: [
+            CommonDialogActionButton(
+              label: '나가기',
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+            ),
+            CommonDialogActionButton.confirm(
+              label: '계속 작성',
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (discard == true &&
+        context.mounted &&
+        ModalRoute.isCurrentOf(context) == true) {
+      _leave(context);
     }
   }
 
@@ -74,7 +114,11 @@ class MemoWritePage extends ConsumerWidget {
     }
     final remote = ref.watch(useRemoteApiProvider);
     return PopScope(
-      canPop: !state.isSubmitting,
+      canPop:
+          !state.isSubmitting && !state.isPicking && !state.hasUnsavedChanges,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _requestExit(context, ref);
+      },
       child: Scaffold(
         backgroundColor: AppColors.white,
         bottomNavigationBar: CommonFormBottomBar(
@@ -93,6 +137,7 @@ class MemoWritePage extends ConsumerWidget {
                 CommonNavigationBar(
                   title: title,
                   showBackButton: !state.isSubmitting,
+                  onBackPressed: () => _requestExit(context, ref),
                   titleStyle: AppTextStyles.size18Medium.copyWith(
                     color: AppColors.textStrong,
                     fontWeight: FontWeight.w700,

@@ -12,6 +12,7 @@ import 'package:commonplant_frontend/features/place/presentation/models/place_de
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_view_data.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_view_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_exit_controller.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_options_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_detail_fab.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_detail_header.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_exit_dialog.dart';
@@ -21,6 +22,7 @@ import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
 import 'package:commonplant_frontend/shared/widgets/common_submission_guard.dart';
 import 'package:commonplant_frontend/shared/widgets/common_svg_icon.dart';
+import 'package:commonplant_frontend/shared/widgets/visible_resume_listener.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -59,6 +61,8 @@ class PlaceDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final request = (placeId: placeId, role: role);
+    // 재조회 도중 목록이 로딩 화면으로 바뀌어도 이 장소의 정렬과 필터를 유지한다.
+    ref.watch(placePlantOptionsProvider(placeId).notifier);
     final detailState = ref.watch(placeDetailViewProvider(request));
 
     final page = detailState.when(
@@ -101,10 +105,13 @@ class PlaceDetailPage extends ConsumerWidget {
         );
       },
     );
-    return CommonSubmissionGuard.blocking(
-      isSubmitting: ref.watch(placeExitControllerProvider).isSubmitting,
-      progressLabel: '장소 변경 중',
-      child: page,
+    return VisibleResumeListener(
+      onResume: () => refreshPlaceOnResume(ref, placeId),
+      child: CommonSubmissionGuard.blocking(
+        isSubmitting: ref.watch(placeExitControllerProvider).isSubmitting,
+        progressLabel: '장소 변경 중',
+        child: page,
+      ),
     );
   }
 

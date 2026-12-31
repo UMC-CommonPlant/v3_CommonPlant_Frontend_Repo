@@ -43,7 +43,8 @@ class PlaceDetailHeader extends StatelessWidget {
           AppSpacing.x20,
           AppSpacing.x16,
           AppSpacing.x20,
-          AppSpacing.x16,
+          // 멤버와 첫 카드 사이 여백에 물주기 현황과 정렬 버튼이 이어진다.
+          AppSpacing.x4,
         ),
         child: Column(
           children: [

@@ -4,6 +4,7 @@ import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
+import 'package:commonplant_frontend/features/home/presentation/providers/home_plant_search.dart';
 import 'package:commonplant_frontend/features/home/presentation/widgets/home_sections.dart';
 import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_invitation_controller.dart';
@@ -12,6 +13,8 @@ import 'package:commonplant_frontend/features/plant/presentation/providers/plant
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_place_card.dart';
 import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
+import 'package:commonplant_frontend/shared/widgets/common_search_text_field.dart';
+import 'package:commonplant_frontend/shared/widgets/visible_resume_listener.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -19,7 +22,9 @@ import 'package:go_router/go_router.dart';
 const double _homeSectionContentGap = 26;
 
 class HomeBody extends ConsumerWidget {
-  const HomeBody({super.key});
+  const HomeBody({super.key, this.keyboardOpen = false});
+
+  final bool keyboardOpen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -29,81 +34,118 @@ class HomeBody extends ConsumerWidget {
     final hasPlaces = placesAsync.asData?.value.isNotEmpty ?? false;
     final hasPlants = plantsAsync.asData?.value.isNotEmpty ?? false;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(top: AppSpacing.x24, bottom: 120),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(
-                minHeight: AppSizes.smallButtonHeight,
+    // 목록 갱신 중에는 검색어를 유지하고, 식물이 없다고 확인되면 검색을 닫는다.
+    final query = plantsAsync.asData?.value.isEmpty == true
+        ? null
+        : ref.watch(homePlantQueryProvider);
+    final searching = keyboardOpen && query != null;
+    final aboveSearch = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: AppSizes.smallButtonHeight,
+          ),
+          child: HomeSectionHeader(
+            title: 'My place',
+            addSemanticsLabel: '장소 추가',
+            action: invitationCountAsync.when(
+              skipLoadingOnRefresh: false,
+              data: (count) => count > 0
+                  ? HomePlaceRequestButton(
+                      count: count,
+                      onPressed: () =>
+                          context.push(AppRoutePaths.placeInvitations),
+                    )
+                  : null,
+              loading: HomePlaceRequestButton.loading,
+              error: (_, _) => HomePlaceRequestButton.error(
+                onRetry: () => ref.invalidate(remotePlaceInvitationsProvider),
               ),
-              child: HomeSectionHeader(
-                title: 'My place',
-                addSemanticsLabel: '장소 추가',
-                action: invitationCountAsync.when(
-                  skipLoadingOnRefresh: false,
-                  data: (count) => count > 0
-                      ? HomePlaceRequestButton(
-                          count: count,
-                          onPressed: () =>
-                              context.push(AppRoutePaths.placeInvitations),
+            ),
+            onAddPressed: hasPlaces
+                ? () => context.push(AppRoutePaths.placeCreate)
+                : null,
+          ),
+        ),
+        const SizedBox(height: _homeSectionContentGap),
+        placesAsync.when(
+          loading: () => const _HomeListStatus(
+            height: AppSizes.placeAddTileHeight,
+            child: CircularProgressIndicator(
+              color: AppColors.brandPrimary,
+              semanticsLabel: '장소 목록 불러오는 중',
+            ),
+          ),
+          error: (_, _) => _HomeListError(
+            height: AppSizes.placeAddTileHeight,
+            message: '장소 목록을 불러오지 못했어요.',
+            onRetry: () => ref.invalidate(userPlaceSummariesProvider),
+          ),
+          data: (places) => _buildPlaces(context, places),
+        ),
+        const SizedBox(height: AppSpacing.x32),
+      ],
+    );
+
+    return VisibleResumeListener(
+      onResume: () => refreshInvitationsOnResume(ref),
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: searching
+            ? const EdgeInsets.symmetric(vertical: AppSpacing.x8)
+            : const EdgeInsets.only(top: AppSpacing.x24, bottom: 120),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 검색 중에도 장소 목록의 가로 스크롤 위치를 유지한다.
+              Offstage(offstage: searching, child: aboveSearch),
+              if (query != null) ...[
+                _HomePlantSearchField(
+                  initialQuery: query,
+                  onChanged: ref
+                      .read(homePlantQueryProvider.notifier)
+                      .updateQuery,
+                  onCancel: ref.read(homePlantQueryProvider.notifier).cancel,
+                ),
+                const SizedBox(height: AppSpacing.x10),
+              ] else ...[
+                HomeSectionHeader(
+                  title: 'My plant',
+                  addSemanticsLabel: '식물 추가',
+                  action: hasPlants
+                      ? HomePlantSearchButton(
+                          onPressed: ref
+                              .read(homePlantQueryProvider.notifier)
+                              .open,
                         )
                       : null,
-                  loading: HomePlaceRequestButton.loading,
-                  error: (_, _) => HomePlaceRequestButton.error(
-                    onRetry: () =>
-                        ref.invalidate(remotePlaceInvitationsProvider),
+                  onAddPressed: hasPlants
+                      ? () => context.push(AppRoutePaths.plantSearch)
+                      : null,
+                ),
+                const SizedBox(height: _homeSectionContentGap),
+              ],
+              plantsAsync.when(
+                loading: () => const _HomeListStatus(
+                  height: AppSizes.plantCardHeight,
+                  child: CircularProgressIndicator(
+                    color: AppColors.brandPrimary,
+                    semanticsLabel: '식물 목록 불러오는 중',
                   ),
                 ),
-                onAddPressed: hasPlaces
-                    ? () => context.push(AppRoutePaths.placeCreate)
-                    : null,
-              ),
-            ),
-            const SizedBox(height: _homeSectionContentGap),
-            placesAsync.when(
-              loading: () => const _HomeListStatus(
-                height: AppSizes.placeAddTileHeight,
-                child: CircularProgressIndicator(
-                  color: AppColors.brandPrimary,
-                  semanticsLabel: '장소 목록 불러오는 중',
+                error: (_, _) => _HomeListError(
+                  height: AppSizes.plantCardHeight,
+                  message: '식물 목록을 불러오지 못했어요.',
+                  onRetry: () => ref.invalidate(remotePlantListProvider),
                 ),
+                data: (plants) =>
+                    _buildPlants(context, plants, hasPlaces, query ?? ''),
               ),
-              error: (_, _) => _HomeListError(
-                height: AppSizes.placeAddTileHeight,
-                message: '장소 목록을 불러오지 못했어요.',
-                onRetry: () => ref.invalidate(userPlaceSummariesProvider),
-              ),
-              data: (places) => _buildPlaces(context, places),
-            ),
-            const SizedBox(height: AppSpacing.x32),
-            HomeSectionHeader(
-              title: 'My plant',
-              addSemanticsLabel: '식물 추가',
-              onAddPressed: hasPlants
-                  ? () => context.push(AppRoutePaths.plantSearch)
-                  : null,
-            ),
-            const SizedBox(height: _homeSectionContentGap),
-            plantsAsync.when(
-              loading: () => const _HomeListStatus(
-                height: AppSizes.plantCardHeight,
-                child: CircularProgressIndicator(
-                  color: AppColors.brandPrimary,
-                  semanticsLabel: '식물 목록 불러오는 중',
-                ),
-              ),
-              error: (_, _) => _HomeListError(
-                height: AppSizes.plantCardHeight,
-                message: '식물 목록을 불러오지 못했어요.',
-                onRetry: () => ref.invalidate(remotePlantListProvider),
-              ),
-              data: (plants) => _buildPlants(context, plants, hasPlaces),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -148,6 +190,7 @@ class HomeBody extends ConsumerWidget {
     BuildContext context,
     List<PlantSummary> plants,
     bool hasPlaces,
+    String query,
   ) {
     if (plants.isEmpty) {
       return HomeAddTile(
@@ -166,31 +209,113 @@ class HomeBody extends ConsumerWidget {
       );
     }
 
+    final matches = matchingHomePlants(plants, query);
+    if (matches.isEmpty) {
+      return _HomeListStatus(
+        height: AppSizes.plantCardHeight,
+        child: Semantics(
+          liveRegion: true,
+          child: Text(
+            '애칭과 일치하는 식물이 없어요.',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.size14Medium.copyWith(
+              color: AppColors.textBody,
+            ),
+          ),
+        ),
+      );
+    }
+
     return SizedBox(
-      height: AppSizes.plantCardHeight,
+      height: CommonPlantCard.heightWithTitle(context),
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: [
-          for (final plant in plants) ...[
+          for (final plant in matches) ...[
             Semantics(
-              label: plant.name,
               button: true,
               child: CommonPlantCard(
+                key: ValueKey(plant.id),
+                title: plant.name,
                 imageProvider: plant.imageUrl == null
                     ? null
                     : NetworkImage(plant.imageUrl!),
-                onTap: () => context.push(
-                  AppRoutePaths.plantDetailLocation(
-                    plant.id,
-                    placeId: plant.placeId,
-                  ),
-                ),
+                onTap: () {
+                  FocusScope.of(context).unfocus();
+                  context.push(
+                    AppRoutePaths.plantDetailLocation(
+                      plant.id,
+                      placeId: plant.placeId,
+                    ),
+                  );
+                },
               ),
             ),
             const SizedBox(width: AppSpacing.x12),
           ],
         ],
       ),
+    );
+  }
+}
+
+class _HomePlantSearchField extends StatefulWidget {
+  const _HomePlantSearchField({
+    required this.initialQuery,
+    required this.onChanged,
+    required this.onCancel,
+  });
+
+  final VoidCallback onCancel;
+  final String initialQuery;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_HomePlantSearchField> createState() => _HomePlantSearchFieldState();
+}
+
+class _HomePlantSearchFieldState extends State<_HomePlantSearchField> {
+  late final _controller = TextEditingController(text: widget.initialQuery);
+  late final _focusNode = FocusNode()..requestFocus();
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: AppSizes.buttonHeight,
+            child: CommonSearchTextField(
+              controller: _controller,
+              focusNode: _focusNode,
+              hintText: '애칭 검색',
+              onChanged: widget.onChanged,
+              iconTextSpacing: AppSpacing.x10,
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.x8),
+        TextButton(
+          onPressed: () {
+            _focusNode.unfocus();
+            widget.onCancel();
+          },
+          style: TextButton.styleFrom(
+            minimumSize: const Size(AppSpacing.x40, AppSizes.buttonHeight),
+            padding: EdgeInsets.zero,
+            foregroundColor: AppColors.brandStrong,
+            textStyle: AppTextStyles.size16Medium,
+          ),
+          child: const Text('취소'),
+        ),
+      ],
     );
   }
 }
