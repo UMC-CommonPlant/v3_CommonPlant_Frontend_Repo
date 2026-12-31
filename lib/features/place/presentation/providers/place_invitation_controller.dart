@@ -134,6 +134,7 @@ class PlaceInvitationController extends Notifier<PlaceInvitationState> {
     }
 
     _setSubmitting(invitationId);
+    final pending = requestRef.keepAlive();
 
     try {
       await remoteAction(FriendDecisionRequest(friendId: friendId));
@@ -153,6 +154,8 @@ class PlaceInvitationController extends Notifier<PlaceInvitationState> {
         return;
       }
       _setActionFailure('이미 처리되었거나 삭제된 친구 요청이에요', invitationId);
+    } finally {
+      pending.close();
     }
 
     ref.invalidate(remotePlaceInvitationsProvider);

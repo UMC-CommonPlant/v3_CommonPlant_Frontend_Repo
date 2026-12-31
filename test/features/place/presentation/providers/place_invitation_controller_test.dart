@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/friend/data/datasources/friend_remote_data_source.dart';
 import 'package:commonplant_frontend/features/friend/data/dtos/friend_requests.dart';
 import 'package:commonplant_frontend/features/friend/data/repositories/friend_repository.dart';
@@ -113,6 +114,51 @@ void main() {
     expect(container.read(placeInvitationsProvider).requireValue, isEmpty);
     expect(container.read(placeInvitationRequestCountProvider).value, 0);
   });
+
+  for (final switched in [false, true]) {
+    final outcome = switched ? '새 계정의 목록을 유지한다' : '공유 장소와 식물을 갱신한다';
+    test('초대 수락 도중 화면이 교체돼도 성공하면 $outcome', () async {
+      final source = _FakeFriendRemoteDataSource()
+        ..acceptBarrier = Completer<void>();
+      final container = _remoteContainer(source);
+      addTearDown(container.dispose);
+      final provider = placeInvitationControllerProvider;
+      final visit = container.listen(provider, (_, _) {});
+      final request = (await container.read(
+        remotePlaceInvitationsProvider.future,
+      )).single;
+      final pending = container
+          .read(provider.notifier)
+          .accept(request.id, friendId: request.friendId);
+      expect(source.acceptCalls, 1);
+      visit.close();
+      await container.pump();
+      if (switched) container.read(userDataSessionProvider.notifier).start();
+
+      expect(await container.read(userPlaceSummariesProvider.future), isEmpty);
+      expect(await container.read(remotePlantListProvider.future), isEmpty);
+      source.acceptBarrier!.complete();
+      await pending;
+      await container.pump();
+
+      final places = await container.read(userPlaceSummariesProvider.future);
+      final plants = await container.read(remotePlantListProvider.future);
+      expect(source.acceptCalls, 1);
+      expect(source.acceptedFriendId, request.friendId);
+      expect([
+        source.placesReads,
+        source.plantReads,
+      ], switched ? [1, 1] : [2, 2]);
+      if (switched) {
+        expect(places, isEmpty);
+        expect(plants, isEmpty);
+      } else {
+        expect(places.single.id, 'place-code');
+        expect(plants.single.placeId, places.single.id);
+      }
+      expect(container.exists(provider), isFalse);
+    });
+  }
 
   test('받은 요청 삭제 후 목록과 배지만 갱신한다', () async {
     final dataSource = _FakeFriendRemoteDataSource();
@@ -474,6 +520,7 @@ class _FakeFriendRemoteDataSource extends FriendRemoteDataSource {
   final bool timeoutAfterAcceptance;
   final bool rejectAcceptance;
   final String? senderImageUrl;
+  Completer<void>? acceptBarrier;
   int invitationReads = 0;
   int acceptCalls = 0;
   int placesReads = 0, plantReads = 0;
@@ -506,6 +553,7 @@ class _FakeFriendRemoteDataSource extends FriendRemoteDataSource {
   @override
   Future<void> acceptRequest(FriendDecisionRequest request) async {
     acceptCalls++;
+    if (acceptBarrier case final barrier?) await barrier.future;
     if (rejectAcceptance) {
       throw ApiException.fromResponse(null, statusCode: 403);
     }

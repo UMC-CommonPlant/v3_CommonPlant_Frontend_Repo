@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:commonplant_frontend/app/router/app_router.dart';
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:commonplant_frontend/features/memo/data/datasources/memo_remote_data_source.dart';
 import 'package:commonplant_frontend/features/memo/data/repositories/memo_repository.dart';
@@ -64,6 +65,41 @@ void main() {
     await container.read(deletion.notifier).remove('4');
     await _expectMemos(container, ['잎이 펼쳐졌다', '물주기', '씨앗'], ['씨앗']);
   });
+
+  for (final switched in [false, true]) {
+    final outcome = switched ? '새 계정의 캐시를 유지한다' : '목록과 최근 미리보기를 갱신한다';
+    test('메모 삭제 도중 목록 화면이 교체돼도 성공하면 $outcome', () async {
+      final source = _MemoSource();
+      final other = _MemoSource();
+      final container = _watchMemos(source, other: other);
+      await _add(container, '첫 잎', photo: true);
+      await _expectMemos(container, ['첫 잎'], ['첫 잎']);
+      source.writeBarrier = Completer<void>();
+      final provider = memoDeleteControllerProvider(_plant);
+      final visit = container.listen(provider, (_, _) {});
+      final pending = container.read(provider.notifier).remove('1');
+      expect(source.deletes, 1);
+      visit.close();
+      await container.pump();
+      if (switched) {
+        container.read(userDataSessionProvider.notifier).start();
+        await _add(container, '새 계정의 잎', photo: true);
+      }
+      final previous = [switched ? '새 계정의 잎' : '첫 잎'];
+      await _expectMemos(container, previous, previous);
+      final reads = other.reads;
+
+      source.writeBarrier!.complete();
+      await pending;
+      await container.pump();
+      expect(source.deletes, 1);
+      expect(source._items, isEmpty);
+      final expected = <String>[if (switched) '새 계정의 잎'];
+      await _expectMemos(container, expected, expected);
+      expect(other.reads, reads);
+      expect(container.exists(provider), isFalse);
+    });
+  }
 
   test('첫 사진의 업로드 스트림을 소진한 뒤 실패해도 본문과 사진을 다시 보낼 수 있다', () async {
     final source = _MemoSource()..failUpload = true;
@@ -286,12 +322,17 @@ enum _MemoFlow {
   final String description;
 }
 
-ProviderContainer _watchMemos(_MemoSource source) {
+ProviderContainer _watchMemos(_MemoSource source, {_MemoSource? other}) {
   final container = ProviderContainer.test(
     overrides: [
       authenticatedUserDataSession,
       useRemoteApiProvider.overrideWithValue(true),
-      memoRepositoryProvider.overrideWithValue(MemoRepositoryImpl(source)),
+      memoRepositoryProvider.overrideWith((ref) {
+        final current = requireUserDataSession(ref);
+        return MemoRepositoryImpl(
+          current.generation == 1 ? source : other ?? source,
+        );
+      }),
       imageSelectionGatewayProvider.overrideWithValue(
         FakeImageSelectionGateway(() async => testSelectedImage()),
       ),
@@ -342,10 +383,13 @@ class _MemoSource extends Fake implements MemoRemoteDataSource {
   Completer<void>? readBarrier;
   Completer<void>? writeBarrier;
   int delayedReads = 0;
+  int reads = 0;
   int writes = 0;
+  int deletes = 0;
 
   @override
   Future<Object?> list(String plantId, int page, int size) async {
+    reads++;
     final snapshot = _items.skip(page * size).take(size).toList();
     if (readBarrier case final gate?) {
       delayedReads++;
@@ -397,6 +441,8 @@ class _MemoSource extends Fake implements MemoRemoteDataSource {
 
   @override
   Future<void> delete(String plantId, String memoId) async {
+    deletes++;
+    if (writeBarrier case final barrier?) await barrier.future;
     _items.removeWhere((item) => item['memoId'] == memoId);
   }
 }
