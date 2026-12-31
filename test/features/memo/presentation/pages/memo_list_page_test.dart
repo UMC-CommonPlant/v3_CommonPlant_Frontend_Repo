@@ -1,11 +1,19 @@
 import 'package:commonplant_frontend/app/common_plant_app.dart';
 import 'package:commonplant_frontend/app/router/app_router.dart';
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
+import 'package:commonplant_frontend/features/memo/domain/entities/plant_memo.dart';
+import 'package:commonplant_frontend/features/memo/domain/repositories/memo_repository.dart';
+import 'package:commonplant_frontend/features/memo/memo_repository_provider.dart';
 import 'package:commonplant_frontend/features/memo/presentation/pages/memo_list_page.dart';
 import 'package:commonplant_frontend/shared/widgets/common_edit_delete_popup.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../helpers/user_data_session.dart';
 
 void main() {
   testWidgets('메모 목록 기본 화면은 피드형 메모와 작성 액션을 표시한다', (tester) async {
@@ -57,6 +65,35 @@ void main() {
     expect(find.text('커먼플랜트'), findsNothing);
     expect(find.textContaining('장마여서 물주는 날짜를 조금 늦춤'), findsNothing);
   });
+
+  for (final action in ['수정하기', '삭제하기', '삭제']) {
+    testWidgets('세션 전환 전 연 메모 $action 동작은 같은 메모가 다시 보여도 무효다', (tester) async {
+      final repository = _SessionMemoRepository();
+      await tester.pumpWidget(_remoteMemoListApp(repository));
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MemoListPage)),
+      );
+      await tester.tap(find.byTooltip('메모 메뉴 열기'));
+      await tester.pumpAndSettle();
+      if (action == '삭제') {
+        await tester.tap(find.text('삭제하기'));
+        await tester.pumpAndSettle();
+        expect(find.text('게시물 삭제'), findsOneWidget);
+      }
+
+      repository.content = '새 세션의 메모';
+      container.read(userDataSessionProvider.notifier).start();
+      await tester.pumpAndSettle();
+      expect(find.text('새 세션의 메모'), findsOneWidget);
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      expect(repository.deleteCalls, 0);
+      expect(find.text('메모 편집 화면'), findsNothing);
+      expect(find.text('게시물 삭제'), findsNothing);
+      expect(find.byTooltip('메모 메뉴 열기').hitTestable(), findsOneWidget);
+    });
+  }
 
   testWidgets('메모 작성 완료 후 목록으로 돌아와 입력한 메모를 표시한다', (tester) async {
     final router = createAppRouter(
@@ -119,4 +156,49 @@ Widget _buildMemoListApp(String plantId) {
   return ProviderScope(
     child: MaterialApp(home: MemoListPage(plantId: plantId)),
   );
+}
+
+Widget _remoteMemoListApp(MemoRepository repository) {
+  final router = GoRouter(
+    routes: [
+      GoRoute(
+        path: '/',
+        builder: (_, _) => const MemoListPage(plantId: 'plant-remote'),
+      ),
+      GoRoute(
+        path: AppRoutePaths.memoWrite,
+        builder: (_, _) => const Scaffold(body: Text('메모 편집 화면')),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  return ProviderScope(
+    overrides: [
+      authenticatedUserDataSession,
+      useRemoteApiProvider.overrideWithValue(true),
+      memoRepositoryProvider.overrideWithValue(repository),
+    ],
+    child: MaterialApp.router(routerConfig: router),
+  );
+}
+
+class _SessionMemoRepository extends Fake implements MemoRepository {
+  String content = '이전 세션의 메모';
+  int deleteCalls = 0;
+
+  @override
+  Future<List<PlantMemo>> fetchMemos(String plantId) async => [
+    PlantMemo(
+      id: 'memo-1',
+      author: '작성자',
+      content: content,
+      createdAt: DateTime(2026, 1, 1),
+      mine: true,
+    ),
+  ];
+
+  @override
+  Future<void> deleteMemo(String plantId, String memoId) async {
+    deleteCalls++;
+  }
 }

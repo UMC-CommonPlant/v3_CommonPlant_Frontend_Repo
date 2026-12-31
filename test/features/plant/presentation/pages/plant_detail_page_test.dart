@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_list_provider.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
@@ -312,6 +313,42 @@ void main() {
     expect(find.bySemanticsLabel('메모 전체보기'), findsOneWidget);
   });
 
+  for (final action in ['수정하기', '삭제하기', '삭제']) {
+    testWidgets('A가 열어 둔 식물 $action 동작은 B에게 적용되지 않는다', (tester) async {
+      final repository = _DeletablePlantRepository(
+        const PlantDetail(
+          id: 'plant-remote',
+          name: '공유 식물',
+          placeName: '거실 정원',
+        ),
+      );
+      repository.barrier.complete();
+      await tester.pumpWidget(_remotePlantDetailApp(repository));
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PlantDetailPage)),
+      );
+      await tester.tap(find.byTooltip('식물 상세 메뉴'));
+      await tester.pumpAndSettle();
+      if (action == '삭제') {
+        await tester.tap(find.text('삭제하기'));
+        await tester.pumpAndSettle();
+        expect(find.text('식물을 삭제할까요?'), findsOneWidget);
+      }
+
+      // 같은 식물이 B에게도 보인다. A의 메뉴가 사라지기 전 선택도 차단해야 한다.
+      container.read(userDataSessionProvider.notifier).start();
+      if (action == '삭제') await tester.pumpAndSettle();
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      expect(repository.deleteCalls, 0);
+      expect(find.text('식물 편집 화면'), findsNothing);
+      expect(find.text('식물을 삭제할까요?'), findsNothing);
+      expect(find.text('공유 식물'), findsOneWidget);
+      expect(find.byTooltip('식물 상세 메뉴').hitTestable(), findsOneWidget);
+    });
+  }
+
   for (final fails in [false, true]) {
     testWidgets(
       '식물 삭제 중 화면 이탈을 막고 ${fails ? '실패하면 메뉴와 뒤로가기를 복구한다' : '성공하면 상세 재조회 없이 홈으로 이동한다'}',
@@ -399,6 +436,12 @@ Widget _remotePlantDetailApp(PlantRepository repository) {
               plantId: state.pathParameters['plantId'] ?? '',
               placeId: state.uri.queryParameters['placeId'],
             ),
+            routes: [
+              GoRoute(
+                path: 'edit',
+                builder: (_, _) => const Scaffold(body: Text('식물 편집 화면')),
+              ),
+            ],
           ),
         ],
       ),

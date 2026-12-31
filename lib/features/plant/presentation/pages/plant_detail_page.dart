@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
@@ -33,14 +34,23 @@ class PlantDetailPage extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     String? placeCode,
+    UserDataSession session,
   ) {
+    final navigator = Navigator.of(context);
     final isDeleting = ref.read(plantDeleteControllerProvider).isSubmitting;
 
     unawaited(
       showPlantDeleteDialog(
         context: context,
         isDeleting: isDeleting,
-        onConfirm: () => _handleDeleteConfirmed(context, ref, placeCode),
+        onConfirm: () {
+          navigator.pop();
+          if (!context.mounted ||
+              !identical(ref.read(userDataSessionProvider), session)) {
+            return;
+          }
+          unawaited(_handleDeleteResult(context, ref, placeCode, session));
+        },
       ),
     );
   }
@@ -84,19 +94,11 @@ class PlantDetailPage extends ConsumerWidget {
     );
   }
 
-  void _handleDeleteConfirmed(
-    BuildContext context,
-    WidgetRef ref,
-    String? placeCode,
-  ) {
-    Navigator.of(context).pop();
-    unawaited(_handleDeleteResult(context, ref, placeCode));
-  }
-
   Future<void> _handleDeleteResult(
     BuildContext context,
     WidgetRef ref,
     String? placeCode,
+    UserDataSession session,
   ) async {
     final didDelete = await ref
         .read(plantDeleteControllerProvider.notifier)
@@ -106,7 +108,8 @@ class PlantDetailPage extends ConsumerWidget {
           detailClosed: ModalRoute.of(context)?.completed,
         );
 
-    if (!context.mounted) {
+    if (!context.mounted ||
+        !identical(ref.read(userDataSessionProvider), session)) {
       return;
     }
 
@@ -130,6 +133,11 @@ class PlantDetailPage extends ConsumerWidget {
     PlantDetailViewData detail,
     VoidCallback onRetry,
   ) {
+    final session = ref.watch(userDataSessionProvider);
+    bool isCurrentSession() =>
+        context.mounted &&
+        identical(ref.read(userDataSessionProvider), session);
+
     return CommonScaffold(
       title: 'My plant',
       navigationTitleStyle: AppTextStyles.size18Medium.copyWith(
@@ -138,11 +146,15 @@ class PlantDetailPage extends ConsumerWidget {
       ),
       trailing: PlantDetailMenuButton(
         onEdit: () {
+          if (!isCurrentSession()) return;
           context.push(
             AppRoutePaths.plantEditLocation(plantId, placeId: detail.placeCode),
           );
         },
-        onDelete: () => _showDeleteDialog(context, ref, detail.placeCode),
+        onDelete: () {
+          if (!isCurrentSession()) return;
+          _showDeleteDialog(context, ref, detail.placeCode, session);
+        },
       ),
       bodyPadding: EdgeInsets.zero,
       child: SizedBox(
