@@ -3,6 +3,7 @@ import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/core/theme/app_theme_tokens.dart';
+import 'package:commonplant_frontend/shared/widgets/common_submission_guard.dart';
 import 'package:flutter/material.dart';
 
 class CommonScaffold extends StatelessWidget {
@@ -149,7 +150,7 @@ class CommonNavigationBar extends StatelessWidget {
         middleSpacing: 0,
         leading: SizedBox(
           width: AppSizes.navigationBarSideWidth,
-          child: showBackButton
+          child: showBackButton && !CommonSubmissionGuard.isActiveOf(context)
               ? IconButton(
                   onPressed:
                       onBackPressed ?? () => Navigator.of(context).maybePop(),

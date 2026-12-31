@@ -143,6 +143,8 @@ Controller 책임:
 
 `submit()`은 요청 중 재호출을 먼저 차단하고 첫 `await` 전에 사용할 입력을 확정합니다. 실패는 최신 초안을 남겨 재시도할 수 있게 하며, 성공은 최초 제출 호출에만 결과를 반환합니다. 이 규칙은 같은 Controller의 동시 요청 보호이며, 서로 다른 화면·기기나 서버 재처리의 멱등성을 보장하지 않습니다. 자세한 동작·검증은 [폼 가이드](form-validation-error-guide.md#제출-버튼-상태)와 [#250 이력](archive/work-history/form-submit-lock-250.md)을 따릅니다.
 
+장소 카드에서 물주기를 기록하는 동안에는 Controller가 `ref.keepAlive()`로 요청을 유지합니다. 화면 이탈과 다른 카드의 동작은 계속 허용합니다. 같은 장소·식물의 수정 폼은 물주기가 끝난 뒤 편집 정보를 읽습니다. 물주기 성공으로 편집 정보가 갱신될 때 이미 열린 초안이나 제출 상태가 초기화되는 상황을 방지합니다([#405 검증](archive/work-history/submission-exit-405.md)).
+
 ### 폼에 필요한 원격 목록
 
 식물 등록은 `userPlaceSummariesProvider` → `plantRegistrationPlaceProvider` → `PlantFormController`로 장소 목록을 전달합니다. API 모드의 loading/error/empty를 fixture 목록으로 대체하지 않으며, 현재 목록의 실제 선택값이 있을 때만 제출합니다. 선택·제출 직전에도 Provider를 읽어 재빌드 전 콜백의 오래된 상태 사용을 막습니다.

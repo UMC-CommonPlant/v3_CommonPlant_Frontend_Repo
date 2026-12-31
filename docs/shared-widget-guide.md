@@ -55,6 +55,14 @@ Scaffold(
 - 우측 액션은 `action` 슬롯으로 주입
 - 특정 도메인 상태나 Provider를 직접 알지 않음
 
+### CommonSubmissionGuard
+
+응답을 받기 전에 닫히면 저장 결과가 사라지는 화면에서 사용합니다. 페이지를 감싸고 기존 Controller의 제출 상태를 전달합니다. `PopScope`가 시스템 뒤로가기와 iOS 스와이프를 제어하고, `CommonNavigationBar`는 제출 중 뒤로가기 버튼을 숨깁니다.
+
+- 기본 생성자는 입력을 허용합니다. 직접 라우팅하는 취소·건너뛰기 버튼은 화면에서도 비활성화합니다.
+- 삭제·나가기·팀짱 위임처럼 대상이 사라지거나 권한이 바뀌는 동안에는 `CommonSubmissionGuard.blocking`으로 화면 조작과 키보드 포커스를 막습니다. `progressLabel`로 작업을 설명합니다.
+- 제출 결과로 일어나는 이동과 인증 전환은 기존 경로를 사용합니다. [적용 범위와 검증](archive/work-history/submission-exit-405.md)을 참고합니다.
+
 ## 버튼
 
 ### CommonButton

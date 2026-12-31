@@ -17,22 +17,7 @@ import '../../../../helpers/user_data_session.dart';
 void main() {
   testWidgets('화면이 폐기된 뒤 남은 확인창으로 위임하지 않는다', (tester) async {
     final repository = _Repository();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authenticatedUserDataSession,
-          useRemoteApiProvider.overrideWithValue(true),
-          placeRepositoryProvider.overrideWithValue(repository),
-        ],
-        child: MaterialApp(
-          initialRoute: '/manage',
-          routes: {
-            '/manage': (_) => const FriendManagementPage(placeId: 'place-code'),
-          },
-          home: const Scaffold(body: Text('홈')),
-        ),
-      ),
-    );
+    await tester.pumpWidget(_app(repository));
     await tester.pumpAndSettle();
     final pageContext = tester.element(find.byType(FriendManagementPage));
     final route = ModalRoute.of(pageContext)!;
@@ -68,7 +53,7 @@ void main() {
     TestViewports.compactWidth,
     TestViewports.reference,
   ]) {
-    testWidgets('팀짱 위임 확인·중복 제출 잠금·재조회 $viewport', (tester) async {
+    testWidgets('팀짱 위임 중 중복 제출과 이탈을 막고 성공 후 재조회한다 $viewport', (tester) async {
       configureTestViewport(tester, viewport);
       final repository = _Repository()..pending = Completer<void>();
       await tester.pumpWidget(_app(repository));
@@ -93,6 +78,14 @@ void main() {
         find.widgetWithText(TextButton, '팀짱 위임'),
       );
       expect(button.onPressed, isNull);
+      await tester.pump(const Duration(seconds: 1));
+      final done = find.widgetWithText(FilledButton, '확인');
+      expect(done.hitTestable(), findsNothing);
+      await tester.tapAt(tester.getCenter(done));
+      expect(find.byIcon(Icons.arrow_back_ios_new), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(FriendManagementPage), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       repository.pending!.complete();
@@ -101,6 +94,10 @@ void main() {
       expect(repository.detailReads, 2);
       expect(find.text('팀짱 위임'), findsNothing);
       expect(find.text('팀짱'), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_back_ios_new), findsOneWidget);
+      await tester.tap(done);
+      await tester.pumpAndSettle();
+      expect(find.text('홈'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -119,6 +116,13 @@ void main() {
     await tester.pumpAndSettle();
     await _confirm(tester);
     expect(find.text('팀짱 변경에 실패했어요'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back_ios_new), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '확인'))
+          .onPressed,
+      isNotNull,
+    );
     expect(find.text('팀짱 위임'), findsOneWidget);
     repository.fail = false;
     await _confirm(tester);
@@ -171,7 +175,13 @@ Widget _app(_Repository repository) => ProviderScope(
     useRemoteApiProvider.overrideWithValue(true),
     placeRepositoryProvider.overrideWithValue(repository),
   ],
-  child: const MaterialApp(home: FriendManagementPage(placeId: 'place-code')),
+  child: MaterialApp(
+    initialRoute: '/manage',
+    routes: {
+      '/manage': (_) => const FriendManagementPage(placeId: 'place-code'),
+    },
+    home: const Scaffold(body: Text('홈')),
+  ),
 );
 
 class _Repository extends Fake implements PlaceRepository {

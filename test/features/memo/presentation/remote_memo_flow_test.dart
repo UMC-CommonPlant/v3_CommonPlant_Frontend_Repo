@@ -34,20 +34,7 @@ void main() {
       initialLocation: AppRoutePaths.plantDetailLocation('7'),
     );
     addTearDown(router.dispose);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authenticatedUserDataSession,
-          useRemoteApiProvider.overrideWithValue(true),
-          memoRepositoryProvider.overrideWithValue(repository),
-          plantDetailViewProvider((
-            plantId: '7',
-            placeCode: null,
-          )).overrideWithValue(AsyncData(plantDetailFixture())),
-        ],
-        child: MaterialApp.router(routerConfig: router),
-      ),
-    );
+    await tester.pumpWidget(_remotePlantDetailApp(repository, router));
     await tester.pumpAndSettle();
     expect(find.text('나의 기록'), findsOneWidget);
     await tester.ensureVisible(find.text('작성하기'));
@@ -171,6 +158,78 @@ void main() {
     expect(find.text('새 메모'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final fails in [false, true]) {
+    testWidgets(
+      '메모 삭제 중 목록 이탈을 막고 ${fails ? '실패하면 원래 메모를 유지한다' : '성공하면 최근 메모까지 갱신한다'}',
+      (tester) async {
+        final repository = _Repository()..deleteBarrier = Completer<void>();
+        final router = createAppRouter(
+          initialLocation: AppRoutePaths.plantDetailLocation('7'),
+        );
+        addTearDown(router.dispose);
+        await tester.pumpWidget(_remotePlantDetailApp(repository, router));
+        await tester.pumpAndSettle();
+        final all = find.bySemanticsLabel('메모 전체보기');
+        await tester.ensureVisible(all);
+        await tester.pumpAndSettle();
+        await tester.tap(all);
+        await tester.pumpAndSettle();
+        expect(repository.reads, 2);
+        final back = tester.getCenter(find.byIcon(Icons.arrow_back_ios_new));
+        final write = tester.getCenter(find.text('작성하기'));
+        final fab = tester.getCenter(find.byTooltip('메모 작성'));
+        final menu = find.byIcon(Icons.more_horiz);
+        await tester.tap(menu);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('삭제하기'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('삭제'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        expect(repository.deletes, 1);
+        expect(find.text('게시물 삭제'), findsNothing);
+        expect(find.bySemanticsLabel('메모 삭제 중'), findsOneWidget);
+        expect(find.byIcon(Icons.arrow_back_ios_new), findsNothing);
+        for (final target in [tester.getCenter(menu), write, fab, back]) {
+          await tester.tapAt(target);
+          await tester.pump();
+          expect(router.state.uri.path, AppRoutePaths.memoListLocation('7'));
+          expect(find.text('수정하기'), findsNothing);
+        }
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(router.state.uri.path, AppRoutePaths.memoListLocation('7'));
+        expect(repository.reads, 2);
+        if (fails) {
+          repository.deleteBarrier!.completeError(StateError('삭제 실패'));
+        } else {
+          repository.deleteBarrier!.complete();
+        }
+        await tester.pumpAndSettle();
+        expect(router.state.uri.path, AppRoutePaths.memoListLocation('7'));
+        expect(find.bySemanticsLabel('메모 삭제 중'), findsNothing);
+        expect(find.byTooltip('메모 작성').hitTestable(), findsOneWidget);
+        expect(find.text('나의 기록'), fails ? findsOneWidget : findsNothing);
+        expect(find.text('공유 기록'), findsOneWidget);
+        if (fails) {
+          expect(find.text('메모를 삭제하지 못했어요.'), findsOneWidget);
+          await tester.tap(menu);
+          await tester.pumpAndSettle();
+          expect(find.text('삭제하기'), findsOneWidget);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.byIcon(Icons.arrow_back_ios_new));
+        await tester.pumpAndSettle();
+        expect(router.state.uri.path, AppRoutePaths.plantDetailLocation('7'));
+        expect(find.text('나의 기록'), fails ? findsOneWidget : findsNothing);
+        expect(repository.reads, fails ? 2 : 4);
+        expect(repository.deletes, 1);
+      },
+    );
+  }
 
   test('다른 사람의 메모는 직접 접근해도 수정과 삭제를 차단한다', () async {
     final repo = _Repository();
@@ -336,6 +395,24 @@ void main() {
   });
 }
 
+Widget _remotePlantDetailApp(
+  _Repository repository,
+  RouterConfig<Object> router,
+) {
+  return ProviderScope(
+    overrides: [
+      authenticatedUserDataSession,
+      useRemoteApiProvider.overrideWithValue(true),
+      memoRepositoryProvider.overrideWithValue(repository),
+      plantDetailViewProvider((
+        plantId: '7',
+        placeCode: null,
+      )).overrideWithValue(AsyncData(plantDetailFixture())),
+    ],
+    child: MaterialApp.router(routerConfig: router),
+  );
+}
+
 ProviderContainer _container(
   _Repository repo, {
   ImageSelectionGateway? gateway,
@@ -362,6 +439,7 @@ class _Repository implements MemoRepository {
   String? key;
   final uploads = <MultipartFile>[];
   Completer<void>? barrier;
+  Completer<void>? deleteBarrier;
   int reads = 0, writes = 0, deletes = 0;
   List<PlantMemo> get items => [
     if (own != null)
@@ -418,6 +496,7 @@ class _Repository implements MemoRepository {
   @override
   Future<void> deleteMemo(String plantId, String memoId) async {
     deletes++;
+    await deleteBarrier?.future;
     own = null;
   }
 }

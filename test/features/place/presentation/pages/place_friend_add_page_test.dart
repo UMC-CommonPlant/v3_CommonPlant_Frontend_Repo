@@ -251,6 +251,50 @@ void main() {
     expect(repository.latestRequest, isNull);
     expect(find.text('홈 완료'), findsOneWidget);
   });
+
+  testWidgets('친구 요청을 보내는 동안 뒤로가기와 취소·건너뛰기를 막는다', (tester) async {
+    final pending = Completer<void>();
+    final dio = Dio();
+    addTearDown(dio.close);
+    var requests = 0;
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) async {
+          requests++;
+          await pending.future;
+          handler.resolve(
+            Response<Object?>(requestOptions: options, statusCode: 200),
+          );
+        },
+      ),
+    );
+    final harness = _friendAddRemoteRouterApp(
+      userRepository: _StaticUserRepository(const [
+        UserProfile(id: 'user-1', name: '커먼맘'),
+      ]),
+      friendRepository: FriendRepository(FriendRemoteDataSource(dio)),
+      placeCode: 'place-code',
+    );
+    addTearDown(harness.router.dispose);
+    await tester.pumpWidget(harness.app);
+    await tester.enterText(find.byType(TextField), '커먼');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('커먼맘'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('완료'));
+    await tester.pump(Duration.zero);
+    expect(requests, 1);
+    expect(find.byIcon(Icons.arrow_back_ios_new), findsNothing);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.tap(find.text('취소'));
+    await tester.tap(find.text('건너뛰기'));
+    await tester.pump();
+    expect(harness.router.state.uri.path, '/friends');
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(requests, 1);
+    expect(find.text('홈 완료'), findsOneWidget);
+  });
 }
 
 Widget _friendAddApp() {

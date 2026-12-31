@@ -12,6 +12,7 @@ import 'package:commonplant_frontend/shared/widgets/common_form_bottom_bar.dart'
 import 'package:commonplant_frontend/shared/widgets/common_form_image_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
+import 'package:commonplant_frontend/shared/widgets/common_submission_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -59,7 +60,7 @@ class _UserProfileEditForm extends ConsumerWidget {
       userProfileEditControllerProvider(_args).notifier,
     );
 
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: AppColors.canvas,
       resizeToAvoidBottomInset: true,
       bottomNavigationBar: CommonFormBottomBar(
@@ -131,6 +132,10 @@ class _UserProfileEditForm extends ConsumerWidget {
           ),
         ),
       ),
+    );
+    return CommonSubmissionGuard(
+      isSubmitting: formState.isSubmitting,
+      child: page,
     );
   }
 

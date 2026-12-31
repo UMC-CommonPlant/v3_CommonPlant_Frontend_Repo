@@ -27,7 +27,7 @@ class PlantFormBottomActions extends StatelessWidget {
               size: CommonButtonSize.medium,
               backgroundColor: AppColors.textBody,
               foregroundColor: AppColors.white,
-              onPressed: onCancel,
+              onPressed: isSubmitting ? null : onCancel,
             ),
           ),
           const SizedBox(width: AppSpacing.x8),

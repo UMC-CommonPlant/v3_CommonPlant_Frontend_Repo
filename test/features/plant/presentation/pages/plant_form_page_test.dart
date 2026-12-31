@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:commonplant_frontend/app/router/app_routes.dart';
+import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
 import 'package:commonplant_frontend/features/plant/domain/repositories/plant_repository.dart';
@@ -7,12 +9,14 @@ import 'package:commonplant_frontend/features/plant/plant_repository_provider.da
 import 'package:commonplant_frontend/features/plant/presentation/fixtures/plant_registration_place_fixture.dart';
 import 'package:commonplant_frontend/features/plant/presentation/pages/plant_form_page.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_form_controller.dart';
+import 'package:commonplant_frontend/features/plant/presentation/providers/plant_list_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_registration_place_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_form_scaffold.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../helpers/form_retry.dart';
 import '../../../../helpers/test_viewport.dart';
@@ -171,6 +175,110 @@ void main() {
     expect(find.byType(CalendarDatePicker), findsNothing);
     expect(find.text(displayDate), findsOneWidget);
   });
+
+  for (final (result, fails, retries) in [
+    ('성공하면 홈으로 돌아가 목록을 한 번 갱신한다', false, false),
+    ('실패하면 초안을 유지하고 갱신 없이 취소할 수 있다', true, false),
+    ('실패 후 재시도에 성공해야 목록을 갱신한다', true, true),
+  ]) {
+    testWidgets('식물 등록 중 이탈을 막고 $result', (tester) async {
+      configureTestViewport(tester, TestViewports.reference);
+      final repository = _PendingPlantCreateRepository();
+      final container = ProviderContainer(
+        overrides: [
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          plantRepositoryProvider.overrideWithValue(repository),
+          plantRegistrationPlaceProvider.overrideWith(
+            (ref) => [plantRegistrationPlaceFallbacks.first],
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(remotePlantListProvider, (_, _) {});
+      final router = GoRouter(
+        initialLocation: AppRoutePaths.home,
+        routes: [
+          GoRoute(
+            path: AppRoutePaths.home,
+            builder: (context, state) => const Scaffold(body: Text('테스트 홈')),
+          ),
+          buildAppRoutes().whereType<GoRoute>().singleWhere(
+            (route) => route.name == AppRouteNames.plantCreateDetails,
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(repository.listReads, 1);
+      unawaited(router.push<void>(AppRoutePaths.plantCreateDetails));
+      await tester.pumpAndSettle();
+      expect(router.canPop(), isTrue);
+      await tester.enterText(find.byType(TextField).first, '반려식물');
+      await tester.pump();
+
+      final back = find.byIcon(Icons.arrow_back_ios_new);
+      final backPosition = tester.getCenter(back);
+      final cancel = find.widgetWithText(FilledButton, '취소');
+      final submit = find.widgetWithText(FilledButton, '등록');
+      final staleCancel = tester.widget<FilledButton>(cancel).onPressed!;
+      await tester.tap(submit);
+      await tester.pump();
+      expect(tester.widget<FilledButton>(cancel).onPressed, isNull);
+      expect(back, findsNothing);
+      await tester.tap(cancel);
+      staleCancel();
+      await tester.pump();
+      await tester.tapAt(backPosition);
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(router.state.uri.path, AppRoutePaths.plantCreateDetails);
+      expect(repository.createCalls, 1);
+      expect(repository.listReads, 1);
+
+      if (fails) {
+        repository._completer.completeError(StateError('등록 실패'));
+        await tester.pumpAndSettle();
+        expect(find.text('식물 등록에 실패했어요'), findsOneWidget);
+        expect(find.text('반려식물'), findsOneWidget);
+        expect(back.hitTestable(), findsOneWidget);
+        expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+        expect(tester.widget<FilledButton>(cancel).onPressed, isNotNull);
+        expect(repository.listReads, 1);
+        await tester.pump(
+          tester.widget<SnackBar>(find.byType(SnackBar)).duration,
+        );
+        await tester.pumpAndSettle();
+        if (retries) {
+          repository._completer = Completer<void>();
+          await tester.tap(submit);
+          await tester.pump();
+          expect(repository.createCalls, 2);
+          expect(repository.listReads, 1);
+          expect(tester.widget<FilledButton>(cancel).onPressed, isNull);
+        } else {
+          await tester.tap(cancel);
+        }
+      }
+      final saved = !fails || retries;
+      if (saved) {
+        repository._completer.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, AppRoutePaths.home);
+      expect(find.text('테스트 홈'), findsOneWidget);
+      expect(repository.createCalls, retries ? 2 : 1);
+      expect(repository.listReads, saved ? 2 : 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final viewport in [
     TestViewports.reference,
@@ -454,8 +562,15 @@ String _displayDate(DateTime date) {
 }
 
 class _PendingPlantCreateRepository extends Fake implements PlantRepository {
-  final Completer<void> _completer = Completer<void>();
+  var _completer = Completer<void>();
   int createCalls = 0;
+  int listReads = 0;
+
+  @override
+  Future<List<PlantSummary>> fetchPlants({int page = 0, int size = 20}) async {
+    listReads++;
+    return const [];
+  }
 
   @override
   Future<void> createPlant({

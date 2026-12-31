@@ -4,6 +4,7 @@ import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_remote_provider.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
 import 'package:commonplant_frontend/features/plant/domain/repositories/plant_repository.dart';
 import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/fixtures/plant_registration_place_fixture.dart';
@@ -82,6 +83,48 @@ void main() {
   }
 
   group('PlantFormController', () {
+    for (final fails in [false, true]) {
+      test('같은 식물 물주기가 ${fails ? '실패' : '성공'}한 뒤 수정 초안을 연다', () async {
+        final pending = Completer<void>();
+        final repository = _RecordingPlantRepository(failFirstUpdate: fails)
+          ..writeBarrier = pending;
+        final container = ProviderContainer(
+          overrides: [
+            authenticatedUserDataSession,
+            useRemoteApiProvider.overrideWithValue(true),
+            plantRepositoryProvider.overrideWithValue(repository),
+            wateringTodayProvider.overrideWithValue('2026-06-01'),
+          ],
+        );
+        addTearDown(container.dispose);
+        final watering = placePlantWateringControllerProvider((
+          placeId: 'place-1',
+          plantId: 'plant-1',
+        ));
+        final result = container
+            .read(watering.notifier)
+            .recordWatering(displayedImageUrl: null);
+        const args = PlantFormArgs(plantId: 'plant-1', placeId: 'place-1');
+        final form = plantFormControllerProvider(args);
+        container.listen(form, (_, _) {});
+        await container.pump();
+        expect(repository.updateCalls, 1);
+        expect(container.read(form).loadStatus, PlantFormLoadStatus.loading);
+        expect(container.read(form).canSubmit, isFalse);
+
+        pending.complete();
+        await result;
+        await container.read(remotePlantEditInfoProvider('plant-1').future);
+        await container.pump();
+        expect(container.read(form).loadStatus, PlantFormLoadStatus.ready);
+        final controller = container.read(form.notifier);
+        controller.updateName('새 이름');
+        expect(await controller.submit(), isNotNull);
+        expect(repository.latestUpdateNickname, '새 이름');
+        expect(repository.updateCalls, 2);
+      });
+    }
+
     for (final isEdit in [false, true]) {
       for (final fails in [false, true]) {
         test(

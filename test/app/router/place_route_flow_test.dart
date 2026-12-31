@@ -306,6 +306,10 @@ void main() {
         expect(tester.widget<FilledButton>(button).onPressed, isNull);
         expect(container.read(form).isSubmitting, isTrue);
         expect(source.requests, hasLength(1));
+        expect(find.byIcon(Icons.arrow_back_ios_new), findsNothing);
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pump();
+        expect(find.byType(PlaceFormPage), findsOneWidget);
         expect(
           source.requests.first.payload['address'],
           _serviceAddress.address.trim(),
@@ -339,6 +343,68 @@ void main() {
       },
     );
   }
+
+  testWidgets('주소를 다시 검색하는 도중 등록되면 검색과 제출했던 폼을 함께 닫는다', (tester) async {
+    configureTestViewport(tester, TestViewports.reference);
+    final source = _AddressPlaceDataSource()..barrier = Completer<void>();
+    final (router, _) = await _pumpAddressRoutes(
+      tester,
+      source,
+      pushFromHome: true,
+      searchResults: const [_serviceAddress],
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '테스트 장소');
+    await tester.tap(find.text('주소'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('선택'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '다음'));
+    await tester.pump();
+    await tester.tap(find.text('주소'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('주소 검색'), findsOneWidget);
+
+    source.barrier!.complete();
+    await tester.pumpAndSettle();
+    expect(source.requests, hasLength(1));
+    expect(router.state.uri.path, AppRoutePaths.placeFriendAdd);
+    expect(find.byType(PlaceFormPage, skipOffstage: false), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('테스트 홈'), findsOneWidget);
+  });
+
+  testWidgets('장소 수정 중 뒤로가기는 무시하고 실패한 뒤에만 나갈 수 있다', (tester) async {
+    final source = _AddressPlaceDataSource()..barrier = Completer<void>();
+    final (router, _) = await _pumpAddressRoutes(
+      tester,
+      source,
+      isEdit: true,
+      pushFromHome: true,
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '새 장소 이름');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '완료'));
+    await tester.pump();
+    expect(source.requests, hasLength(1));
+    expect(find.byIcon(Icons.arrow_back_ios_new), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(PlaceFormPage), findsOneWidget);
+    expect(router.state.uri.path, AppRoutePaths.placeEditLocation('place-1'));
+
+    source.barrier!.completeError(StateError('쓰기 실패'));
+    await tester.pumpAndSettle();
+    expect(find.text('새 장소 이름'), findsOneWidget);
+    expect(find.text('장소 수정에 실패했어요'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new));
+    await tester.pumpAndSettle();
+    expect(find.text('테스트 홈'), findsOneWidget);
+    expect(source.requests, hasLength(1));
+  });
 
   testWidgets('home에서 장소 등록 화면으로 이동한다', (WidgetTester tester) async {
     final router = createAppRouter();
@@ -549,6 +615,7 @@ Future<(GoRouter, ProviderContainer)> _pumpAddressRoutes(
   WidgetTester tester,
   _AddressPlaceDataSource source, {
   bool isEdit = false,
+  bool pushFromHome = false,
   List<AddressSearchResult>? searchResults,
 }) async {
   final container = ProviderContainer(
@@ -563,10 +630,11 @@ Future<(GoRouter, ProviderContainer)> _pumpAddressRoutes(
     ],
   );
   addTearDown(container.dispose);
+  final formLocation = isEdit
+      ? AppRoutePaths.placeEditLocation('place-1')
+      : AppRoutePaths.placeCreate;
   final router = GoRouter(
-    initialLocation: isEdit
-        ? AppRoutePaths.placeEditLocation('place-1')
-        : AppRoutePaths.placeCreate,
+    initialLocation: pushFromHome ? AppRoutePaths.home : formLocation,
     routes: [
       // 선택·등록·수정은 production route builder를 그대로 사용한다.
       ...buildAppRoutes().whereType<GoRoute>().where(
@@ -593,6 +661,10 @@ Future<(GoRouter, ProviderContainer)> _pumpAddressRoutes(
       child: MaterialApp.router(routerConfig: router),
     ),
   );
+  if (pushFromHome) {
+    await tester.pumpAndSettle();
+    unawaited(router.push<void>(formLocation));
+  }
   return (router, container);
 }
 

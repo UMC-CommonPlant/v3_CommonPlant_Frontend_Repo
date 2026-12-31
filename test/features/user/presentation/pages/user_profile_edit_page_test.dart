@@ -110,6 +110,51 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('회원정보 저장 중 뒤로가기를 막고 실패 후에는 다시 나갈 수 있다', (tester) async {
+    configureTestViewport(tester, TestViewports.reference);
+    final repository = _RetryUserRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          userRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: MaterialApp(
+          home: const Scaffold(body: Text('이전 화면')),
+          initialRoute: AppRoutePaths.userProfileEdit,
+          routes: {
+            AppRoutePaths.userProfileEdit: (_) => const UserProfileEditPage(),
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final back = find.byIcon(Icons.arrow_back_ios_new);
+    final backPosition = tester.getCenter(back);
+    await tester.enterText(find.byType(TextField), '초록');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '수정 완료'));
+    await tester.pump();
+    expect(repository.names, ['초록']);
+    expect(back, findsNothing);
+    await tester.tapAt(backPosition);
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(UserProfileEditPage), findsOneWidget);
+    expect(repository.names, ['초록']);
+
+    repository.firstResponse.completeError(StateError('저장 실패'));
+    await tester.pumpAndSettle();
+    expect(find.text('초록'), findsOneWidget);
+    expect(find.text('회원 정보를 수정하지 못했어요'), findsOneWidget);
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    expect(find.text('이전 화면'), findsOneWidget);
+    expect(repository.names, ['초록']);
+  });
 }
 
 class _RetryUserRepository extends Fake implements UserRepository {

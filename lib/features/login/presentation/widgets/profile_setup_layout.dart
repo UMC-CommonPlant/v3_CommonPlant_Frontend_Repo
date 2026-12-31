@@ -130,13 +130,16 @@ class ProfileSetupLayout extends StatelessWidget {
                 child: SizedBox(
                   width: AppSizes.navigationBarSideWidth,
                   height: AppSizes.navigationBarHeight,
-                  child: IconButton(
-                    tooltip: '뒤로가기',
-                    onPressed: onBack,
-                    icon: const Icon(
-                      Icons.arrow_back_ios_new_rounded,
-                      size: AppSizes.navigationBackIconSize,
-                      color: AppColors.textStrong,
+                  child: PopScope(
+                    canPop: !isSubmitting,
+                    child: IconButton(
+                      tooltip: '뒤로가기',
+                      onPressed: isSubmitting ? null : onBack,
+                      icon: const Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        size: AppSizes.navigationBackIconSize,
+                        color: AppColors.textStrong,
+                      ),
                     ),
                   ),
                 ),
@@ -191,7 +194,7 @@ class ProfileSetupLayout extends StatelessWidget {
                           : '개인정보 이용약관 동의 필요',
                       isAccepted: isTermsAccepted,
                       onCheckPressed: onTermsPressed,
-                      onViewPressed: onTermsViewPressed,
+                      onViewPressed: isSubmitting ? null : onTermsViewPressed,
                     ),
                     const SizedBox(height: AppSpacing.x16),
                     Padding(
