@@ -151,10 +151,18 @@ class UserAccountController extends Notifier<FormSubmitState> {
           _accountCheck = _AccountCheck.none;
         }
 
-        await repository.deleteMe();
+        // 이미 전송한 탈퇴가 확정되면 화면이 닫혀도 해당 세션은 종료한다.
+        // 장소 정리나 재시도 대기까지 화면 수명을 연장하지 않는다.
+        final pending = requestRef.keepAlive();
+        try {
+          await repository.deleteMe();
+        } finally {
+          pending.close();
+        }
         return;
       } on UnconfirmedResponseException {
         if (!isCurrentUserDataSession(requestRef, session)) return;
+        if (requestRef.isPaused) rethrow;
         // 조회 자체가 불확실하면 중단한다. 비정상 삭제 응답은 조회만 한 번 한다.
         if (_accountCheck == _AccountCheck.pending) rethrow;
         final active = await _checkAccount(repository);
@@ -163,6 +171,7 @@ class UserAccountController extends Notifier<FormSubmitState> {
         rethrow;
       } on ApiException catch (error) {
         if (!isCurrentUserDataSession(requestRef, session)) return;
+        if (requestRef.isPaused) rethrow;
         final isTransient =
             error.kind == ApiFailureKind.timeout ||
             error.kind == ApiFailureKind.network ||

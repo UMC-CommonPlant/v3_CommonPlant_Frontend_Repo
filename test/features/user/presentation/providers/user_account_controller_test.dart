@@ -160,6 +160,122 @@ void main() {
     expect(tokenStore.clearCalls, 1);
   });
 
+  for (final duringDelete in [false, true]) {
+    test(
+      duringDelete
+          ? '탈퇴 화면 종료 후의 DELETE 시간 초과는 계정 확인과 재전송을 시작하지 않는다'
+          : '장소 정리 중 탈퇴 화면이 폐기되면 계정 삭제를 시작하지 않는다',
+      () async {
+        final response = Completer<void>();
+        final repository = _RecordingUserRepository(
+          deleteResponse: duringDelete ? response : null,
+          deleteError: duringDelete
+              ? const ApiException(
+                  message: '응답 유실',
+                  kind: ApiFailureKind.timeout,
+                )
+              : null,
+        );
+        final places = _WithdrawalPlaceRepository(
+          leaveResponse: duringDelete ? null : response,
+        );
+        final store = _MemoryAuthTokenStore();
+        final delays = <Duration>[];
+        final container = _container(
+          store,
+          repository,
+          places: places,
+          retryDelays: delays,
+        );
+        addTearDown(container.dispose);
+        await container.read(authSessionControllerProvider.future);
+        final screen = container.listen(
+          userAccountControllerProvider,
+          (_, _) {},
+        );
+        final result = container
+            .read(userAccountControllerProvider.notifier)
+            .deleteAccount();
+        await container.pump();
+        expect(places.leaveCalls, 1);
+        final expected = [if (duringDelete) 'delete'];
+        expect(repository.requests, expected);
+        screen.close();
+        await container.pump();
+        response.complete();
+        await container.pump();
+        expect(await result, isFalse);
+        await container.pump();
+        expect(repository.requests, expected);
+        expect(delays, isEmpty);
+        expect(store.clearCalls, 0);
+        expect(container.read(userDataSessionProvider).isActive, isTrue);
+        expect(container.exists(userAccountControllerProvider), isFalse);
+      },
+    );
+  }
+
+  for (final switchAccount in [false, true]) {
+    test(
+      switchAccount
+          ? '마지막 구독 종료 뒤 도착한 탈퇴 성공이 새 계정의 인증 정보를 지우지 않는다'
+          : '마지막 구독 종료 뒤에도 이미 전송한 탈퇴 요청의 성공은 로그아웃에 반영한다',
+      () async {
+        final response = Completer<void>();
+        final repository = _RecordingUserRepository(deleteResponse: response);
+        final places = _WithdrawalPlaceRepository();
+        final store = _MemoryAuthTokenStore();
+        var cleanups = 0;
+        final container = _container(
+          store,
+          repository,
+          places: places,
+          cleanupSocialSession: () async => cleanups++,
+        );
+        addTearDown(container.dispose);
+        await container.read(authSessionControllerProvider.future);
+        final screen = container.listen(
+          userAccountControllerProvider,
+          (_, _) {},
+        );
+        final result = container
+            .read(userAccountControllerProvider.notifier)
+            .deleteAccount();
+        await repository.deleteStarted.future;
+        expect(repository.requests, ['delete']);
+        expect(store.clearCalls, 0);
+        screen.close();
+        await container.pump();
+
+        if (switchAccount) {
+          await store.saveTokens(
+            accessToken: 'access-B',
+            refreshToken: 'refresh-B',
+          );
+          container.read(userDataSessionProvider.notifier).start();
+        }
+        response.complete();
+        final deleted = await result;
+        await container.pump();
+        expect(store.clearCalls, switchAccount ? 0 : 1);
+        expect(cleanups, switchAccount ? 0 : 1);
+        expect(store.accessToken, switchAccount ? 'access-B' : null);
+        expect(store.refreshToken, switchAccount ? 'refresh-B' : null);
+        expect(container.read(userDataSessionProvider).isActive, switchAccount);
+        expect(
+          container.read(authSessionControllerProvider).requireValue.status,
+          switchAccount
+              ? AuthSessionStatus.authenticated
+              : AuthSessionStatus.unauthenticated,
+        );
+        expect(deleted, !switchAccount);
+        expect(places.leaveCalls, 1);
+        expect(repository.requests, ['delete']);
+        expect(container.exists(userAccountControllerProvider), isFalse);
+      },
+    );
+  }
+
   test('회원 탈퇴 오류는 세션을 유지하고 사용자용 오류를 제공한다', () async {
     final tokenStore = _MemoryAuthTokenStore();
     final repository = _RecordingUserRepository(
@@ -324,6 +440,7 @@ ProviderContainer _container(
   AuthTokenStore tokenStore,
   UserRepository repository, {
   PlaceRepository? places,
+  List<Duration>? retryDelays,
   Future<void> Function()? cleanupSocialSession,
 }) {
   return ProviderContainer(
@@ -334,6 +451,12 @@ ProviderContainer _container(
       placeRepositoryProvider.overrideWithValue(
         places ?? _WithdrawalPlaceRepository(),
       ),
+      if (retryDelays != null)
+        userAccountControllerProvider.overrideWith(
+          () => UserAccountController(
+            waitForRetry: (delay) async => retryDelays.add(delay),
+          ),
+        ),
       if (cleanupSocialSession != null)
         socialAuthSessionCleanupProvider.overrideWithValue(
           cleanupSocialSession,
@@ -345,11 +468,14 @@ ProviderContainer _container(
 class _RecordingUserRepository extends Fake implements UserRepository {
   _RecordingUserRepository({
     this.deleteError,
+    this.deleteResponse,
     this.fetchError,
     this.verification,
   });
 
   final Object? deleteError;
+  final Completer<void>? deleteResponse;
+  final deleteStarted = Completer<void>();
   final Object? fetchError;
   final Completer<void>? verification;
   final requests = <String>[];
@@ -357,6 +483,8 @@ class _RecordingUserRepository extends Fake implements UserRepository {
   @override
   Future<void> deleteMe() async {
     requests.add('delete');
+    if (!deleteStarted.isCompleted) deleteStarted.complete();
+    if (deleteResponse case final pending?) await pending.future;
     if (deleteError case final error?) throw error;
   }
 
@@ -369,14 +497,16 @@ class _RecordingUserRepository extends Fake implements UserRepository {
 }
 
 class _WithdrawalPlaceRepository extends Fake implements PlaceRepository {
-  _WithdrawalPlaceRepository({this.leaveError});
+  _WithdrawalPlaceRepository({this.leaveError, this.leaveResponse});
 
   final Object? leaveError;
+  final Completer<void>? leaveResponse;
   int leaveCalls = 0;
 
   @override
   Future<void> leaveAllPlaces() async {
     leaveCalls++;
+    if (leaveResponse case final pending?) await pending.future;
     if (leaveError case final error?) throw error;
   }
 }
