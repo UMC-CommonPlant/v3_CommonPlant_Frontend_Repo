@@ -1,3 +1,4 @@
+import 'package:commonplant_frontend/app/router/main_tab_shell.dart';
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
@@ -106,31 +107,74 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('짧은 화면에서 키보드를 열면 검색창과 결과 카드를 함께 볼 수 있다', (tester) async {
-    configureTestViewport(tester, TestViewports.compactWidth);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          useRemoteApiProvider.overrideWithValue(false),
-          plantSummariesProvider.overrideWithValue(const AsyncData(_plants)),
+  for (final size in [const Size(384, 853), TestViewports.compactWidth]) {
+    testWidgets('키보드가 열린 첫 검색에서 결과와 애칭을 스크롤 없이 선택할 수 있다 ($size)', (
+      tester,
+    ) async {
+      configureTestViewport(tester, size);
+      addTearDown(tester.view.resetViewInsets);
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) =>
+                const MainTabShell(location: '/', child: HomeScreen()),
+          ),
+          GoRoute(
+            path: AppRoutePaths.plantDetail,
+            builder: (_, state) => Scaffold(body: Text(state.uri.path)),
+          ),
         ],
-        child: const MaterialApp(home: HomeScreen()),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final field = find.byType(TextField);
-    await tester.ensureVisible(field);
-    await tester.enterText(field, '몬스');
-    tester.view.viewInsets = const FakeViewPadding(bottom: 360);
-    addTearDown(tester.view.resetViewInsets);
-    await tester.pumpAndSettle();
-    final result = find.byType(CommonPlantCard);
-    await tester.ensureVisible(result);
-    await tester.pumpAndSettle();
-    expect(field.hitTestable(), findsOneWidget);
-    expect(result.hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            useRemoteApiProvider.overrideWithValue(false),
+            plantSummariesProvider.overrideWithValue(const AsyncData(_plants)),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final field = find.byType(TextField);
+      const keyboard = FakeViewPadding(bottom: 360);
+      await tester.tap(field);
+      tester.view.viewInsets = keyboard;
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.enterText(field, '몬스');
+      await tester.pumpAndSettle();
+      expect(field.hitTestable(), findsOneWidget);
+      expect(find.text('몬스테라').hitTestable(), findsOneWidget);
+      expect(
+        tester.getBottomLeft(find.text('몬스테라')).dy,
+        lessThanOrEqualTo(size.height - keyboard.bottom),
+      );
+      expect(find.byType(CommonPlantCard).hitTestable(), findsOneWidget);
+
+      await tester.enterText(field, '없는 애칭');
+      await tester.pumpAndSettle();
+      expect(find.text('애칭과 일치하는 식물이 없어요.').hitTestable(), findsOneWidget);
+      FocusManager.instance.primaryFocus?.unfocus();
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.text('My place').hitTestable(), findsOneWidget);
+      expect(tester.widget<TextField>(field).controller!.text, '없는 애칭');
+
+      await tester.tap(field);
+      tester.view.viewInsets = keyboard;
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.enterText(field, '몬스');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(CommonPlantCard));
+      await tester.pumpAndSettle();
+      expect(find.text('/plants/b'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('데이터 세션이 바뀌면 입력창과 목록 필터를 함께 초기화한다', (tester) async {
     await tester.pumpWidget(_app());

@@ -40,7 +40,7 @@ class HomeFrame extends StatelessWidget {
           right: 0,
           top: keyboardOpen ? topInset : heroHeight,
           bottom: 0,
-          child: const HomeBody(),
+          child: HomeBody(keyboardOpen: keyboardOpen),
         ),
       ],
     );

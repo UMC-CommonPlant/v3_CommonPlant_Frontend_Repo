@@ -23,7 +23,9 @@ import 'package:go_router/go_router.dart';
 const double _homeSectionContentGap = 26;
 
 class HomeBody extends ConsumerWidget {
-  const HomeBody({super.key});
+  const HomeBody({super.key, this.keyboardOpen = false});
+
+  final bool keyboardOpen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -34,67 +36,77 @@ class HomeBody extends ConsumerWidget {
     final hasPlaces = placesAsync.asData?.value.isNotEmpty ?? false;
     final hasPlants = plantsAsync.asData?.value.isNotEmpty ?? false;
 
+    final searching = keyboardOpen && hasPlants;
+    final aboveSearch = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: AppSizes.smallButtonHeight,
+          ),
+          child: HomeSectionHeader(
+            title: 'My place',
+            addSemanticsLabel: '장소 추가',
+            action: invitationCountAsync.when(
+              skipLoadingOnRefresh: false,
+              data: (count) => count > 0
+                  ? HomePlaceRequestButton(
+                      count: count,
+                      onPressed: () =>
+                          context.push(AppRoutePaths.placeInvitations),
+                    )
+                  : null,
+              loading: HomePlaceRequestButton.loading,
+              error: (_, _) => HomePlaceRequestButton.error(
+                onRetry: () => ref.invalidate(remotePlaceInvitationsProvider),
+              ),
+            ),
+            onAddPressed: hasPlaces
+                ? () => context.push(AppRoutePaths.placeCreate)
+                : null,
+          ),
+        ),
+        const SizedBox(height: _homeSectionContentGap),
+        placesAsync.when(
+          loading: () => const _HomeListStatus(
+            height: AppSizes.placeAddTileHeight,
+            child: CircularProgressIndicator(
+              color: AppColors.brandPrimary,
+              semanticsLabel: '장소 목록 불러오는 중',
+            ),
+          ),
+          error: (_, _) => _HomeListError(
+            height: AppSizes.placeAddTileHeight,
+            message: '장소 목록을 불러오지 못했어요.',
+            onRetry: () => ref.invalidate(userPlaceSummariesProvider),
+          ),
+          data: (places) => _buildPlaces(context, places),
+        ),
+        const SizedBox(height: AppSpacing.x32),
+        HomeSectionHeader(
+          title: 'My plant',
+          addSemanticsLabel: '식물 추가',
+          onAddPressed: hasPlants
+              ? () => context.push(AppRoutePaths.plantSearch)
+              : null,
+        ),
+      ],
+    );
+
     return VisibleResumeListener(
       onResume: () => refreshInvitationsOnResume(ref),
       child: SingleChildScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.only(top: AppSpacing.x24, bottom: 120),
+        padding: searching
+            ? const EdgeInsets.symmetric(vertical: AppSpacing.x8)
+            : const EdgeInsets.only(top: AppSpacing.x24, bottom: 120),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minHeight: AppSizes.smallButtonHeight,
-                ),
-                child: HomeSectionHeader(
-                  title: 'My place',
-                  addSemanticsLabel: '장소 추가',
-                  action: invitationCountAsync.when(
-                    skipLoadingOnRefresh: false,
-                    data: (count) => count > 0
-                        ? HomePlaceRequestButton(
-                            count: count,
-                            onPressed: () =>
-                                context.push(AppRoutePaths.placeInvitations),
-                          )
-                        : null,
-                    loading: HomePlaceRequestButton.loading,
-                    error: (_, _) => HomePlaceRequestButton.error(
-                      onRetry: () =>
-                          ref.invalidate(remotePlaceInvitationsProvider),
-                    ),
-                  ),
-                  onAddPressed: hasPlaces
-                      ? () => context.push(AppRoutePaths.placeCreate)
-                      : null,
-                ),
-              ),
-              const SizedBox(height: _homeSectionContentGap),
-              placesAsync.when(
-                loading: () => const _HomeListStatus(
-                  height: AppSizes.placeAddTileHeight,
-                  child: CircularProgressIndicator(
-                    color: AppColors.brandPrimary,
-                    semanticsLabel: '장소 목록 불러오는 중',
-                  ),
-                ),
-                error: (_, _) => _HomeListError(
-                  height: AppSizes.placeAddTileHeight,
-                  message: '장소 목록을 불러오지 못했어요.',
-                  onRetry: () => ref.invalidate(userPlaceSummariesProvider),
-                ),
-                data: (places) => _buildPlaces(context, places),
-              ),
-              const SizedBox(height: AppSpacing.x32),
-              HomeSectionHeader(
-                title: 'My plant',
-                addSemanticsLabel: '식물 추가',
-                onAddPressed: hasPlants
-                    ? () => context.push(AppRoutePaths.plantSearch)
-                    : null,
-              ),
+              // 검색 중에도 장소 목록의 가로 스크롤 위치를 유지한다.
+              Offstage(offstage: searching, child: aboveSearch),
               if (hasPlants) ...[
                 _HomePlantSearchField(
                   key: ObjectKey(ref.watch(userDataSessionProvider)),
