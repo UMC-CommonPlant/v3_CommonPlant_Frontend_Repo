@@ -143,7 +143,12 @@ void main() {
     expect(container.read(form).hasExistingImage, isFalse);
     firstVisit.close();
     await tester.pump();
+    final other = placeFormControllerProvider('other');
+    final otherVisit = container.listen(other, (_, _) {});
+    addTearDown(otherVisit.close);
     await container.read(placeSummaryProvider('other').future);
+    await tester.pumpAndSettle();
+    container.read(other.notifier).updateName('다른 장소 초안');
 
     const sharedPhoto = 'https://example.com/shared.png';
     repository.sharedPhoto = sharedPhoto;
@@ -168,6 +173,7 @@ void main() {
     await container.read(placeSummaryProvider('other').future);
     expect(container.read(form).initialImageUrl, sharedPhoto);
     expect(repository.summaryReads, ['shared', 'other', 'shared']);
+    expect(otherVisit.read().currentName, '다른 장소 초안');
     final controller = container.read(form.notifier);
     controller.updateName('바뀐 정원');
     expect(await controller.submit(), isNull);

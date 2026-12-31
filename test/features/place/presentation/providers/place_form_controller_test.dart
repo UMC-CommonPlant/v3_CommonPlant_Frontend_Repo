@@ -608,6 +608,101 @@ void main() {
       expect(state.currentAddress, _serviceAddress.address);
       expect(state.isSubmitting, isFalse);
     });
+
+    for (final readFails in [false, true]) {
+      test('첫 사진 응답 유실 후 재진입해 이름만 수정해도 사진을 보존한다 (재조회 실패 $readFails)', () async {
+        final repository = _LostPhotoReplyRepository();
+        final container = _photoEditContainer(repository);
+        final provider = placeFormControllerProvider('place-1');
+        final firstVisit = container.listen(provider, (_, _) {});
+        final summary = placeSummaryProvider('place-1');
+        await container.read(summary.future);
+        await container.pump();
+        expect(firstVisit.read().hasExistingImage, isFalse);
+        final first = container.read(provider.notifier);
+        await first.selectImage();
+        expect(await first.submit(), isNull);
+        await container.pump();
+        expect(firstVisit.read().selectedImage, isNotNull);
+        expect(repository.storedImage, _uploadedPhoto);
+        firstVisit.close();
+        await container.pump();
+
+        repository.failRead = readFails;
+        final nextVisit = container.listen(provider, (_, _) {});
+        addTearDown(nextVisit.close);
+        final next = container.read(provider.notifier);
+        if (readFails) {
+          await expectLater(container.read(summary.future), throwsStateError);
+          await container.pump();
+          expect(nextVisit.read().loadStatus, PlaceFormLoadStatus.failure);
+          expect(nextVisit.read().canSubmit, isFalse);
+          repository.failRead = false;
+          next.retryLoad();
+        }
+        await container.read(summary.future);
+        await container.pump();
+        expect(nextVisit.read().loadStatus, PlaceFormLoadStatus.ready);
+        next.updateName('새 이름');
+        final result = await next.submit();
+        expect(repository.storedImage, _uploadedPhoto);
+        expect(repository.writes, hasLength(1));
+        expect(result, isNull);
+        expect(nextVisit.read().initialImageUrl, _uploadedPhoto);
+        expect(nextVisit.read().currentName, '새 이름');
+        expect(
+          nextVisit.read().submitState.errorMessage,
+          placeFormImagePreservationMessage,
+        );
+      });
+    }
+
+    test('첫 사진 저장 응답 유실 후 앨범을 취소하면 같은 폼의 사진과 이름을 재전송한다', () async {
+      final repository = _LostPhotoReplyRepository();
+      final container = _photoEditContainer(repository);
+      final provider = placeFormControllerProvider('place-1');
+      final visit = container.listen(provider, (_, _) {});
+      addTearDown(visit.close);
+      await container.read(placeSummaryProvider('place-1').future);
+      await container.pump();
+      final controller = container.read(provider.notifier);
+      controller.updateName('새 이름');
+      await controller.selectImage();
+      final photo = visit.read().selectedImage;
+      expect(await controller.submit(), isNull);
+      await container.pump();
+      await controller.selectImage();
+
+      expect(visit.read().selectedImage, same(photo));
+      expect(visit.read().currentName, '새 이름');
+      expect(await controller.submit(), isNotNull);
+      expect(repository.writes, hasLength(2));
+      expect(repository.writes, everyElement(isA<MultipartFile>()));
+      expect(repository.writes.last, isNot(same(repository.writes.first)));
+      expect(repository.storedImage, _uploadedPhoto);
+    });
+
+    test('첫 사진 저장 응답 유실 후 사용자가 기본 이미지로 변경하고 이름을 저장할 수 있다', () async {
+      final repository = _LostPhotoReplyRepository();
+      final container = _photoEditContainer(repository);
+      final provider = placeFormControllerProvider('place-1');
+      final visit = container.listen(provider, (_, _) {});
+      addTearDown(visit.close);
+      await container.read(placeSummaryProvider('place-1').future);
+      await container.pump();
+      final controller = container.read(provider.notifier);
+      await controller.selectImage();
+      expect(await controller.submit(), isNull);
+      await container.pump();
+      expect(repository.storedImage, _uploadedPhoto);
+      controller.selectDefaultImage();
+      controller.updateName('새 이름');
+
+      expect(visit.read().selectedImage, isNull);
+      expect(await controller.submit(), isNotNull);
+      expect(repository.writes, [isA<MultipartFile>(), isNull]);
+      expect(repository.storedImage, isNull);
+    });
   });
 }
 
@@ -701,3 +796,66 @@ const _serviceAddress = AddressSearchResult(
   address: '서울시 종로구',
   source: AddressSearchResultSource.searchService,
 );
+
+const _uploadedPhoto = 'https://example.com/first.png';
+
+ProviderContainer _photoEditContainer(_LostPhotoReplyRepository repository) {
+  var selections = 0;
+  return ProviderContainer.test(
+    overrides: [
+      authenticatedUserDataSession,
+      useRemoteApiProvider.overrideWithValue(true),
+      placeRepositoryProvider.overrideWithValue(repository),
+      imageSelectionGatewayProvider.overrideWithValue(
+        FakeImageSelectionGateway(
+          () async => selections++ == 0 ? testSelectedImage() : null,
+        ),
+      ),
+    ],
+  );
+}
+
+class _LostPhotoReplyRepository extends Fake implements PlaceRepository {
+  final writes = <MultipartFile?>[];
+  String? storedImage;
+  bool failRead = false;
+
+  @override
+  Future<PlaceSummary> fetchPlace(String code) async {
+    if (failRead) throw StateError('재조회 실패');
+    return PlaceSummary(
+      id: code,
+      name: '거실',
+      address: '서울시',
+      imageUrl: storedImage,
+    );
+  }
+
+  @override
+  Future<PlaceSummary> updatePlace({
+    required String code,
+    required String name,
+    required String address,
+    String? imageKey,
+    MultipartFile? image,
+  }) async {
+    writes.add(image);
+    if (image != null) {
+      storedImage = _uploadedPhoto;
+    } else if (imageKey == null) {
+      storedImage = null;
+    }
+    if (writes.length == 1) {
+      throw const ApiException(
+        message: '저장 후 응답 유실',
+        kind: ApiFailureKind.timeout,
+      );
+    }
+    return PlaceSummary(
+      id: code,
+      name: name,
+      address: address,
+      imageUrl: storedImage,
+    );
+  }
+}
