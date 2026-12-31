@@ -109,6 +109,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('완료를 누르면 기존 사진이 교체돼요.'), findsOneWidget);
     expect(find.bySemanticsLabel('첨부된 메모 사진'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('계속 작성'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('첨부된 메모 사진'), findsOneWidget);
     await tester.tap(find.byTooltip('첨부 사진 삭제'));
     await tester.pumpAndSettle();
     expect(find.text('완료를 누르면 기존 사진이 삭제돼요.'), findsOneWidget);

@@ -14,11 +14,47 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../../helpers/app_lifecycle.dart';
 import '../../../../helpers/test_viewport.dart';
 import '../../../../helpers/text_layout.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
+  for (final width in [320.0, 375.0, 384.0]) {
+    testWidgets('두 섹션의 추가 아이콘과 검색은 제목 중심에 맞고 애칭은 사진 밖에 온다 ($width)', (
+      tester,
+    ) async {
+      await configureTextLayout(tester, scale: 1, viewport: Size(width, 812));
+      await tester.pumpWidget(
+        _buildHomeBody(
+          const AsyncData(3),
+          places: const [_place],
+          plants: const [_plant],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final myPlace = tester.getCenter(find.text('My place')).dy;
+      final myPlant = tester.getCenter(find.text('My plant')).dy;
+      expect(tester.getCenter(find.bySemanticsLabel('장소 추가')).dy, myPlace);
+      expect(tester.getCenter(find.bySemanticsLabel('식물 추가')).dy, myPlant);
+      expect(tester.getCenter(find.bySemanticsLabel('애칭 검색')).dy, myPlant);
+      final photo = tester.getRect(
+        find.descendant(
+          of: find.byType(CommonPlantCard),
+          matching: find.byType(ClipRRect),
+        ),
+      );
+      expect(photo.size, const Size(164, 108));
+      expect(
+        tester.getTopLeft(find.text(_plant.name)),
+        photo.bottomLeft + const Offset(0, 4),
+      );
+      expect(find.byType(TextField), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final scale in [1.3, 2.0]) {
     testWidgets('홈의 요청 건수와 추가 동작은 글자를 확대해도 보인다 ($scale)', (tester) async {
       await configureTextLayout(tester, scale: scale);
@@ -137,6 +173,24 @@ void main() {
     expect(find.text('재시도'), findsNothing);
   });
 
+  testWidgets('같은 기본 이미지의 식물을 애칭으로 구분하고 확대 시 전체 이름을 읽는다', (tester) async {
+    await configureTextLayout(tester, scale: 2);
+    const other = PlantSummary(id: 'second', name: '창문 옆에서 자라는 긴 이름의 식물');
+    await tester.pumpWidget(
+      _buildHomeBody(const AsyncData(0), plants: const [_plant, other]),
+    );
+    await tester.pumpAndSettle();
+    for (final item in [_plant, other]) {
+      final title = find.text(item.name);
+      expect(title, findsOneWidget);
+      await tester.ensureVisible(title);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(item.name), findsOneWidget);
+      expect(tester.widget<Text>(title).overflow, TextOverflow.ellipsis);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('양수 친구 요청 수를 그대로 표시한다', (tester) async {
     await tester.pumpWidget(_buildHomeBody(const AsyncData(4)));
     await tester.pumpAndSettle();
@@ -208,6 +262,72 @@ void main() {
       expect(failedStatus, findsNothing);
     });
   }
+
+  testWidgets('연습 모드의 홈은 복귀해도 초대 API를 호출하지 않는다', (tester) async {
+    await tester.pumpWidget(_buildHomeBody(const AsyncData(3)));
+    await tester.pumpAndSettle();
+    await resumeFromBackground(tester);
+    expect(find.text('요청 3건'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('홈 복귀 시 초대만 다시 조회하고 진행 중인 조회를 유지한다', (tester) async {
+    final pending = Completer<List<PlaceInvitation>>();
+    var calls = 0;
+    var places = 0;
+    var plants = 0;
+    await tester.pumpWidget(
+      _buildRemoteHomeBody(
+        () async {
+          if (++calls == 1) return [];
+          return pending.future;
+        },
+        fetchPlaces: () {
+          places++;
+          return [];
+        },
+        fetchPlants: () {
+          plants++;
+          return [];
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(HomePlaceRequestButton), findsNothing);
+    final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+    lifecycle(AppLifecycleState.inactive);
+    lifecycle(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(calls, 1);
+    for (var i = 0; i < 2; i++) {
+      await resumeFromBackground(tester);
+      await tester.pump();
+    }
+    pending.complete(const [_invitation]);
+    await tester.pumpAndSettle();
+    expect([calls, places, plants], [2, 1, 1]);
+    expect(find.text('요청 1건'), findsOneWidget);
+  });
+
+  testWidgets('다른 화면 뒤에 있는 홈은 앱 복귀로 다시 조회하지 않는다', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(
+      _buildRemoteHomeBody(() async {
+        calls++;
+        return [];
+      }),
+    );
+    await tester.pumpAndSettle();
+    unawaited(
+      Navigator.of(
+        tester.element(find.byType(HomeBody)),
+      ).push<void>(MaterialPageRoute(builder: (_) => const Scaffold())),
+    );
+    await tester.pumpAndSettle();
+    await resumeFromBackground(tester);
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+  });
 
   testWidgets('API 모드에서 홈을 아래로 당겨도 추가 조회하지 않는다', (tester) async {
     configureTestViewport(tester, TestViewports.reference);

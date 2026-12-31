@@ -17,7 +17,9 @@ class HomeScreen extends StatelessWidget {
       ),
       child: Scaffold(
         backgroundColor: AppColors.white,
-        body: const HomeFrame(),
+        body: HomeFrame(
+          keyboardOpen: MediaQuery.viewInsetsOf(context).bottom > 0,
+        ),
       ),
     );
   }

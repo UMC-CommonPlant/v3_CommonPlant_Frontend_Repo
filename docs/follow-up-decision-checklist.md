@@ -103,7 +103,7 @@
 | [ ] | API-PLACE | Place response와 식별자 정책 | PLACE-01, PLACE-02, PLACE-03, PLACE-04 | #239·#243 목록/상세/생성/수정, #245 멤버 조회 연결 완료; 멤버 변경은 보류 | Partial |
 | [ ] | API-PLACE-COORD | 날씨 조회용 장소 좌표 계약 | PLACE-07 | 임시 `xPosition`·`yPosition`의 최종 명칭·응답 위치·타입·좌표계 확정 후 프런트 날씨 연결 | Partial |
 | [ ] | API-FRIEND | Friend 요청 목록과 액션 정책 | FRIEND-01, FRIEND-02, FRIEND-03, FRIEND-04 | #277 고유 ID 전송·받은 요청 삭제 연결, 중복·재시도 규칙 확인 필요 | Partial |
-| [ ] | API-IMAGE | Image upload/download/update/delete 정책 | IMAGE-01, IMAGE-02, IMAGE-03, IMAGE-04 | #248에서 Plant key 보존·Place 사진 수정 차단을 구현했다. 독립 Image 응답·Place key 조회·동시 수정 보호 계약은 미확정이다. | Partial |
+| [ ] | API-IMAGE | 도메인 이미지 저장·보존 | IMAGE-01, IMAGE-02, IMAGE-03, IMAGE-04 | #407 독립 클라이언트 제거. #248 Plant key 보존·Place 사진 수정 차단 적용. Place key 조회·동시 수정 보호 계약은 미확정이다. | Partial |
 | [x] | API-ERROR | 공통/도메인 에러 response 정책 | ERROR-01, ERROR-02 | #275 typed 오류·field error·안전 메시지 연결. 인증 쓰기 validation smoke는 원격 E2E 보류 범위 | Done |
 | [ ] | API-TOKEN | refresh token과 로그아웃 정책 | TOKEN-01, TOKEN-02 | #287 refresh-only 갱신 우선 결정, API는 backend #149 대기. 서버 logout은 우선순위 제외 | Partial |
 | [ ] | API-SEARCH | 주소/식물/사용자 검색 정책 | SEARCH-01, SEARCH-02, SEARCH-03 | 주소 검색, 식물 검색, 친구 추가 검색 UX | Open |

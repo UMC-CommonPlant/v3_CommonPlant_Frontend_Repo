@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 const double _heroContentHeight = 200;
 
 class HomeFrame extends StatelessWidget {
-  const HomeFrame({super.key});
+  const HomeFrame({super.key, this.keyboardOpen = false});
+
+  final bool keyboardOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -25,17 +27,20 @@ class HomeFrame extends StatelessWidget {
           right: 0,
           top: 0,
           height: heroHeight,
-          child: HomeHero(
-            topInset: topInset,
-            contentHeight: _heroContentHeight,
+          child: Offstage(
+            offstage: keyboardOpen,
+            child: HomeHero(
+              topInset: topInset,
+              contentHeight: _heroContentHeight,
+            ),
           ),
         ),
         Positioned(
           left: 0,
           right: 0,
-          top: heroHeight,
+          top: keyboardOpen ? topInset : heroHeight,
           bottom: 0,
-          child: const HomeBody(),
+          child: HomeBody(keyboardOpen: keyboardOpen),
         ),
       ],
     );

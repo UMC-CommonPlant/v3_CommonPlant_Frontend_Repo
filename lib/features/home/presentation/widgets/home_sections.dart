@@ -60,6 +60,35 @@ class HomeSectionHeader extends StatelessWidget {
   }
 }
 
+class HomePlantSearchButton extends StatelessWidget {
+  const HomePlantSearchButton({required this.onPressed, super.key});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: '애칭 검색',
+      button: true,
+      child: InkResponse(
+        onTap: onPressed,
+        child: const SizedBox(
+          width: AppSpacing.x40,
+          height: AppSpacing.x32,
+          child: Center(
+            child: CommonSvgIcon(
+              AppIconAssets.search,
+              width: AppSizes.iconMedium,
+              height: AppSizes.iconMedium,
+              color: AppColors.textStrong,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class HomePlaceRequestButton extends StatelessWidget {
   const HomePlaceRequestButton({
     required this.count,

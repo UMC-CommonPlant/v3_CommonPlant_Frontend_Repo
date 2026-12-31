@@ -7,7 +7,9 @@ import 'package:commonplant_frontend/shared/widgets/common_svg_icon.dart';
 import 'package:flutter/material.dart';
 
 class MemoEmptyView extends StatelessWidget {
-  const MemoEmptyView({super.key});
+  const MemoEmptyView({super.key, this.growth = false});
+
+  final bool growth;
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +28,7 @@ class MemoEmptyView extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.x16),
             Text(
-              '아직 작성된 메모가 없어요',
+              growth ? '첫 사진으로 성장을 기록해 보세요' : '아직 작성된 메모가 없어요',
               textAlign: TextAlign.center,
               style: AppTextStyles.size18Medium.copyWith(
                 color: AppColors.textStrong,
@@ -34,7 +36,7 @@ class MemoEmptyView extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.x8),
             Text(
-              '식물의 변화를 메모로 남겨보세요',
+              growth ? '메모에 사진을 첨부하면 여기에 모여요.' : '식물의 변화를 메모로 남겨보세요',
               textAlign: TextAlign.center,
               style: AppTextStyles.size14Medium.copyWith(
                 color: AppColors.textBody,

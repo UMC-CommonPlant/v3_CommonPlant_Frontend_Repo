@@ -31,9 +31,9 @@
 | FRIEND-03 | Friend | 수신자를 어떤 ID로 지정하는가? | #277 검색 결과의 id로 전송 | Answered |
 | FRIEND-04 | Friend | `friendDecisionReq.friendId`는 요청 id인가, 사용자 id인가? | 요청 PK 사용 확인, 수락·거절 연결 가능 | Answered |
 | FRIEND-05 | Friend | 고유 대상 요청과 다중 대상 원자성·부분 결과 계약은 무엇인가? | #277 고유 ID 전환 완료, 재시도 규칙 미확정 | Blocked |
-| IMAGE-01 | Image | `/s3/images`의 성공 본문을 Swagger에도 제공하는가? | #323에서 소스 기반으로 파싱. Swagger schema와 실제 응답 확인 남음 | Partial |
+| IMAGE-01 | Image | 독립 이미지 API를 사용하는가? | #407 현행 명세에 없고 호출 화면도 없어 제거 | Answered |
 | IMAGE-02 | Image | 화면 이미지는 `/s3/images` 선업로드 방식인가, 도메인 multipart 직접 전송 방식인가? | #297 Swagger 직접 multipart 재확인, URL 발급 대기 철회 | Answered |
-| IMAGE-03 | Image | Garage 공개 URL 응답 필드와 wrapper 구조는 무엇인가? | #323에서 `result.imageUrl`을 검증해 반환 | Answered |
+| IMAGE-03 | Image | 화면의 사진 URL 출처는 무엇인가? | 도메인 응답 사용, 발신자 사진은 #395 후속 | Answered |
 | IMAGE-04 | Image | 이미지 key 저장, 교체, 삭제 책임은 어느 API가 갖는가? | #248 Plant key 보존·Place 사진 수정 차단 구현, Place key 조회·동시 수정 보호 계약 필요 | Partial |
 | ERROR-01 | Error | 에러 response body의 공통 `code`, `message` 필드명은 무엇인가? | #275 표준 오류·field error 파싱 반영 | Answered |
 | ERROR-02 | Error | 도메인별 에러 코드 표준과 의미는 무엇인가? | #275 HTTP 범주·확인 코드 매핑, 미확인 코드는 안전 fallback | Answered |
@@ -213,11 +213,11 @@
 
 ## Image
 
-### IMAGE-01. `/s3/images` 성공 response schema
+### IMAGE-01. 독립 이미지 API 사용 여부
 
-- 2026-11-15 dev OpenAPI의 성공 응답에는 본문 schema가 없다. 백엔드 `03ece0e`의 `S3Controller`와 `S3Response`에서 조회·교체의 `result`가 `ImageInfo`, 업로드의 `result.images`가 `ImageInfo[]`, 삭제의 `result`가 `null`임을 확인했다.
-- #323은 조회·업로드·교체 결과를 `ImageRepository`에서 파싱한다. Swagger의 schema 보강과 실제 계정 응답 검증이 남아 있다.
-- 상태: Partial
+- #323에서 사용한 `/s3/images`는 현재 dev OpenAPI 25개 경로에 없다. 백엔드 develop `0b74b32`의 로컬 POST도 404 C006을 반환했다.
+- #407에서 미사용 클라이언트와 전용 테스트를 제거했다. 도메인별 multipart를 유지한다.
+- 상태: Answered
 
 ### IMAGE-02. 도메인 이미지 업로드 흐름
 
@@ -229,8 +229,8 @@
 
 ### IMAGE-03. Garage 공개 URL 응답
 
-- Dev OpenAPI는 `GET /s3/images`를 만료 없는 Garage 공개 URL 조회로 설명한다. `GarageImageService`는 조회의 `result.imageUrl`에만 공개 URL을 채운다. 업로드와 교체는 반환된 key로 조회한다.
-- #323에서 조회 응답의 URL을 확인한다. 폼 화면은 도메인 조회 응답의 URL을 사용한다.
+- 프로필·장소·식물·메모의 조회 응답에서 사진 URL을 읽는다. 독립 API로 공개 URL을 추가 조회하지 않는다.
+- 친구 요청의 발신자 사진이 저장 키로만 내려오면 기본 이미지를 사용한다. 서버 URL 제공은 #395에서 추적한다.
 - 상태: Answered
 
 ### IMAGE-04. 이미지 key 생명주기
@@ -238,7 +238,7 @@
 - 현재 근거: 2026-08-28 dev OpenAPI의 `updatePlaceReq.imageKey`와 `UpdateRequest.imageKey`, backend `7d572cb`의 `PlaceServiceImpl`·`PlantServiceImpl` 수정 로직을 대조했다. 자세한 근거는 [Swagger 참고](api-swagger-reference.md#image-화면-연결-판단)에 있다.
 - 답변: Place/Plant 도메인 수정 API는 새 파일이 있으면 교체하고, 파일이 없으면 기존 key와 같은 값일 때 유지한다. key 생략/null은 기존 이미지 삭제를 뜻하며, 다른 key는 허용하지 않는다.
 - 프론트 영향: 이미지 선택기가 없어도 텍스트 수정 요청에서 기존 key를 잃으면 이미지가 삭제될 수 있다. Plant edit 응답은 key를 제공하지만 Place 상세에는 `imgUrl`만 있다.
-- 확인 질문: Place의 기존 image key를 안전하게 조회하는 계약은 무엇인가? 조회 이후 다른 클라이언트가 사진을 변경한 경우의 조건부 수정·명시적 유지 동작은 어떻게 보장하는가? User·Memo와 독립 `/s3/images`의 생명주기 정책은 별도 확인이 필요하다.
+- Place의 기존 image key 조회와 동시 수정 시 조건부 보호 계약을 확인해야 한다. User·Memo의 이미지 생명주기도 별도로 확인한다.
 - 프론트 반영: [#248](https://github.com/UMC-CommonPlant/v3_CommonPlant_Frontend_Repo/issues/248)에서 Plant의 초기 key를 상태와 요청에 보존하고 URL만 있는 불완전 정보는 차단한다. Place는 기존 사진 URL을 폼까지 전달하고 사진이 있으면 수정 API를 호출하지 않는다. 사진 없는 장소·fixture 수정은 유지하며 URL에서 key를 추측하지 않는다. 원격 삭제 검증은 실행하지 않았다.
 - #295에서 새 파일을 선택한 Place/Plant 교체를 허용했다. 미선택 상태에서는 위 보존 차단을 유지한다. User는 파일 생략 시 서버가 기존 사진을 유지한다. Place의 사진 미교체 수정과 동시 수정 보호는 key 조회 또는 명시적 유지 계약 확인이 필요하다. [작업 이력](archive/work-history/form-image-preservation-248.md)에 현재 제한과 검증을 기록했다.
 - 상태: Partial
