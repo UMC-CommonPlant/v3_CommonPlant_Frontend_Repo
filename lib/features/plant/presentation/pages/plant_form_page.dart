@@ -227,10 +227,11 @@ class PlantFormPage extends ConsumerWidget {
     final provider = plantFormControllerProvider(_args);
     final controller = ref.read(provider.notifier);
     final result = await controller.submit(
-      willClose: () => submission.isActive,
+      willClose: () => submission.willCloseForm,
     );
 
     final canPresent = await submission.canPresent(
+      includeAlreadyOpen: false,
       onReopen: result?.plantId == null ? null : controller.retryLoad,
     );
     if (!canPresent || !context.mounted) {

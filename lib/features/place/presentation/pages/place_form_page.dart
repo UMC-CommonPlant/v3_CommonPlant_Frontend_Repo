@@ -168,10 +168,11 @@ class PlaceFormPage extends ConsumerWidget {
     final provider = placeFormControllerProvider(placeId);
     final controller = ref.read(provider.notifier);
     final result = await controller.submit(
-      willClose: () => submission.isActive,
+      willClose: () => submission.willCloseForm,
     );
 
     final canPresent = await submission.canPresent(
+      includeAlreadyOpen: false,
       allowedPath: AppRoutePaths.addressSearch,
       onReopen: result != null && placeId != null ? controller.retryLoad : null,
     );

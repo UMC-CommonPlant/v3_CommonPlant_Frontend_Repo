@@ -24,6 +24,16 @@ class SubmissionRoute {
       identical(_session, _ref.read(userDataSessionProvider)) &&
       _route?.isActive != false;
 
+  // 같은 경로를 다시 열면 원래 페이지가 스택에 남아 있어도 새 폼은 닫지 않는다.
+  bool get willCloseForm {
+    if (!isActive) return false;
+    final page = _page;
+    final current = GoRouter.maybeOf(_ref.context)?.state;
+    return page == null ||
+        current?.uri != page.uri ||
+        current?.pageKey == page.pageKey;
+  }
+
   /// [onReopen]은 같은 경로로 새 페이지를 열 때 한 번씩 실행한다.
   /// 이미 저장을 기다리는 폼은 [includeAlreadyOpen]으로 갱신 대상에서 뺄 수 있다.
   Future<bool> canPresent({

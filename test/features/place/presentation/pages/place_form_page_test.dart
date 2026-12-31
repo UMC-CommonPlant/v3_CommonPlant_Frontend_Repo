@@ -319,9 +319,15 @@ void main() {
     expect(repository.fetchCalls, 1);
   });
 
-  for (final replaced in [false, true]) {
+  for (final (replaced, editDuringSave) in [
+    (false, false),
+    (true, false),
+    (true, true),
+  ]) {
     testWidgets(
-      replaced
+      editDuringSave
+          ? '사진 저장 중 다시 연 장소의 다음 이름을 보존하고 사진 키 없는 추가 수정을 차단한다'
+          : replaced
           ? '장소 수정 중 폼을 교체하고 다시 열면 늦게 저장된 대표 사진을 보호한다'
           : '가려진 장소 편집의 저장 후 같은 장소 편집을 열면 최신 대표 사진을 보호한다',
       (tester) async {
@@ -360,6 +366,8 @@ void main() {
         await tester.pump();
         await tester.tap(submit);
         await tester.pump();
+        expect(repository.latestUpdateName, '우리 집');
+        expect(repository.latestUpdateAddress, '서울시 성북구');
         if (replaced) {
           expect(
             repository.latestImage?.length,
@@ -377,6 +385,15 @@ void main() {
           await tester.pump(const Duration(milliseconds: 400));
           expect(router.state.uri.path, '/places/place-1/edit');
           expect(repository.updateCalls, 1);
+          if (editDuringSave) {
+            await tester.enterText(find.byType(TextField), '이름만 변경');
+            FocusManager.instance.primaryFocus?.unfocus();
+            await tester.pump();
+            expect(find.text('이름만 변경'), findsOneWidget);
+            expect(repository.fetchCalls, 1);
+            expect(repository.latestUpdateName, '우리 집');
+            expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+          }
         }
         repository.summary = const PlaceSummary(
           id: 'place-1',
@@ -390,13 +407,22 @@ void main() {
           unawaited(router.push<void>('/places/place-1/edit'));
           await tester.pumpAndSettle();
         }
-        expect(find.text('서버의 이름'), findsOneWidget);
-        expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-        await tester.enterText(find.byType(TextField), '이름만 변경');
-        await tester.pump();
+        expect(repository.fetchCalls, 2);
+        expect(find.image(photo), findsOneWidget);
+        if (editDuringSave) {
+          expect(find.text('이름만 변경'), findsOneWidget);
+          expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+        } else {
+          expect(find.text('서버의 이름'), findsOneWidget);
+          expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+          await tester.enterText(find.byType(TextField), '이름만 변경');
+          await tester.pump();
+        }
         await tester.tap(submit);
         await tester.pumpAndSettle();
         expect(find.text(placeFormImagePreservationMessage), findsOneWidget);
+        expect(find.text('이름만 변경'), findsOneWidget);
+        expect(repository.latestUpdateName, '우리 집');
         expect(repository.updateCalls, 1);
         expect(repository.fetchCalls, 2);
         await tester.binding.handlePopRoute();

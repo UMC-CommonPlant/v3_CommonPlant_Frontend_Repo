@@ -265,14 +265,22 @@ void main() {
     );
   }
 
-  for (final (discard, replaced, title) in [
-    (false, false, '사진 저장 중 알림으로 연 같은 식물을 다시 수정하면 서버의 새 사진을 유지한다'),
-    (true, false, '알림 상세에서 식물 수정을 취소하고 다시 열면 이름만 저장할 때 폐기한 사진을 보내지 않는다'),
-    (false, true, '식물 수정 중 폼을 교체하고 다시 열면 사진 선택 취소 후에도 새 키를 유지한다'),
+  for (final (discard, replaced, editDuringSave, title) in [
+    (false, false, false, '사진 저장 중 알림으로 연 같은 식물을 다시 수정하면 서버의 새 사진을 유지한다'),
+    (true, false, false, '알림 상세에서 식물 수정을 취소하고 다시 열면 이름만 저장할 때 폐기한 사진을 보내지 않는다'),
+    (false, true, false, '식물 수정 중 폼을 교체하고 다시 열면 사진 선택 취소 후에도 새 키를 유지한다'),
+    (false, true, true, '사진 저장 중 다시 연 식물의 다음 애칭을 보존하고 최신 사진 키로 저장한다'),
+    (false, false, true, '사진 저장 중 알림에서 겹쳐 연 식물 편집도 다음 애칭과 최신 사진을 함께 저장한다'),
   ]) {
     testWidgets(title, (tester) async {
       configureTestViewport(tester, TestViewports.reference);
       final repository = _PendingPlantRepository();
+      if (editDuringSave) {
+        repository.editInfo = const PlantEditInfo(
+          name: '몬테',
+          imageKey: 'before.png',
+        );
+      }
       final gateway = FakeImageSelectionGateway(
         () async => testSelectedImage(),
       );
@@ -321,7 +329,7 @@ void main() {
       expect(repository.updateCalls, 1);
       expect(repository.lastName, '첫 저장');
       expect(repository.lastImage?.length, testSelectedImage().bytes.length);
-      expect(repository.lastImageKey, isNull);
+      expect(repository.lastImageKey, editDuringSave ? 'before.png' : null);
 
       if (replaced) {
         router.go(detail);
@@ -332,11 +340,22 @@ void main() {
       expect(router.state.uri.toString(), detail);
       if (replaced) {
         expect(find.byType(PlantFormPage, skipOffstage: false), findsNothing);
+      }
+      if (replaced || editDuringSave) {
         await tester.tap(find.text('같은 식물 다시 수정'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         expect(router.state.uri.toString(), edit);
         expect(repository.updateCalls, 1);
+        if (editDuringSave) {
+          await tester.enterText(find.byType(TextField).first, '이름만 변경');
+          FocusManager.instance.primaryFocus?.unfocus();
+          await tester.pump();
+          expect(find.text('이름만 변경'), findsOneWidget);
+          expect(repository.editReads, 1);
+          expect(repository.lastName, '첫 저장');
+          expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+        }
       }
       repository.editInfo = const PlantEditInfo(
         name: '서버 최신 이름',
@@ -344,7 +363,7 @@ void main() {
       );
       repository._completer.complete();
       await tester.pumpAndSettle();
-      if (!replaced) {
+      if (!replaced && !editDuringSave) {
         expect(router.state.uri.toString(), detail);
         await tester.tap(find.text('같은 식물 다시 수정'));
         await tester.pumpAndSettle();
@@ -355,17 +374,23 @@ void main() {
         findsNWidgets(replaced ? 1 : 2),
       );
       expect(repository.editReads, 2);
-      expect(find.text('서버 최신 이름'), findsOneWidget);
+      expect(find.text(editDuringSave ? '이름만 변경' : '서버 최신 이름'), findsOneWidget);
       expect(find.text('첫 저장'), findsNothing);
       expect(find.text('선택 취소'), findsNothing);
-      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      expect(
+        tester.widget<FilledButton>(submit).onPressed,
+        editDuringSave ? isNotNull : isNull,
+      );
 
       if (replaced) {
         await tester.tap(find.bySemanticsLabel('사진 선택'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('선택 취소'));
         await tester.pumpAndSettle();
-        expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+        expect(
+          tester.widget<FilledButton>(submit).onPressed,
+          editDuringSave ? isNotNull : isNull,
+        );
       }
 
       if (discard) {
@@ -396,8 +421,12 @@ void main() {
         expect(tester.widget<FilledButton>(submit).onPressed, isNull);
       }
 
-      await tester.enterText(find.byType(TextField).first, '이름만 변경');
-      await tester.pump();
+      if (!editDuringSave) {
+        await tester.enterText(find.byType(TextField).first, '이름만 변경');
+        await tester.pump();
+      }
+      expect(repository.updateCalls, 1);
+      expect(find.text('이름만 변경'), findsOneWidget);
       await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(repository.updateCalls, 2);
