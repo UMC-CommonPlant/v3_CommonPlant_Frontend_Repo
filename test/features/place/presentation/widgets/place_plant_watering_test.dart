@@ -215,6 +215,49 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('물주기 버튼이 사라진 자리를 연속 탭해도 상세로 이동하지 않는다', (tester) async {
+    await tester.pumpWidget(
+      _list(() => DateTime(2026, 12, 31), const [PlacePlant(id: 'a')]),
+    );
+    final point = tester.getCenter(find.byType(CommonWateringButton));
+    await tester.tapAt(point);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byType(CommonWateringButton), findsNothing);
+    await tester.tapAt(point);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('오늘 물줌 1/1'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('필터로 다음 식물이 당겨져도 한 번의 연속 탭으로 두 식물에 물을 주지 않는다', (tester) async {
+    await tester.pumpWidget(
+      _list(() => DateTime(2026, 12, 31), const [
+        PlacePlant(id: 'a', nickname: '가'),
+        PlacePlant(id: 'b', nickname: '나'),
+      ]),
+    );
+    await _openSheet(tester);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await _apply(tester);
+    final button = find.byType(CommonWateringButton);
+    final point = tester.getCenter(button.first);
+    await tester.tapAt(point);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(tester.getCenter(button), point);
+    await tester.tapAt(point);
+    await tester.pumpAndSettle();
+    expect(find.text('오늘 물줌 1/2'), findsOneWidget);
+    expect(button, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tapAt(point);
+    await tester.pumpAndSettle();
+    expect(find.text('오늘 물줌 2/2'), findsOneWidget);
+  });
+
   testWidgets('물주기 직후 식물 상세를 열면 안내가 다음 화면을 가리지 않는다', (tester) async {
     final router = createAppRouter(
       initialLocation: AppRoutePaths.placeDetailLocation('place-1'),
