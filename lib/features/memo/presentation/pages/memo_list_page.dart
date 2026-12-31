@@ -164,9 +164,20 @@ class MemoListPage extends ConsumerWidget {
       }
     });
 
+    final title = growth ? '성장 기록' : 'Memo';
     final page = CommonScaffold(
-      title: 'Memo',
-      bodyPadding: EdgeInsets.zero,
+      // 다른 보기를 선택하면 이전 목록의 스크롤 위치를 물려받지 않는다.
+      key: ValueKey(view),
+      title: title,
+      navigationTitle: MemoViewSelector(
+        title: title,
+        view: view,
+        sideWidth: _writeActionWidth,
+        onSelected: ref.read(memoViewProvider(plantId).notifier).select,
+      ),
+      bodyPadding: const EdgeInsets.only(
+        bottom: AppSizes.fabSize + AppSpacing.x16,
+      ),
       trailingWidth: _writeActionWidth,
       trailing: _buildWriteAction(context),
       floatingActionButton: FloatingActionButton(
@@ -178,44 +189,36 @@ class MemoListPage extends ConsumerWidget {
         shape: const CircleBorder(),
         child: const Icon(Icons.add, size: AppSizes.iconLarge),
       ),
-      child: Column(
-        children: [
-          MemoViewSelector(
-            view: view,
-            onSelected: ref.read(memoViewProvider(plantId).notifier).select,
-          ),
-          feed.when(
-            loading: () => const Center(
-              child: CircularProgressIndicator(semanticsLabel: '메모 목록 불러오는 중'),
-            ),
-            error: (_, _) => Center(
-              child: Column(
-                children: [
-                  const Text('메모를 불러오지 못했어요.'),
-                  TextButton(
-                    onPressed: () => ref.invalidate(memoFeedProvider(plantId)),
-                    child: const Text('다시 시도'),
-                  ),
-                ],
+      child: feed.when(
+        loading: () => const Center(
+          child: CircularProgressIndicator(semanticsLabel: '메모 목록 불러오는 중'),
+        ),
+        error: (_, _) => Center(
+          child: Column(
+            children: [
+              const Text('메모를 불러오지 못했어요.'),
+              TextButton(
+                onPressed: () => ref.invalidate(memoFeedProvider(plantId)),
+                child: const Text('다시 시도'),
               ),
-            ),
-            data: (memos) => memos.isEmpty
-                ? MemoEmptyView(growth: growth)
-                : MemoListContent(
-                    memos: memos,
-                    growth: growth,
-                    onOpenMenu: (memo, anchorContext) {
-                      if (deleting || !memo.mine) return;
-                      _showActionPopup(
-                        context: context,
-                        ref: ref,
-                        memo: memo,
-                        anchorContext: anchorContext,
-                      );
-                    },
-                  ),
+            ],
           ),
-        ],
+        ),
+        data: (memos) => memos.isEmpty
+            ? MemoEmptyView(growth: growth)
+            : MemoListContent(
+                memos: memos,
+                growth: growth,
+                onOpenMenu: (memo, anchorContext) {
+                  if (deleting || !memo.mine) return;
+                  _showActionPopup(
+                    context: context,
+                    ref: ref,
+                    memo: memo,
+                    anchorContext: anchorContext,
+                  );
+                },
+              ),
       ),
     );
     return CommonSubmissionGuard.blocking(

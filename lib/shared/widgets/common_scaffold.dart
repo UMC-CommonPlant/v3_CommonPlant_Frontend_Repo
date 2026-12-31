@@ -18,6 +18,7 @@ class CommonScaffold extends StatelessWidget {
     this.floatingActionButton,
     this.bodyPadding,
     this.navigationTitleStyle,
+    this.navigationTitle,
     this.showNavigationBar = true,
     this.showBackButton = true,
     this.onBackPressed,
@@ -32,6 +33,7 @@ class CommonScaffold extends StatelessWidget {
   final Widget? floatingActionButton;
   final EdgeInsetsGeometry? bodyPadding;
   final TextStyle? navigationTitleStyle;
+  final Widget? navigationTitle;
   final bool showNavigationBar;
   final bool showBackButton;
   final VoidCallback? onBackPressed;
@@ -54,6 +56,7 @@ class CommonScaffold extends StatelessWidget {
                 CommonNavigationBar(
                   title: title,
                   titleStyle: navigationTitleStyle,
+                  titleWidget: navigationTitle,
                   showBackButton: showBackButton,
                   onBackPressed: onBackPressed,
                   trailing: trailing ?? _actionsTrailing(actions),
@@ -126,6 +129,7 @@ class CommonNavigationBar extends StatelessWidget {
     super.key,
     required this.title,
     this.titleStyle,
+    this.titleWidget,
     this.backIcon,
     this.showBackButton = true,
     this.onBackPressed,
@@ -135,6 +139,7 @@ class CommonNavigationBar extends StatelessWidget {
 
   final String title;
   final TextStyle? titleStyle;
+  final Widget? titleWidget;
   final Widget? backIcon;
   final bool showBackButton;
   final VoidCallback? onBackPressed;
@@ -161,15 +166,19 @@ class CommonNavigationBar extends StatelessWidget {
                 )
               : null,
         ),
-        middle: Text(
-          title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style:
-              titleStyle ??
-              AppTextStyles.size16Bold.copyWith(color: AppColors.textStrong),
-        ),
+        middle:
+            titleWidget ??
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style:
+                  titleStyle ??
+                  AppTextStyles.size16Bold.copyWith(
+                    color: AppColors.textStrong,
+                  ),
+            ),
         trailing: Container(
           width: trailingWidth,
           constraints: const BoxConstraints(

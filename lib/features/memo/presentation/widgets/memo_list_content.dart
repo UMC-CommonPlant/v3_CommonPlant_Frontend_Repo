@@ -27,6 +27,9 @@ class MemoListContent extends StatelessWidget {
       child: Column(
         children: [
           for (final (index, memo) in memos.indexed) ...[
+            // 내 메모의 메뉴 터치 영역에는 아바타 위아래 8씩 이미 포함된다.
+            if (!growth && index == 0)
+              SizedBox(height: memo.mine ? AppSpacing.x8 : AppSpacing.x16),
             if (growth &&
                 (index == 0 || memos[index - 1].monthLabel != memo.monthLabel))
               Semantics(
