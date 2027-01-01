@@ -243,6 +243,19 @@ Golden 실패 시 `Flutter CI`는 `test/**/failures/`의 master, test, isolated 
 
 Integration test는 MVP 기본 PR 필수 게이트가 아닙니다. 백엔드 준비 여부에 따라 API 비사용 smoke와 remote API end-to-end를 분리합니다.
 
+### Android 물주기 알림 진입
+
+전경 알림의 실행 경로를 바꿀 때는 `fvm flutter test`의 채널 대역과 별도로 Android 계측 테스트를 실행합니다. 기존 Flutter `integration_test`가 제공하는 테스트 러너를 사용합니다. Firebase 설정 없이 전용 에뮬레이터에서 실행할 수 있습니다.
+
+```bash
+fvm flutter devices
+fvm flutter build apk --debug --dart-define=COMMONPLANT_USE_API=false
+cd android
+ANDROID_SERIAL="<테스트 에뮬레이터 ID>" ./gradlew :app:connectedDebugAndroidTest
+```
+
+`WateringNotificationIntentTest`는 Android에서 런처와 알림의 진입점, 작업 플래그와 알림별 목적지 데이터를 검사합니다. 실제 FCM 수신과 최근 앱 카드 수는 [실기기 검증 절차](work-history/android-watering-push-358.md#최근-앱-카드-중복-회귀-검증-428)에 따라 따로 확인합니다.
+
 ### TEST-02-A API 비사용 smoke
 
 첫 pilot인 `integration_test/app_smoke_test.dart`는 production `main()`으로 실제 앱을 시작하고 아래 계약을 확인합니다.
