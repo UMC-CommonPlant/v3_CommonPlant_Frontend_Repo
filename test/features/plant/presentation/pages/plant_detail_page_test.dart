@@ -33,91 +33,99 @@ import '../../../../helpers/text_layout.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
-  for (final deleteFirst in [true, false]) {
-    testWidgets(
-      deleteFirst
-          ? '[427] 삭제한 식물 알림을 다시 열어도 다른 식물의 메모 초안은 남는다'
-          : '메모 작성 중 다른 식물 알림에서 삭제해도 글과 사진을 유지한다',
-      (tester) async {
-        final repository = _DeletablePlantRepository(
-          const PlantDetail(id: '42', name: '필로덴드론', placeName: '거실 정원'),
-        );
-        final first = AppRoutePaths.plantDetailLocation('42', placeId: 'room');
-        final second = AppRoutePaths.plantDetailLocation('7');
-        final router = createAppRouter(
-          initialLocation: deleteFirst ? first : second,
-        );
-        addTearDown(router.dispose);
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              authenticatedUserDataSession,
-              useRemoteApiProvider.overrideWithValue(true),
-              plantRepositoryProvider.overrideWithValue(repository),
-              imageSelectionGatewayProvider.overrideWithValue(
-                FakeImageSelectionGateway(() async => testSelectedImage()),
-              ),
-              for (final id in ['7', '42'])
-                recentMemosProvider(id).overrideWith((ref) async => const []),
-              plantDetailViewProvider((
-                plantId: '7',
-                placeCode: null,
-              )).overrideWithValue(AsyncData(plantDetailFixture())),
-            ],
-            child: MaterialApp.router(routerConfig: router),
-          ),
-        );
+  for (final (title, deleteFirst, openDeletedMemo) in [
+    ('[427] 삭제한 식물 알림을 다시 열어도 다른 식물의 메모 초안은 남는다', true, false),
+    ('메모 작성 중 다른 식물 알림에서 삭제해도 글과 사진을 유지한다', false, false),
+    ('알림에서 삭제한 식물의 메모 폼만 닫고 다른 식물의 초안을 유지한다', false, true),
+  ]) {
+    testWidgets(title, (tester) async {
+      final repository = _DeletablePlantRepository(
+        const PlantDetail(id: '42', name: '필로덴드론', placeName: '거실 정원'),
+      );
+      final first = AppRoutePaths.plantDetailLocation('42', placeId: 'room');
+      final second = AppRoutePaths.plantDetailLocation('7');
+      final router = createAppRouter(
+        initialLocation: deleteFirst ? first : second,
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authenticatedUserDataSession,
+            useRemoteApiProvider.overrideWithValue(true),
+            plantRepositoryProvider.overrideWithValue(repository),
+            imageSelectionGatewayProvider.overrideWithValue(
+              FakeImageSelectionGateway(() async => testSelectedImage()),
+            ),
+            for (final id in ['7', '42'])
+              recentMemosProvider(id).overrideWith((ref) async => const []),
+            plantDetailViewProvider((
+              plantId: '7',
+              placeCode: null,
+            )).overrideWithValue(AsyncData(plantDetailFixture())),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> startDeletion() async {
+        await tester.tap(find.byTooltip('식물 상세 메뉴'));
         await tester.pumpAndSettle();
-        Future<void> startDeletion() async {
-          await tester.tap(find.byTooltip('식물 상세 메뉴'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('삭제하기'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('삭제'));
-          await tester.pump();
-          expect(repository.deleteCalls, 1);
-        }
+        await tester.tap(find.text('삭제하기'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('삭제'));
+        await tester.pump();
+        expect(repository.deleteCalls, 1);
+      }
 
-        if (deleteFirst) {
-          await startDeletion();
-          unawaited(router.push<void>(second));
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 400));
-          repository.barrier.complete();
-          await tester.pumpAndSettle();
-        }
-        expect(router.state.uri.path, second);
+      if (deleteFirst) {
+        await startDeletion();
+        unawaited(router.push<void>(second));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        repository.barrier.complete();
+        await tester.pumpAndSettle();
+      }
+      expect(router.state.uri.path, second);
+      await tester.ensureVisible(find.text('작성하기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('작성하기'));
+      await tester.pumpAndSettle();
+      final draft = AppRoutePaths.memoWriteLocation('7');
+      expect(router.state.uri.path, draft);
+      await tester.enterText(find.byType(TextField), '남겨 둘 초안');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('사진 추가'));
+      await tester.pumpAndSettle();
+      expect(find.text('남겨 둘 초안'), findsOneWidget);
+      expect(find.byTooltip('첨부 사진 삭제'), findsOneWidget);
+      unawaited(router.push<void>(first));
+      await tester.pumpAndSettle();
+      if (openDeletedMemo) {
         await tester.ensureVisible(find.text('작성하기'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('작성하기'));
         await tester.pumpAndSettle();
-        final draft = AppRoutePaths.memoWriteLocation('7');
-        expect(router.state.uri.path, draft);
-        await tester.enterText(find.byType(TextField), '남겨 둘 초안');
-        FocusManager.instance.primaryFocus?.unfocus();
-        await tester.pumpAndSettle();
-        await tester.tap(find.bySemanticsLabel('사진 추가'));
-        await tester.pumpAndSettle();
-        expect(find.text('남겨 둘 초안'), findsOneWidget);
-        expect(find.byTooltip('첨부 사진 삭제'), findsOneWidget);
+        expect(router.state.uri.path, AppRoutePaths.memoWriteLocation('42'));
         unawaited(router.push<void>(first));
         await tester.pumpAndSettle();
-        expect(router.state.uri.toString(), first);
-        if (deleteFirst) {
-          expect(find.text('식물 정보를 찾을 수 없어요'), findsOneWidget);
-          expect(find.byTooltip('식물 상세 메뉴'), findsNothing);
-          await tester.binding.handlePopRoute();
-        } else {
-          await startDeletion();
-          repository.barrier.complete();
-        }
-        await tester.pumpAndSettle();
-        expect(router.state.uri.path, draft);
-        expect(find.text('남겨 둘 초안'), findsOneWidget);
-        expect(find.byTooltip('첨부 사진 삭제'), findsOneWidget);
-        expect(repository.deleteCalls, 1);
-      },
-    );
+      }
+      expect(router.state.uri.toString(), first);
+      if (deleteFirst) {
+        expect(find.text('식물 정보를 찾을 수 없어요'), findsOneWidget);
+        expect(find.byTooltip('식물 상세 메뉴'), findsNothing);
+        await tester.binding.handlePopRoute();
+      } else {
+        await startDeletion();
+        repository.barrier.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, draft);
+      expect(find.text('남겨 둘 초안'), findsOneWidget);
+      expect(find.byTooltip('첨부 사진 삭제'), findsOneWidget);
+      expect(repository.deleteCalls, 1);
+    });
   }
 
   testWidgets('확대된 식물 상세 날짜는 항목별로 짝을 유지하고 화면 안에 표시된다', (tester) async {

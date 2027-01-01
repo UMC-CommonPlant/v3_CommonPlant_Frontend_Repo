@@ -115,21 +115,7 @@ class PlantDetailPage extends ConsumerWidget {
     }
 
     if (didDelete) {
-      // 다른 식물의 메모 작성 중 알림에서 삭제한 경우에는 그 상세만 닫는다.
-      final router = GoRouter.of(context);
-      final hasOtherMemo = router.routerDelegate.currentConfiguration.matches
-          .whereType<RouteMatch>()
-          .any(
-            (match) =>
-                match.route.name == AppRouteNames.memoWrite &&
-                match.matchedLocation !=
-                    AppRoutePaths.memoWriteLocation(plantId),
-          );
-      if (hasOtherMemo && router.canPop()) {
-        router.pop();
-      } else {
-        router.go(AppRoutePaths.home);
-      }
+      _closeDeletedPlant(GoRouter.of(context));
       return;
     }
 
@@ -140,6 +126,34 @@ class PlantDetailPage extends ConsumerWidget {
     }
 
     showCommonSnackBar(context, errorMessage);
+  }
+
+  void _closeDeletedPlant(GoRouter router) {
+    final pages = router.routerDelegate.currentConfiguration.matches
+        .whereType<RouteMatch>()
+        .toList();
+    final memo = AppRoutePaths.memoWriteLocation(plantId);
+    final hasOtherMemo = pages.any(
+      (page) =>
+          page.route.name == AppRouteNames.memoWrite &&
+          page.matchedLocation != memo,
+    );
+    if (!hasOtherMemo) {
+      router.go(AppRoutePaths.home);
+      return;
+    }
+
+    // 알림이 반복되어도 삭제된 식물의 연속된 화면만 닫고 다른 식물의 초안은 남긴다.
+    final deleted = {
+      AppRoutePaths.plantDetailLocation(plantId),
+      AppRoutePaths.plantEditLocation(plantId),
+      AppRoutePaths.memoListLocation(plantId),
+      memo,
+    };
+    for (final page in pages.reversed) {
+      if (!deleted.contains(page.matchedLocation) || !router.canPop()) break;
+      router.pop();
+    }
   }
 
   Widget _buildScaffold(
