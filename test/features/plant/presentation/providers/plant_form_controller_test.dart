@@ -23,6 +23,64 @@ import '../../../../helpers/image_selection.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
+  for (final watering in [true, false]) {
+    test('이전 화면의 늦은 조회가 새 편집 원본을 덮지 않는다 (물주기 실패 $watering)', () async {
+      final previous = Completer<void>();
+      final repository = _RecordingPlantRepository()..readBarrier = previous;
+      final container = ProviderContainer.test(
+        overrides: [
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          plantRepositoryProvider.overrideWithValue(repository),
+          wateringTodayProvider.overrideWithValue('2026-06-03'),
+        ],
+      );
+      final first = container.listen(_photoEdit, (_, _) {});
+      expect(first.read().loadStatus, PlantFormLoadStatus.loading);
+      first.close();
+      await container.pump();
+      repository.readBarrier = null;
+      repository.editInfo = const PlantEditInfo(
+        name: '몬테',
+        imageKey: 'new.png',
+        lastWateredDate: '2026-06-01',
+      );
+      final barrier = Completer<void>();
+      Future<String?>? pending;
+      if (watering) {
+        repository.writeBarrier = barrier;
+        pending = container
+            .read(
+              placePlantWateringControllerProvider((
+                placeId: 'place-1',
+                plantId: 'plant-1',
+              )).notifier,
+            )
+            .recordWatering(displayedImageUrl: null);
+        await container.pump();
+        expect(repository.updatedImageKeys.single, 'new.png');
+      }
+      final next = container.listen(_photoEdit, (_, _) {});
+      addTearDown(next.close);
+      previous.complete();
+      await container.pump();
+      if (pending != null) {
+        expect(next.read().canSubmit, isFalse);
+        barrier.completeError(StateError('물주기 실패'));
+        await pending;
+        repository.writeBarrier = null;
+      }
+      await container.read(remotePlantEditInfoProvider('plant-1').future);
+      await container.pump();
+      final editor = container.read(_photoEdit.notifier);
+      editor.updateName('이름만 수정');
+      expect(await editor.submit(), isNotNull);
+      expect(repository.images.last, isNull);
+      expect(repository.updatedImageKeys.last, 'new.png');
+      expect(repository.latestUpdateLastWateredDate, '2026-06-01');
+    });
+  }
+
   for (final fail in [true, false]) {
     for (final oldKey in [null, 'previous.png']) {
       test(
@@ -812,6 +870,7 @@ class _RecordingPlantRepository extends Fake implements PlantRepository {
 
   PlantEditInfo editInfo;
   final bool failFirstUpdate;
+  Completer<void>? readBarrier;
   Completer<void>? writeBarrier;
   final List<String?> updatedImageKeys = [];
   final images = <MultipartFile?>[];
@@ -828,7 +887,9 @@ class _RecordingPlantRepository extends Fake implements PlantRepository {
 
   @override
   Future<PlantEditInfo> fetchPlantEditInfo({required String plantId}) async {
-    return editInfo;
+    final snapshot = editInfo;
+    if (readBarrier case final barrier?) await barrier.future;
+    return snapshot;
   }
 
   @override

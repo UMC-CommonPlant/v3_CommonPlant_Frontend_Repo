@@ -100,13 +100,10 @@ class PlantFormController extends Notifier<PlantFormState> {
         if (placeId == null || placeId.isEmpty) {
           return PlantFormState.missingPlace(plantId: plantId);
         }
-        // 대기로 첫 빌드를 마치기 전에 이전 편집 원본을 버린다.
-        // 물주기가 실패하면 성공 경로의 사진·날짜 갱신이 실행되지 않는다.
+        // 닫힌 폼의 조회가 아직 진행 중이어도 새 폼의 원본으로 쓰지 않는다.
+        // 물주기 실패 시 별도 갱신이 없으므로 대기 전에 무효화한다.
         if (ref.isFirstBuild) {
-          final source = remotePlantEditInfoProvider(plantId);
-          if (ref.exists(source) && !ref.read(source).isLoading) {
-            ref.invalidate(source);
-          }
+          ref.invalidate(remotePlantEditInfoProvider(plantId));
         }
         final watering = placePlantWateringControllerProvider((
           placeId: placeId,
