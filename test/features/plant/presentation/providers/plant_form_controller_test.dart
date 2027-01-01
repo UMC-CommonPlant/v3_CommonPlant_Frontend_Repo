@@ -23,6 +23,92 @@ import '../../../../helpers/image_selection.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
+  for (final fail in [true, false]) {
+    for (final oldKey in [null, 'previous.png']) {
+      test(
+        '[427] 물주기 ${fail ? "실패" : "성공"} 뒤 이름만 저장해도 사진과 날짜를 유지한다 ($oldKey)',
+        () async {
+          final repository = _RecordingPlantRepository(
+            editInfo: PlantEditInfo(
+              name: '몬테',
+              imageKey: oldKey,
+              lastWateredDate: '2026-05-25',
+            ),
+          );
+          final container = ProviderContainer.test(
+            overrides: [
+              authenticatedUserDataSession,
+              useRemoteApiProvider.overrideWithValue(true),
+              plantRepositoryProvider.overrideWithValue(repository),
+              imageSelectionGatewayProvider.overrideWithValue(
+                FakeImageSelectionGateway(() async => testSelectedImage()),
+              ),
+              wateringTodayProvider.overrideWithValue('2026-06-03'),
+            ],
+          );
+          final first = container.listen(_photoEdit, (_, _) {});
+          await container.read(remotePlantEditInfoProvider('plant-1').future);
+          await container.pump();
+          final editor = container.read(_photoEdit.notifier);
+          await editor.selectImage();
+          editor.updateLastWateredDate(DateTime(2026, 6, 1));
+          expect(await editor.submit(willClose: () => true), isNotNull);
+          expect(repository.images.last, isNotNull);
+          expect(repository.latestUpdateLastWateredDate, '2026-06-01');
+          first.close();
+          await container.pump();
+
+          PlantEditInfo saved(String date) => PlantEditInfo(
+            name: '몬테',
+            imageKey: 'uploaded.png',
+            imageUrl: 'https://example.com/uploaded.png',
+            lastWateredDate: date,
+          );
+          repository.editInfo = saved('2026-06-01');
+          final watering = placePlantWateringControllerProvider((
+            placeId: 'place-1',
+            plantId: 'plant-1',
+          ));
+          final barrier = Completer<void>();
+          repository.writeBarrier = barrier;
+          final water = container
+              .read(watering.notifier)
+              .recordWatering(
+                displayedImageUrl: 'https://example.com/uploaded.png',
+              );
+          await container.pump();
+          expect(repository.updatedImageKeys.last, 'uploaded.png');
+          final form = container.listen(_photoEdit, (_, _) {});
+          addTearDown(form.close);
+          expect(form.read().loadStatus, PlantFormLoadStatus.loading);
+          if (fail) {
+            barrier.completeError(StateError('물주기 실패'));
+          } else {
+            repository.editInfo = saved('2026-06-03');
+            barrier.complete();
+          }
+          await water;
+          repository.writeBarrier = null;
+          await container.pump();
+          await container.read(remotePlantEditInfoProvider('plant-1').future);
+          await container.pump();
+          expect(form.read().loadStatus, PlantFormLoadStatus.ready);
+          final second = container.read(_photoEdit.notifier);
+          second.updateName('이름만 변경');
+          expect(await second.submit(willClose: () => true), isNotNull);
+          expect(repository.images.last, isNull);
+          expect(
+            (
+              repository.updatedImageKeys.last,
+              repository.latestUpdateLastWateredDate,
+            ),
+            ('uploaded.png', fail ? '2026-06-01' : '2026-06-03'),
+          );
+        },
+      );
+    }
+  }
+
   for (final edit in [false, true]) {
     test('사진만 변경한 식물 ${edit ? '수정' : '등록'}에 multipart 파일을 전달한다', () async {
       final repository = _RecordingPlantRepository(

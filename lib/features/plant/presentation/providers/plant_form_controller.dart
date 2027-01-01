@@ -100,20 +100,20 @@ class PlantFormController extends Notifier<PlantFormState> {
         if (placeId == null || placeId.isEmpty) {
           return PlantFormState.missingPlace(plantId: plantId);
         }
-        // 물주기 성공 시 편집 정보를 다시 읽으므로 같은 식물의 초안은 그 뒤에 연다.
+        // 대기로 첫 빌드를 마치기 전에 이전 편집 원본을 버린다.
+        // 물주기가 실패하면 성공 경로의 사진·날짜 갱신이 실행되지 않는다.
+        if (ref.isFirstBuild) {
+          final source = remotePlantEditInfoProvider(plantId);
+          if (ref.exists(source) && !ref.read(source).isLoading) {
+            ref.invalidate(source);
+          }
+        }
         final watering = placePlantWateringControllerProvider((
           placeId: placeId,
           plantId: plantId,
         ));
         if (ref.watch(watering.select((state) => state.isSaving))) {
           return PlantFormState.loadingEdit(plantId: plantId, placeId: placeId);
-        }
-        // 새 초안만 다시 조회한다. 다른 멤버가 사진이나 물주기를 바꿨을 수 있다.
-        if (ref.isFirstBuild) {
-          final source = remotePlantEditInfoProvider(plantId);
-          if (ref.exists(source) && !ref.read(source).isLoading) {
-            ref.invalidate(source);
-          }
         }
       }
 
