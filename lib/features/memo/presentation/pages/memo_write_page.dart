@@ -24,27 +24,43 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-class MemoWritePage extends ConsumerWidget {
+class MemoWritePage extends ConsumerStatefulWidget {
   const MemoWritePage({super.key, required this.plantId, this.memoId});
 
   final String plantId;
   final String? memoId;
-  MemoTarget get _target => (plantId: plantId, memoId: memoId);
 
-  Future<void> _submit(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<MemoWritePage> createState() => _MemoWritePageState();
+}
+
+class _MemoWritePageState extends ConsumerState<MemoWritePage> {
+  MemoTarget get _target => (plantId: widget.plantId, memoId: widget.memoId);
+
+  @override
+  void initState() {
+    super.initState();
+    // 제출한 페이지가 교체되어도 저장 이후 새로 열린 폼은 이전 완료와 분리한다.
+    final provider = memoWriteControllerProvider(_target);
+    final initial = ref.read(provider);
+    if (initial.submitStatus != MemoWriteSubmitStatus.success) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(initial, ref.read(provider))) {
+        ref.read(provider.notifier).reopenAfterSave();
+      }
+    });
+  }
+
+  Future<void> _submit() async {
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final provider = memoWriteControllerProvider(_target);
     final submission = SubmissionRoute(ref);
     final didSubmit = await ref.read(provider.notifier).submit();
     if (!didSubmit) return;
-    final returned = await submission.canPresent(
-      // 중첩된 폼도 완료된 메모에서 새 글을 시작할 수 있다. 미저장 초안은 유지한다.
-      includeNestedForms: true,
-      onReopen: () => ref.read(provider.notifier).reopenAfterSave(),
-    );
+    final returned = await submission.canPresent();
     // 새 초안이 기존 성공 상태를 대체해도 저장을 마친 원래 폼은 닫는다.
     if (returned &&
-        context.mounted &&
+        mounted &&
         ref.read(provider).submitStatus != MemoWriteSubmitStatus.success) {
       _leave(context);
     }
@@ -54,11 +70,11 @@ class MemoWritePage extends ConsumerWidget {
     if (context.canPop()) {
       context.pop();
     } else {
-      context.go(AppRoutePaths.memoListLocation(plantId));
+      context.go(AppRoutePaths.memoListLocation(widget.plantId));
     }
   }
 
-  Future<void> _requestExit(BuildContext context, WidgetRef ref) async {
+  Future<void> _requestExit() async {
     if (ModalRoute.isCurrentOf(context) == false) return;
     final state = ref.read(memoWriteControllerProvider(_target));
     if (state.isSubmitting || state.isPicking) return;
@@ -88,7 +104,7 @@ class MemoWritePage extends ConsumerWidget {
       ),
     );
     if (discard == true &&
-        context.mounted &&
+        mounted &&
         identical(session, ref.read(userDataSessionProvider)) &&
         ModalRoute.isCurrentOf(context) == true) {
       // 아래에 같은 대상의 완료된 폼이 남아 있어도 폐기한 글과 첨부를 지운다.
@@ -98,7 +114,7 @@ class MemoWritePage extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final provider = memoWriteControllerProvider(_target);
     final callbacks = SessionCallbacks(ref);
     final state = ref.watch(provider);
@@ -123,7 +139,7 @@ class MemoWritePage extends ConsumerWidget {
       });
     }
 
-    final title = memoId == null ? '메모 작성' : '메모 수정';
+    final title = widget.memoId == null ? '메모 작성' : '메모 수정';
     if (state.isLoading) {
       return CommonScaffold(
         title: title,
@@ -149,7 +165,7 @@ class MemoWritePage extends ConsumerWidget {
       canPop:
           !state.isSubmitting && !state.isPicking && !state.hasUnsavedChanges,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && callbacks.isCurrent) _requestExit(context, ref);
+        if (!didPop && callbacks.isCurrent) _requestExit();
       },
       child: Scaffold(
         backgroundColor: AppColors.white,
@@ -157,9 +173,7 @@ class MemoWritePage extends ConsumerWidget {
           child: CommonButton(
             label: '완료',
             isLoading: state.isSubmitting,
-            onPressed: state.canSubmit
-                ? callbacks.action(() => _submit(context, ref))
-                : null,
+            onPressed: state.canSubmit ? callbacks.action(_submit) : null,
           ),
         ),
         body: SafeArea(
@@ -171,9 +185,7 @@ class MemoWritePage extends ConsumerWidget {
                 CommonNavigationBar(
                   title: title,
                   showBackButton: !state.isSubmitting,
-                  onBackPressed: callbacks.action(
-                    () => _requestExit(context, ref),
-                  ),
+                  onBackPressed: callbacks.action(_requestExit),
                   titleStyle: AppTextStyles.size18Medium.copyWith(
                     color: AppColors.textStrong,
                     fontWeight: FontWeight.w700,

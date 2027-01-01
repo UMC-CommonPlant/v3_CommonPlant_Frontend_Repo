@@ -170,9 +170,12 @@ void main() {
       final replaced =
           flow == _MemoFlow.replace ||
           flow == _MemoFlow.reopenReplaced ||
+          flow == _MemoFlow.replacedThenCovered ||
           flow == _MemoFlow.replacedFailure;
       final fails = flow == _MemoFlow.failure || failedReopen;
-      final coveredTwice = flow == _MemoFlow.coveredTwice;
+      final coveredTwice =
+          flow == _MemoFlow.coveredTwice ||
+          flow == _MemoFlow.replacedThenCovered;
       final reopened =
           flow == _MemoFlow.reopenReplaced ||
           flow == _MemoFlow.reopenCovered ||
@@ -359,6 +362,7 @@ void main() {
 }
 
 enum _MemoFlow {
+  replacedThenCovered('기존 메모 폼을 교체하고 다음 폼도 가려진 뒤 새 기록을 작성할 수 있다'),
   coveredTwice('첫 메모가 저장될 때 두 번째 작성 폼이 가려져도 새 기록을 작성할 수 있다'),
   coveredFailure('[427] 같은 메모를 겹쳐 열었을 때 실패를 현재 폼에서 알리고 다시 저장할 수 있다'),
   replacedFailure('[427] 같은 메모를 교체 후 다시 열었을 때 실패를 현재 폼에서 알리고 다시 저장할 수 있다'),

@@ -48,11 +48,7 @@ class SubmissionRoute {
   }
 
   /// 이미 열린 초안과 입력을 공유하는 중첩 폼은 기본적으로 다시 읽지 않는다.
-  Future<bool> canPresent({
-    String? allowedPath,
-    VoidCallback? onReopen,
-    bool includeNestedForms = false,
-  }) async {
+  Future<bool> canPresent({String? allowedPath, VoidCallback? onReopen}) async {
     if (!isActive) return false;
     final route = _route;
     final page = _page;
@@ -79,8 +75,7 @@ class SubmissionRoute {
           !visited.add(next.pageKey)) {
         return;
       }
-      if (includeNestedForms ||
-          !_reopenedPages(router, page).any((key) => key != next.pageKey)) {
+      if (!_reopenedPages(router, page).any((key) => key != next.pageKey)) {
         onReopen();
       }
     }
