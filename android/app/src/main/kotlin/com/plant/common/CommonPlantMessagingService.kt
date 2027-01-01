@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -23,6 +24,19 @@ fun createWateringNotificationChannel(context: Context) {
     context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
 }
 
+internal fun wateringNotificationIntent(context: Context, data: Map<String, String>): Intent =
+    // 알림으로 처음 열어도 홈에서 뒤로갈 때 런처와 같은 작업을 유지한다.
+    Intent.makeMainActivity(ComponentName(context, MainActivity::class.java)).apply {
+        addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP,
+        )
+        putExtra("type", data["type"])
+        putExtra("plantId", data["plantId"])
+        putExtra("placeCode", data["placeCode"])
+    }
+
 class CommonPlantMessagingService : FirebaseMessagingService() {
     override fun onRegistered(installationId: String) {
         if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
@@ -37,16 +51,10 @@ class CommonPlantMessagingService : FirebaseMessagingService() {
 
         createWateringNotificationChannel(this)
         val notificationId = message.messageId?.hashCode() ?: SystemClock.elapsedRealtime().hashCode()
-        val openApp = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra("type", message.data["type"])
-            putExtra("plantId", message.data["plantId"])
-            putExtra("placeCode", message.data["placeCode"])
-        }
         val openNotification = PendingIntent.getActivity(
             this,
             notificationId,
-            openApp,
+            wateringNotificationIntent(this, message.data),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         @Suppress("DEPRECATION")
