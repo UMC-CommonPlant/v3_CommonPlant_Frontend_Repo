@@ -513,7 +513,7 @@ void main() {
 
       final controller = container.read(userAccountControllerProvider.notifier);
       final pending = controller.deleteAccount();
-      await Future<void>.delayed(Duration.zero);
+      await repository.verificationStarted.future;
       expect(repository.requests, ['delete', 'get']);
       expect(await controller.deleteAccount(), isFalse);
 
@@ -540,6 +540,143 @@ void main() {
         isTrue,
       );
     });
+  }
+
+  for (final (deleted, switched) in [
+    (true, false),
+    (false, false),
+    (true, true),
+  ]) {
+    test(
+      '탈퇴 확인 GET 중 화면 종료 후 동일 세션의 U101만 반영한다 (삭제 $deleted, 계정 변경 $switched)',
+      () async {
+        final verification = Completer<void>();
+        final repository = _RecordingUserRepository(
+          deleteError: const ApiException(
+            message: '응답 유실',
+            kind: ApiFailureKind.timeout,
+          ),
+          verification: verification,
+        );
+        final store = _MemoryAuthTokenStore();
+        final delays = <Duration>[];
+        final container = _container(
+          store,
+          repository,
+          retryDelays: delays,
+          cleanupSocialSession: () async {},
+        );
+        addTearDown(container.dispose);
+        await container.read(authSessionControllerProvider.future);
+        final screen = container.listen(
+          userAccountControllerProvider,
+          (_, _) {},
+        );
+        final result = container
+            .read(userAccountControllerProvider.notifier)
+            .deleteAccount();
+        await repository.verificationStarted.future;
+        expect(repository.requests, ['delete', 'get']);
+        screen.close();
+        await container.pump();
+        if (switched) {
+          await store.saveTokens(
+            accessToken: 'access-B',
+            refreshToken: 'refresh-B',
+          );
+          container.read(userDataSessionProvider.notifier).start();
+        }
+        final tokensBeforeResponse = (store.accessToken, store.refreshToken);
+        if (deleted) {
+          verification.completeError(
+            const ApiException(message: '없음', statusCode: 404, code: 'U101'),
+          );
+        } else {
+          verification.complete();
+        }
+        final shouldLogOut = deleted && !switched;
+        expect(await result, shouldLogOut);
+        await container.pump();
+        expect(repository.requests, ['delete', 'get']);
+        expect(delays, [const Duration(milliseconds: 500)]);
+        expect(store.clearCalls, shouldLogOut ? 1 : 0);
+        expect((
+          store.accessToken,
+          store.refreshToken,
+        ), shouldLogOut ? (null, null) : tokensBeforeResponse);
+        expect(container.read(userDataSessionProvider).isActive, !shouldLogOut);
+        expect(
+          container
+              .read(authSessionControllerProvider)
+              .requireValue
+              .isAuthenticated,
+          !shouldLogOut,
+        );
+        expect(container.exists(userAccountControllerProvider), isFalse);
+      },
+    );
+  }
+
+  for (final (status, switched) in [(503, false), (503, true), (403, false)]) {
+    test(
+      '화면 종료 뒤 도착한 DELETE 오류는 같은 계정의 미확정 결과만 재조회한다 ($status, 계정 변경 $switched)',
+      () async {
+        final response = Completer<void>();
+        final repository = _RecordingUserRepository(
+          deleteResponse: response,
+          deleteError: ApiException(message: '삭제 실패', statusCode: status),
+          fetchError: const ApiException(
+            message: '없음',
+            statusCode: 404,
+            code: 'U101',
+          ),
+        );
+        final store = _MemoryAuthTokenStore();
+        final places = _WithdrawalPlaceRepository();
+        final delays = <Duration>[];
+        final container = _container(
+          store,
+          repository,
+          places: places,
+          retryDelays: delays,
+          cleanupSocialSession: () async {},
+        );
+        addTearDown(container.dispose);
+        await container.read(authSessionControllerProvider.future);
+        final screen = container.listen(
+          userAccountControllerProvider,
+          (_, _) {},
+        );
+        final first = container
+            .read(userAccountControllerProvider.notifier)
+            .deleteAccount();
+        await repository.deleteStarted.future;
+        screen.close();
+        await container.pump();
+        response.complete();
+        expect(await first, isFalse);
+        await container.pump();
+        expect(container.exists(userAccountControllerProvider), isFalse);
+        expect(repository.requests, ['delete']);
+        expect(delays, isEmpty);
+        expect(store.clearCalls, 0);
+
+        if (switched) container.read(userDataSessionProvider.notifier).start();
+        repository.deleteError = null;
+        container.listen(userAccountControllerProvider, (_, _) {});
+        expect(
+          await container
+              .read(userAccountControllerProvider.notifier)
+              .deleteAccount(),
+          isTrue,
+        );
+        final needsCheck = status == 503 && !switched;
+        expect(repository.requests, ['delete', needsCheck ? 'get' : 'delete']);
+        expect(places.leaveCalls, needsCheck ? 1 : 2);
+        expect(store.clearCalls, 1);
+        expect(container.read(userDataSessionProvider).isActive, isFalse);
+      },
+    );
   }
 
   test('알림 설정은 화면 세션의 로컬 상태로 전환한다', () {
@@ -594,11 +731,12 @@ class _RecordingUserRepository extends Fake implements UserRepository {
     this.verification,
   });
 
-  final Object? deleteError;
+  Object? deleteError;
   final Completer<void>? deleteResponse;
   final deleteStarted = Completer<void>();
   final Object? fetchError;
   final Completer<void>? verification;
+  final verificationStarted = Completer<void>();
   final requests = <String>[];
 
   @override
@@ -612,6 +750,7 @@ class _RecordingUserRepository extends Fake implements UserRepository {
   @override
   Future<void> verifyActiveAccount() async {
     requests.add('get');
+    if (!verificationStarted.isCompleted) verificationStarted.complete();
     if (fetchError case final error?) throw error;
     await verification?.future;
   }

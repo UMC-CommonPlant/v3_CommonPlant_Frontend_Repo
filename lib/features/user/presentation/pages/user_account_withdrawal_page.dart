@@ -134,10 +134,20 @@ class _UserAccountWithdrawalPageState
       return;
     }
     final isRetry = identical(_submittedFor, session);
+    final page = ModalRoute.of(context);
+    // 알림 push 직후 첫 프레임에는 ModalRoute가 아직 탈퇴 화면을 가리킨다.
+    final router = GoRouter.maybeOf(context);
+    final pageKey = router?.state.pageKey;
     setState(() => _submittedFor = session);
     final succeeded = await ref
         .read(userAccountControllerProvider.notifier)
-        .deleteAccount(isRetry: isRetry);
+        .deleteAccount(
+          isRetry: isRetry,
+          isPageCurrent: () =>
+              mounted &&
+              page?.isCurrent != false &&
+              router?.state.pageKey == pageKey,
+        );
     if (!succeeded || !mounted) return;
     // 탈퇴 성공 시에도 세션이 바뀐다. 그사이 시작된 다른 로그인은 유지한다.
     final auth = ref.read(authSessionControllerProvider).asData?.value;
