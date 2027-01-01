@@ -87,6 +87,33 @@ void main() {
     });
   }
 
+  testWidgets('탈퇴 버튼을 누른 채 알림이 열리면 손을 떼도 삭제 요청을 시작하지 않는다', (tester) async {
+    final server = _DelayedWithdrawalServer(_leave, [
+      _response(_success),
+      _response(_success),
+    ])..barrier.complete();
+    final container = await _submitWithdrawal(tester, server, submit: false);
+    final router = container.read(appRouterProvider);
+    await _tap(tester, '회원탈퇴');
+    await _tap(tester, '유의사항을 모두 확인하였습니다.');
+    final button = find.text('계정 삭제하기');
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(tester.getCenter(button));
+    final detail = AppRoutePaths.plantDetailLocation('42');
+    unawaited(router.push<void>(detail));
+    expect(router.state.uri.path, detail);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(server.requests, isEmpty);
+    expect(server.tokens.clearCalls, 0);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await _tap(tester, '계정 삭제하기');
+    expect(server.requests, [_leave, _delete]);
+    _expectSignedOut(container, server);
+  });
+
   testWidgets('장소 정리 응답과 같은 프레임에 알림을 열면 추가 삭제를 보내지 않는다', (tester) async {
     final server = _DelayedWithdrawalServer(_leave, [
       _response(_success),
