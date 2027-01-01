@@ -271,6 +271,7 @@ void main() {
     bool replaced = false,
     bool editDuringSave = false,
     bool coveredAgain = false,
+    bool openThirdForm = false,
   }) {
     testWidgets(title, (tester) async {
       configureTestViewport(tester, TestViewports.reference);
@@ -412,8 +413,17 @@ void main() {
         await tester.pump();
         unawaited(router.push<void>(detail));
         await tester.pumpAndSettle();
+        if (openThirdForm) {
+          await tester.tap(find.text('같은 식물 다시 수정'));
+          await tester.pumpAndSettle();
+          expect(router.state.uri.toString(), edit);
+          expect(await tester.binding.handlePopRoute(), isTrue);
+          await tester.pumpAndSettle();
+          expect(router.state.uri.toString(), detail);
+        }
         expect(await tester.binding.handlePopRoute(), isTrue);
         await tester.pumpAndSettle();
+        expect(repository.updateCalls, 1);
         expect(repository.editReads, 2);
         expect(find.text('버릴 이름'), findsOneWidget);
         expect(find.text('선택 취소'), findsOneWidget);
@@ -452,6 +462,11 @@ void main() {
     });
   }
 
+  testReopenedEdit(
+    '[427] 알림에서 식물 수정을 한 번 더 열었다가 돌아오면 기존 초안과 사진을 유지한다',
+    discard: true,
+    openThirdForm: true,
+  );
   testReopenedEdit('사진 저장 중 알림으로 연 같은 식물을 다시 수정하면 서버의 새 사진을 유지한다');
   testReopenedEdit(
     '알림 상세에서 식물 수정을 취소하고 다시 열면 이름만 저장할 때 폐기한 사진을 보내지 않는다',

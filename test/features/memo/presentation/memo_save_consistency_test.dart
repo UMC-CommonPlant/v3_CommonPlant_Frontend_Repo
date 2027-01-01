@@ -165,11 +165,19 @@ void main() {
 
   for (final flow in _MemoFlow.values) {
     testWidgets(flow.description, (tester) async {
+      final failedReopen =
+          flow == _MemoFlow.coveredFailure || flow == _MemoFlow.replacedFailure;
       final replaced =
-          flow == _MemoFlow.replace || flow == _MemoFlow.reopenReplaced;
-      final fails = flow == _MemoFlow.failure;
+          flow == _MemoFlow.replace ||
+          flow == _MemoFlow.reopenReplaced ||
+          flow == _MemoFlow.replacedFailure;
+      final fails = flow == _MemoFlow.failure || failedReopen;
+      final coveredTwice = flow == _MemoFlow.coveredTwice;
       final reopened =
-          flow == _MemoFlow.reopenReplaced || flow == _MemoFlow.reopenCovered;
+          flow == _MemoFlow.reopenReplaced ||
+          flow == _MemoFlow.reopenCovered ||
+          coveredTwice ||
+          failedReopen;
       final writeAgain = flow == _MemoFlow.nextDraft;
       final source = _MemoSource()..writeBarrier = Completer<void>();
       final router = createAppRouter(
@@ -199,6 +207,10 @@ void main() {
       await tester.enterText(find.byType(TextField), '새 기록');
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
+      if (failedReopen) {
+        await tester.tap(find.bySemanticsLabel('사진 추가'));
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.widgetWithText(FilledButton, '완료'));
       await tester.pump();
       expect(source.writes, 1);
@@ -218,12 +230,47 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
         expect(find.byType(TextField), findsOneWidget);
       }
+      if (coveredTwice) {
+        unawaited(router.push<void>(detail));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+      }
       if (fails) {
         source.writeBarrier!.completeError(StateError('저장 실패'));
       } else {
         source.writeBarrier!.complete();
       }
       await tester.pumpAndSettle();
+      if (failedReopen) {
+        expect(router.state.uri.path, AppRoutePaths.memoWriteLocation(_plant));
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          '새 기록',
+        );
+        expect(source.writes, 1);
+        expect(find.byTooltip('첨부 사진 삭제'), findsOneWidget);
+        expect(find.text(memoWriteSubmitFailureMessage), findsOneWidget);
+        ScaffoldMessenger.of(
+          tester.element(find.byType(TextField)),
+        ).removeCurrentSnackBar();
+        unawaited(router.push<void>(detail));
+        await tester.pumpAndSettle();
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(find.byType(SnackBar), findsNothing);
+        source.writeBarrier = null;
+        await tester.tap(find.widgetWithText(FilledButton, '완료'));
+        await tester.pumpAndSettle();
+        expect(source.writes, 2);
+        expect(source.uploads, [
+          testSelectedImage().bytes,
+          testSelectedImage().bytes,
+        ]);
+        expect(router.state.uri.path, detail);
+        expect(find.text('새 기록'), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+        return;
+      }
       expect(router.state.uri.path, detail);
       expect(source.writes, 1);
       expect(find.byType(SnackBar), findsNothing);
@@ -232,7 +279,7 @@ void main() {
         find.text('아직 작성된 메모가 없어요'),
         fails ? findsOneWidget : findsNothing,
       );
-      if (writeAgain) {
+      if (writeAgain || coveredTwice) {
         source.writeBarrier = null;
         await tester.ensureVisible(find.text('작성하기'));
         await tester.pumpAndSettle();
@@ -252,6 +299,7 @@ void main() {
         expect(find.text('새 기록'), findsOneWidget);
         expect(find.byType(SnackBar), findsNothing);
         expect(source.writes, 2);
+        if (coveredTwice) return;
         await tester.ensureVisible(find.text('작성하기'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('작성하기'));
@@ -311,6 +359,9 @@ void main() {
 }
 
 enum _MemoFlow {
+  coveredTwice('첫 메모가 저장될 때 두 번째 작성 폼이 가려져도 새 기록을 작성할 수 있다'),
+  coveredFailure('[427] 같은 메모를 겹쳐 열었을 때 실패를 현재 폼에서 알리고 다시 저장할 수 있다'),
+  replacedFailure('[427] 같은 메모를 교체 후 다시 열었을 때 실패를 현재 폼에서 알리고 다시 저장할 수 있다'),
   cover('저장 중 알림으로 연 상세를 유지하고 미리보기를 갱신한다'),
   replace('저장 중 작성 폼을 교체해도 현재 상세를 유지하고 미리보기를 갱신한다'),
   failure('다른 화면에서 저장이 실패해도 그 화면에 오류를 표시하지 않고 돌아오면 다시 저장할 수 있다'),

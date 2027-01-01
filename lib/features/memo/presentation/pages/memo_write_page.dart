@@ -36,23 +36,17 @@ class MemoWritePage extends ConsumerWidget {
     final provider = memoWriteControllerProvider(_target);
     final submission = SubmissionRoute(ref);
     final didSubmit = await ref.read(provider.notifier).submit();
-    if (didSubmit) {
-      final returned = await submission.canPresent(
-        onReopen: () => ref.read(provider.notifier).reopenAfterSave(),
-      );
-      // 새 초안이 기존 성공 상태를 대체해도 저장을 마친 원래 폼은 닫는다.
-      if (returned &&
-          context.mounted &&
-          ref.read(provider).submitStatus != MemoWriteSubmitStatus.success) {
-        _leave(context);
-      }
-      return;
-    }
-    if (!await submission.canPresent() || !context.mounted) return;
-
-    final errorMessage = ref.read(provider).errorMessage;
-    if (errorMessage != null) {
-      showCommonSnackBar(context, errorMessage);
+    if (!didSubmit) return;
+    final returned = await submission.canPresent(
+      // 중첩된 폼도 완료된 메모에서 새 글을 시작할 수 있다. 미저장 초안은 유지한다.
+      includeNestedForms: true,
+      onReopen: () => ref.read(provider.notifier).reopenAfterSave(),
+    );
+    // 새 초안이 기존 성공 상태를 대체해도 저장을 마친 원래 폼은 닫는다.
+    if (returned &&
+        context.mounted &&
+        ref.read(provider).submitStatus != MemoWriteSubmitStatus.success) {
+      _leave(context);
     }
   }
 
@@ -110,14 +104,21 @@ class MemoWritePage extends ConsumerWidget {
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
 
-    // 저장 중 같은 작성 화면을 다시 열 수도 있어 현재 폼이 성공을 관찰하고 닫는다.
-    if (state.submitStatus == MemoWriteSubmitStatus.success &&
+    // 제출한 화면이 교체되어도 같은 초안을 보여 주는 현재 폼에서 결과를 처리한다.
+    final errorMessage = state.errorMessage;
+    if ((state.submitStatus == MemoWriteSubmitStatus.success ||
+            errorMessage != null) &&
         ModalRoute.isCurrentOf(context) == true) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted &&
             ModalRoute.isCurrentOf(context) == true &&
             identical(state, ref.read(provider))) {
-          _leave(context);
+          if (errorMessage == null) {
+            _leave(context);
+          } else {
+            controller.acknowledgeSubmitError();
+            showCommonSnackBar(context, errorMessage);
+          }
         }
       });
     }

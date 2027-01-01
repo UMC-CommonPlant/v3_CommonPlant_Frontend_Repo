@@ -47,8 +47,12 @@ class SubmissionRoute {
         _reopenedPages(router, page).isEmpty;
   }
 
-  /// [onReopen]은 저장 완료 후 같은 경로를 새로 열 때 한 번씩 실행한다.
-  Future<bool> canPresent({String? allowedPath, VoidCallback? onReopen}) async {
+  /// 이미 열린 초안과 입력을 공유하는 중첩 폼은 기본적으로 다시 읽지 않는다.
+  Future<bool> canPresent({
+    String? allowedPath,
+    VoidCallback? onReopen,
+    bool includeNestedForms = false,
+  }) async {
     if (!isActive) return false;
     final route = _route;
     final page = _page;
@@ -70,9 +74,13 @@ class SubmissionRoute {
     void refreshReopenedPage() {
       if (onReopen == null || !isActive) return;
       final next = router.state;
-      if (next.pageKey != page.pageKey &&
-          next.uri == page.uri &&
-          visited.add(next.pageKey)) {
+      if (next.pageKey == page.pageKey ||
+          next.uri != page.uri ||
+          !visited.add(next.pageKey)) {
+        return;
+      }
+      if (includeNestedForms ||
+          !_reopenedPages(router, page).any((key) => key != next.pageKey)) {
         onReopen();
       }
     }
