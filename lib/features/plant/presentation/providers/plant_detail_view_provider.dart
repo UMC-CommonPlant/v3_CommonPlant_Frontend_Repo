@@ -8,6 +8,7 @@ import 'package:commonplant_frontend/features/plant/plant_detail_lookup.dart';
 import 'package:commonplant_frontend/features/plant/presentation/fixtures/plant_detail_fixture.dart';
 import 'package:commonplant_frontend/features/plant/presentation/mappers/plant_detail_view_mapper.dart';
 import 'package:commonplant_frontend/features/plant/presentation/models/plant_detail_view_data.dart';
+import 'package:commonplant_frontend/features/plant/presentation/providers/plant_delete_controller.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_detail_remote_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_list_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_place_code_provider.dart';
@@ -22,6 +23,13 @@ final plantDetailViewProvider = Provider.autoDispose
     ) {
       if (!ref.watch(useRemoteApiProvider)) {
         return AsyncData(ref.watch(plantLocalDetailViewProvider(request)));
+      }
+      if (ref.watch(
+        closingDeletedPlantIdsProvider.select(
+          (ids) => ids.contains(request.plantId),
+        ),
+      )) {
+        return const AsyncData(null);
       }
 
       final state = ref

@@ -109,18 +109,27 @@ class PlantDetailPage extends ConsumerWidget {
           detailClosed: ModalRoute.of(context)?.completed,
         );
 
-    // 같은 식물을 가리키는 알림 상세도 삭제 완료 후에는 작업할 수 없다.
-    final canPresent = await submission.canPresent(
-      allowedPath: didDelete
-          ? AppRoutePaths.plantDetailLocation(plantId)
-          : null,
-    );
-    if (!canPresent || !context.mounted) {
+    // 같은 식물 알림이어도 그 아래에 다른 화면의 초안이 있을 수 있다.
+    if (!await submission.canPresent() || !context.mounted) {
       return;
     }
 
     if (didDelete) {
-      context.go(AppRoutePaths.home);
+      // 다른 식물의 메모 작성 중 알림에서 삭제한 경우에는 그 상세만 닫는다.
+      final router = GoRouter.of(context);
+      final hasOtherMemo = router.routerDelegate.currentConfiguration.matches
+          .whereType<RouteMatch>()
+          .any(
+            (match) =>
+                match.route.name == AppRouteNames.memoWrite &&
+                match.matchedLocation !=
+                    AppRoutePaths.memoWriteLocation(plantId),
+          );
+      if (hasOtherMemo && router.canPop()) {
+        router.pop();
+      } else {
+        router.go(AppRoutePaths.home);
+      }
       return;
     }
 
