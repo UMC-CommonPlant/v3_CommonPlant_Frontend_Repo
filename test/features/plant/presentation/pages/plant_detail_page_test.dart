@@ -32,7 +32,7 @@ import '../../../../helpers/test_viewport.dart';
 import '../../../../helpers/text_layout.dart';
 import '../../../../helpers/user_data_session.dart';
 
-void main() {
+void registerDeleteDuringMemoTests() {
   for (final (title, deleteFirst, openDeletedMemo) in [
     ('[427] 삭제한 식물 알림을 다시 열어도 다른 식물의 메모 초안은 남는다', true, false),
     ('메모 작성 중 다른 식물 알림에서 삭제해도 글과 사진을 유지한다', false, false),
@@ -127,6 +127,10 @@ void main() {
       expect(repository.deleteCalls, 1);
     });
   }
+}
+
+void main() {
+  registerDeleteDuringMemoTests();
 
   testWidgets('확대된 식물 상세 날짜는 항목별로 짝을 유지하고 화면 안에 표시된다', (tester) async {
     await configureTextLayout(tester, scale: 2);

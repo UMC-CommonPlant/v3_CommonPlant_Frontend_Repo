@@ -163,6 +163,10 @@ void main() {
     expect(source.writes, 3);
   });
 
+  registerMemoNavigationTests();
+}
+
+void registerMemoNavigationTests() {
   for (final flow in _MemoFlow.values) {
     testWidgets(flow.description, (tester) async {
       final failedReopen =

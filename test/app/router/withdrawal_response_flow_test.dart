@@ -24,7 +24,7 @@ const _success = '{"success":true,"status":200,"result":null}';
 const _active =
     '{"success":true,"status":200,"result":{"id":"active-user","name":"사용자"}}';
 
-void main() {
+void registerWithdrawalInterruptionTests() {
   for (final (label, delayed, covered, transient) in [
     ('장소 정리가 끝난 뒤', _leave, true, false),
     ('계정 삭제에 HTML이 반환될 때', _delete, true, false),
@@ -210,6 +210,10 @@ void main() {
     expect(server.requests, [_leave, _delete, _get, _get, _delete]);
     _expectSignedOut(container, server);
   });
+}
+
+void main() {
+  registerWithdrawalInterruptionTests();
 
   for (final (label, body) in [
     ('실패 플래그', '{"success":false}'),

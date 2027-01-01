@@ -23,7 +23,7 @@ import '../../../../helpers/test_viewport.dart';
 import '../../../../helpers/text_layout.dart';
 import '../../../../helpers/user_data_session.dart';
 
-void main() {
+void registerProfileReentryTests() {
   for (final (savedAgain, pickPhoto) in [
     (false, false),
     (true, false),
@@ -165,6 +165,10 @@ void main() {
       },
     );
   }
+}
+
+void main() {
+  registerProfileReentryTests();
 
   for (final (viewport, scale, error, message) in [
     for (final size in [

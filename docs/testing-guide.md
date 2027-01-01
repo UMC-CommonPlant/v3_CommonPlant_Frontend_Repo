@@ -330,6 +330,19 @@ fvm flutter test integration_test/session_regression_test.dart \
 
 탈퇴 재시도 간격은 호스트의 가상 시간으로 경계 직전과 직후를 확인합니다. Android에서는 한 프레임이 지나도 계정 확인과 다음 삭제 요청이 끝나지 않을 수 있습니다. 테스트가 주입한 재시도 대기가 시작되면 요청 순서와 버튼 상태를 검사합니다. 대기를 해제한 뒤 다음 삭제 요청이 기록될 때까지 프레임을 진행하고 정확한 횟수를 확인합니다. 각 단계는 5초 안에 조건을 충족하지 못하면 요청 이력과 대기 간격을 출력하며 실패합니다.
 
+### Android 폼·알림 진입 회귀 검사
+
+`integration_test/form_regression_test.dart`는 [#435의 여섯 가지 회귀](work-history/frontend-quality-426.md#병합-전-리뷰-후속-435)와 관련 경계를 호스트와 같은 테스트 본문으로 검사합니다. 전용 Android 테스트 기기 또는 에뮬레이터를 사용합니다. Flutter가 테스트 앱을 설치하고 실행 후 제거하므로 기존 사용 앱과 패키지가 겹치지 않는지 먼저 확인합니다. Firebase 설정이나 계정은 필요하지 않습니다.
+
+```bash
+fvm flutter test integration_test/form_regression_test.dart \
+  -d <android-device-id> \
+  --dart-define=COMMONPLANT_USE_API=false \
+  --dart-define=COMMONPLANT_API_BASE_URL=http://127.0.0.1:1/api/v1
+```
+
+최초 재현 15건만 실행할 때는 위 명령에 `--plain-name '[427]'`을 추가합니다. 식물 편집과 물주기, 탈퇴 재시도, 프로필 저장, 삭제 후 메모 유지, 중첩 폼과 메모 실패를 확인합니다. 원격 동작의 요청·응답은 HTTP 또는 Repository 대역으로 제어하고 사진은 합성 파일을 사용합니다. 알림은 앱의 라우터에 해당 경로를 추가합니다. 실제 FCM 수신·탭과 서버 저장은 별도로 확인합니다. 세션 통합 검사와 겹치는 탈퇴 사례는 합산하지 않습니다.
+
 ### TEST-02-B remote API end-to-end
 
 remote API의 상세 준비 조건은 [Remote integration test 준비 계약](remote-integration-test-readiness.md)에서 관리합니다. dev API URL은 준비됐지만 아래 단계는 서로 다른 검증으로 취급합니다.

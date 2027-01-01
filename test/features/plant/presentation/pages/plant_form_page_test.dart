@@ -265,6 +265,11 @@ void main() {
     );
   }
 
+  registerReopenedPlantEditTests();
+  _registerPlantSubmissionTests();
+}
+
+void registerReopenedPlantEditTests() {
   void testReopenedEdit(
     String title, {
     bool discard = false,
@@ -274,7 +279,12 @@ void main() {
     bool openThirdForm = false,
   }) {
     testWidgets(title, (tester) async {
-      configureTestViewport(tester, TestViewports.reference);
+      // Android 키보드의 물리 픽셀 여백도 기기의 배율로 환산한다.
+      configureTestViewport(
+        tester,
+        TestViewports.reference,
+        devicePixelRatio: tester.view.devicePixelRatio,
+      );
       final repository = _PendingPlantRepository();
       if (editDuringSave) {
         repository.editInfo = const PlantEditInfo(
@@ -323,7 +333,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('선택 취소'), findsOneWidget);
       await tester.enterText(find.byType(TextField).first, '첫 저장');
-      await tester.pump();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
       final submit = find.widgetWithText(FilledButton, '완료');
       await tester.tap(submit);
       await tester.pump();
@@ -445,8 +456,9 @@ void main() {
 
       if (!editDuringSave) {
         await tester.enterText(find.byType(TextField).first, '이름만 변경');
-        await tester.pump();
       }
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
       expect(repository.updateCalls, 1);
       expect(find.text('이름만 변경'), findsOneWidget);
       await tester.tap(submit);
@@ -490,7 +502,9 @@ void main() {
     editDuringSave: true,
     coveredAgain: true,
   );
+}
 
+void _registerPlantSubmissionTests() {
   for (final (result, fails, retries) in [
     ('성공하면 홈으로 돌아가 목록을 한 번 갱신한다', false, false),
     ('실패하면 초안을 유지하고 갱신 없이 취소할 수 있다', true, false),

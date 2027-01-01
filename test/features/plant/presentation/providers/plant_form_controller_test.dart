@@ -22,7 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../../../helpers/image_selection.dart';
 import '../../../../helpers/user_data_session.dart';
 
-void main() {
+void registerWateringEditTests() {
   for (final watering in [true, false]) {
     test('이전 화면의 늦은 조회가 새 편집 원본을 덮지 않는다 (물주기 실패 $watering)', () async {
       final previous = Completer<void>();
@@ -166,6 +166,10 @@ void main() {
       );
     }
   }
+}
+
+void main() {
+  registerWateringEditTests();
 
   for (final edit in [false, true]) {
     test('사진만 변경한 식물 ${edit ? '수정' : '등록'}에 multipart 파일을 전달한다', () async {
