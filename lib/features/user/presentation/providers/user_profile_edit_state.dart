@@ -3,18 +3,11 @@ import 'package:commonplant_frontend/features/user/domain/entities/user_profile.
 import 'package:commonplant_frontend/shared/forms/form_submit_state.dart';
 import 'package:commonplant_frontend/shared/forms/profile_nickname.dart';
 
+/// 화면마다 한 번 생성한다. 같은 사용자라도 별도로 연 편집은 초안을 공유하지 않는다.
 class UserProfileEditArgs {
   const UserProfileEditArgs({required this.user});
 
   final UserProfile user;
-
-  @override
-  bool operator ==(Object other) {
-    return other is UserProfileEditArgs && other.user == user;
-  }
-
-  @override
-  int get hashCode => user.hashCode;
 }
 
 class UserProfileEditState {

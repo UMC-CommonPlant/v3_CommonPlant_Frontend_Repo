@@ -1,5 +1,6 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/app/router/submission_route.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
@@ -27,7 +28,10 @@ class UserProfileEditPage extends ConsumerWidget {
     final currentUser = ref.watch(currentUserProvider).unwrapPrevious();
 
     return currentUser.when(
-      data: (user) => _UserProfileEditForm(user: user),
+      data: (user) => _UserProfileEditForm(
+        key: ValueKey((ref.watch(userDataSessionProvider), user.id)),
+        user: user,
+      ),
       error: (error, stackTrace) => CommonScaffold(
         title: '회원 정보 수정',
         navigationTitleStyle: AppTextStyles.size18Medium.copyWith(
@@ -48,20 +52,33 @@ class UserProfileEditPage extends ConsumerWidget {
   }
 }
 
-class _UserProfileEditForm extends ConsumerWidget {
-  const _UserProfileEditForm({required this.user});
+class _UserProfileEditForm extends ConsumerStatefulWidget {
+  const _UserProfileEditForm({super.key, required this.user});
 
   final UserProfile user;
 
-  UserProfileEditArgs get _args => UserProfileEditArgs(user: user);
+  @override
+  ConsumerState<_UserProfileEditForm> createState() =>
+      _UserProfileEditFormState();
+}
+
+class _UserProfileEditFormState extends ConsumerState<_UserProfileEditForm> {
+  late final _args = UserProfileEditArgs(user: widget.user);
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final user = widget.user;
     final callbacks = SessionCallbacks(ref);
     final formState = ref.watch(userProfileEditControllerProvider(_args));
     final controller = ref.read(
       userProfileEditControllerProvider(_args).notifier,
     );
+    ref.listen(currentUserProvider, (_, next) {
+      final saved = next.unwrapPrevious().asData?.value;
+      if (saved != null && callbacks.isCurrent) {
+        controller.syncSavedProfile(saved);
+      }
+    });
 
     final page = Scaffold(
       backgroundColor: AppColors.canvas,

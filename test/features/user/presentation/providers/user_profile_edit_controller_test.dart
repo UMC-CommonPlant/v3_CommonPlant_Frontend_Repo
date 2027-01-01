@@ -315,6 +315,48 @@ void main() {
     );
   }
 
+  test('재진입한 폼의 저장 실패는 앞선 프로필 저장 성공을 무효화하지 않는다', () async {
+    final first = Completer<void>();
+    final second = Completer<void>();
+    final repository = _RecordingUserRepository(initialUser: initialUser)
+      ..writeBarrier = first;
+    final container = ProviderContainer.test(
+      overrides: [
+        authenticatedUserDataSession,
+        useRemoteApiProvider.overrideWithValue(true),
+        userRepositoryProvider.overrideWithValue(repository),
+      ],
+    );
+    final profile = container.listen(currentUserProvider, (_, _) {});
+    final original = await container.read(currentUserProvider.future);
+    final previous = userProfileEditControllerProvider(args);
+    final oldForm = container.listen(previous, (_, _) {});
+    final oldController = container.read(previous.notifier);
+    oldController.updateName('첫번째');
+    final pending = oldController.submit();
+    oldForm.close();
+    await container.pump();
+
+    final next = userProfileEditControllerProvider(
+      UserProfileEditArgs(user: original),
+    );
+    final newForm = container.listen(next, (_, _) {});
+    final controller = container.read(next.notifier);
+    controller.updateName('두번째');
+    repository.writeBarrier = second;
+    final retry = controller.submit();
+    expect(repository.updateCalls, 2);
+    second.completeError(StateError('두번째 저장 실패'));
+    expect(await retry, isFalse);
+
+    first.complete();
+    expect(await pending, isTrue);
+    expect(profile.read().requireValue.name, '첫번째');
+    expect(newForm.read().currentName, '두번째');
+    expect(newForm.read().submitState.hasError, isTrue);
+    expect(newForm.read().canSubmit, isTrue);
+  });
+
   for (final (reopen, readFails) in [
     (true, false),
     (true, true),
