@@ -1,0 +1,18 @@
+# 식물 정렬·필터 목록 전환
+
+[모션 개선 #429](https://github.com/UMC-CommonPlant/v3_CommonPlant_Frontend_Repo/issues/429)의 [5단계 #436](https://github.com/UMC-CommonPlant/v3_CommonPlant_Frontend_Repo/issues/436)입니다. 기준은 `develop`의 `59dcc06`입니다.
+
+## 구현과 검증 계획
+
+1. 시트에서 임시 조건으로 예상 결과 수를 계산합니다. 적용할 때만 같은 계정의 목록과 선택 조건이 바뀝니다.
+2. 식물 ID에 따라 남은 카드를 이동하고 출입하는 행과 조건은 여백을 포함해 접고 펼칩니다. 저장 성공 후 연속 탭이 다음 식물에 전달되지 않게 합니다.
+3. 네 가지 정렬, 취소·초기화·개별 해제, 0건·빈 장소, 실패와 재조회, 연속 탭, 작은 폭과 확대 글자를 확인합니다.
+
+모션 축소 시 최종 상태를 바로 표시합니다. 전환이 요청·응답이나 화면 이동을 지연시키지 않는지 위젯 테스트로 확인합니다. 각 구현에 회귀 테스트를 포함하고 FVM 포맷·분석·전체 테스트 후 기기 검증 범위를 기록합니다.
+
+참고한 Transitions.dev 예시는 [Table sort reorder](https://transitions.dev/detail.html?t=table-sort-reorder) · [List row enter and exit](https://transitions.dev/detail.html?t=list-row-enter-and-exit) · [Chip add and remove](https://transitions.dev/detail.html?t=chip-add-and-remove) · [커뮤니티 필터 예시](https://transitions.dev/studio.html?id=c5e2RsHyTnv)입니다.
+
+## 작업 이력
+
+| 커밋 | 변경 범위 | 검증 |
+| --- | --- | --- |
