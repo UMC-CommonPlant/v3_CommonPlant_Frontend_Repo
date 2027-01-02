@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_client.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
+import 'package:commonplant_frontend/features/friend/data/dtos/friend_requests.dart';
+import 'package:commonplant_frontend/features/friend/data/repositories/friend_repository.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:commonplant_frontend/features/memo/memo_repository_provider.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_write_controller.dart';
@@ -143,13 +145,136 @@ void main() {
 
     server.expectKeys('/friends/request', [0, 0, 1, 2, 3]);
   });
+
+  test('장소 등록은 200 본문의 실패 상태를 거부하고 같은 사진과 키로 재시도한다', () async {
+    final form = placeFormControllerProvider(null);
+    container.listen(form, (_, _) {});
+    final controller = container.read(form.notifier)
+      ..updateName('온실')
+      ..updateAddress('서울');
+    await controller.selectImage();
+
+    expect(await controller.submit(), isNull);
+    server
+      ..loseResponse = false
+      ..postResponse = '{"success":true,"status":503,"result":"P1"}';
+    expect(await controller.submit(), isNull);
+    expect(container.read(form).submitState.hasError, isTrue);
+
+    server.postResponse = null;
+    expect((await controller.submit())?.placeCode, 'P1');
+    expect((await controller.submit())?.placeCode, 'P2');
+    server.expectKeys('/place/create', [0, 0, 0, 1]);
+    expect(server.photos, [true, true, true, true]);
+  });
+
+  test('식물 등록은 실패 표시 뒤에도 사진과 키를 유지하고 성공 후 새 키를 쓴다', () async {
+    final form = plantFormControllerProvider(
+      const PlantFormArgs(initialPlantName: '나무'),
+    );
+    container.listen(form, (_, _) {});
+    await container.read(plantRegistrationPlaceProvider.future);
+    await container.pump();
+    final controller = container.read(form.notifier);
+    await controller.selectImage();
+
+    expect(await controller.submit(), isNull);
+    server
+      ..loseResponse = false
+      ..postResponse = '{"isSuccess":false}';
+    expect(await controller.submit(), isNull);
+    expect(container.read(form).submitState.hasError, isTrue);
+
+    server.postResponse = null;
+    expect(await controller.submit(), isNotNull);
+    expect(await controller.submit(), isNotNull);
+    server.expectKeys('/plants', [0, 0, 0, 1]);
+    expect(server.photos, [true, true, true, true]);
+  });
+
+  test('메모 저장은 HTML 응답에 초안과 사진을 유지하고 같은 키로 다시 보낸다', () async {
+    final form = memoWriteControllerProvider((plantId: '7', memoId: null));
+    container.listen(form, (_, _) {});
+    final controller = container.read(form.notifier)..updateContent('새순');
+    await controller.selectPhoto();
+
+    expect(await controller.submit(), isFalse);
+    server
+      ..loseResponse = false
+      ..postResponse = '  <html>Bad Gateway</html>';
+    expect(await controller.submit(), isFalse);
+    expect(container.read(form).content, '새순');
+    expect(container.read(form).errorMessage, isNotEmpty);
+
+    controller.acknowledgeSubmitError();
+    server.postResponse = null;
+    expect(await controller.submit(), isTrue);
+    controller.reopenAfterSave();
+    await container.pump();
+    final next = container.read(form.notifier)..updateContent('새순');
+    await next.selectPhoto();
+    expect(await next.submit(), isTrue);
+    server.expectKeys('/memo/7', [0, 0, 0, 1]);
+    expect(server.photos, [true, true, true, true]);
+  });
+
+  test('친구 초대는 실패 응답의 사유를 알리고 성공 후에만 키를 교체한다', () async {
+    final form = placeFriendRequestControllerProvider;
+    container.listen(form, (_, _) {});
+    Future<bool> invite() => container
+        .read(form.notifier)
+        .submit(
+          placeCode: 'P1',
+          friends: const [PlaceFriendProfile(id: 'u1', name: '가')],
+        );
+
+    expect(await invite(), isFalse);
+    server
+      ..loseResponse = false
+      ..postResponse = '{"success":false,"code":"F202"}';
+    expect(await invite(), isFalse);
+    expect(container.read(form).errorMessage, '이미 이 장소에 참여 중인 친구를 제외해 주세요.');
+
+    server.postResponse = null;
+    expect(await invite(), isTrue);
+    expect(await invite(), isTrue);
+    server.expectKeys('/friends/request', [0, 0, 0, 1]);
+  });
+
+  test('친구 초대 뒤 수락·거절·삭제에 생성 키를 전달하지 않는다', () async {
+    final form = placeFriendRequestControllerProvider;
+    container.listen(form, (_, _) {});
+    server.loseResponse = false;
+    final sent = await container
+        .read(form.notifier)
+        .submit(
+          placeCode: 'P1',
+          friends: const [PlaceFriendProfile(id: 'u1', name: '가')],
+        );
+    expect(sent, isTrue);
+
+    final repository = container.read(friendRepositoryProvider);
+    await repository.acceptRequest(const FriendDecisionRequest(friendId: 1));
+    await repository.declineRequest(const FriendDecisionRequest(friendId: 2));
+    await repository.deleteRequest(const FriendDecisionRequest(friendId: 3));
+
+    expect(server.paths, [
+      '/friends/request',
+      '/friends/accept',
+      '/friends/decline',
+    ]);
+    expect(server.keys, [isNotEmpty, isNull, isNull]);
+    expect(server.otherMethods, ['DELETE']);
+    expect(server.otherKeys, [isNull]);
+  });
 }
 
 class _Adapter implements HttpClientAdapter {
   bool loseResponse = true;
+  String? postResponse;
   final paths = <String>[];
-  final places = <String, String>{};
-  final keys = <String>[];
+  final places = <String?, String>{};
+  final keys = <String?>[];
   final photos = <bool>[];
   final otherMethods = <String>[];
   final otherKeys = <Object?>[];
@@ -174,7 +299,7 @@ class _Adapter implements HttpClientAdapter {
     var result = '';
     if (options.method == 'POST') {
       paths.add(options.path);
-      keys.add(key?.toString() ?? '');
+      keys.add(key?.toString());
       photos.add(body.contains(latin1.decode(testSelectedImage().bytes)));
       if (options.path == '/place/create') {
         result = places.putIfAbsent(keys.last, () => 'P${places.length + 1}');
@@ -184,6 +309,9 @@ class _Adapter implements HttpClientAdapter {
           requestOptions: options,
           type: DioExceptionType.receiveTimeout,
         );
+      }
+      if (postResponse case final response?) {
+        return ResponseBody.fromString(response, 200);
       }
     } else {
       otherMethods.add(options.method);

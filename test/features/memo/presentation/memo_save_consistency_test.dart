@@ -269,6 +269,8 @@ void registerMemoNavigationTests() {
         await tester.tap(find.widgetWithText(FilledButton, '완료'));
         await tester.pumpAndSettle();
         expect(source.writes, 2);
+        expect(source.keys.first, isNotEmpty);
+        expect(source.keys.last, source.keys.first);
         expect(source.uploads, [
           testSelectedImage().bytes,
           testSelectedImage().bytes,
@@ -306,6 +308,8 @@ void registerMemoNavigationTests() {
         expect(find.text('새 기록'), findsOneWidget);
         expect(find.byType(SnackBar), findsNothing);
         expect(source.writes, 2);
+        expect(source.keys, everyElement(isNotEmpty));
+        expect(source.keys.last, isNot(source.keys.first));
         if (coveredTwice) return;
         await tester.ensureVisible(find.text('작성하기'));
         await tester.pumpAndSettle();
@@ -437,6 +441,7 @@ Future<void> _add(
 
 class _MemoSource extends Fake implements MemoRemoteDataSource {
   final _items = <Map<String, Object?>>[];
+  final keys = <String?>[];
   final uploads = <List<int>>[];
   bool failUpload = false;
   Completer<void>? readBarrier;
@@ -472,6 +477,7 @@ class _MemoSource extends Fake implements MemoRemoteDataSource {
     MultipartFile? image,
   }) async {
     writes++;
+    keys.add(idempotencyKey);
     if (image != null) {
       uploads.add(await image.finalize().expand((bytes) => bytes).toList());
       if (failUpload) throw StateError('업로드 실패');
