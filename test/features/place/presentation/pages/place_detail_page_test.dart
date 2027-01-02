@@ -378,6 +378,10 @@ void main() {
     await tester.tap(button);
     await tester.pump();
     repository.pendingSave.completeError(StateError('저장 실패'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text('오늘 물줌 0/1'), findsOneWidget);
+    expect(find.text('1'), findsNothing);
     await tester.pumpAndSettle();
     expect(find.text('오늘 물줌 0/1'), findsOneWidget);
     expect(tester.widget<CommonWateringButton>(button).onPressed, isNotNull);
@@ -419,6 +423,40 @@ void main() {
     expect(repository.fetchCalls, 2);
     expect(find.text('2026.11.29'), findsOneWidget);
     expect(buttons, findsOneWidget);
+  });
+
+  testWidgets('원격 저장 후 재조회로 목록이 사라져도 확정된 집계만 한 번 전환한다', (tester) async {
+    final repository = _WateringPlaceRepository()
+      ..pendingReload = Completer<void>();
+    await tester.pumpWidget(_wateringApp(repository));
+    await tester.pumpAndSettle();
+    final button = find.byType(CommonWateringButton);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+    expect(find.text('오늘 물줌 0/1'), findsOneWidget);
+    expect(find.text('1'), findsNothing);
+    repository.pendingSave.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(repository.fetchCalls, 2);
+    expect(find.text('장소 정보를 불러오고 있어요'), findsOneWidget);
+    expect(find.textContaining('오늘 물줌 '), findsNothing);
+
+    repository.pendingReload!.complete();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.bySemanticsLabel('전체 식물 1개 중 오늘 물준 식물 1개'), findsOneWidget);
+    expect(find.bySemanticsLabel('전체 식물 1개 중 오늘 물준 식물 0개'), findsNothing);
+    expect(find.text('0'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(find.text('오늘 물줌 1/1'), findsOneWidget);
+    expect(find.text('0'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(repository.saveCalls, 1);
   });
 
   testWidgets('remote 식물 목록이 비어 있으면 empty 안내를 표시한다', (tester) async {
@@ -740,6 +778,7 @@ Widget _wateringApp(_WateringPlaceRepository repository) => ProviderScope(
 class _WateringPlaceRepository extends Fake
     implements PlaceRepository, PlantRepository {
   final pendingSave = Completer<void>();
+  Completer<void>? pendingReload;
   int editCalls = 0;
   int saveCalls = 0;
   final additionalPlants = <PlacePlant>[];
@@ -756,6 +795,7 @@ class _WateringPlaceRepository extends Fake
   @override
   Future<PlaceDetail> fetchPlaceDetail(String code) async {
     fetchCalls++;
+    if (fetchCalls > 1 && pendingReload != null) await pendingReload!.future;
 
     return PlaceDetail(
       code: code,

@@ -5,6 +5,7 @@ import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_options_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_plant_options_sheet.dart';
+import 'package:commonplant_frontend/features/place/presentation/widgets/place_watering_summary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -50,26 +51,10 @@ class PlacePlantControls extends ConsumerWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: AppSpacing.x8,
               children: [
-                Text.rich(
-                  TextSpan(
-                    text: '오늘 물줌 ',
-                    style: AppTextStyles.size14Medium.copyWith(
-                      color: AppColors.textStrong,
-                    ),
-                    children: [
-                      TextSpan(
-                        text: '$watered',
-                        style: AppTextStyles.size14Bold.copyWith(
-                          color: AppColors.brandStrong,
-                        ),
-                      ),
-                      TextSpan(
-                        text: '/$total',
-                        style: AppTextStyles.size14Medium,
-                      ),
-                    ],
-                  ),
-                  semanticsLabel: '전체 식물 $total개 중 오늘 물준 식물 $watered개',
+                PlaceWateringSummary(
+                  placeId: placeId,
+                  watered: watered,
+                  total: total,
                 ),
                 if (total > 0 && hasOptions)
                   Wrap(
