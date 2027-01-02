@@ -71,7 +71,7 @@ void main() {
       _list(() => DateTime(2026, 12, 31), const [PlacePlant(id: 'a')]),
     );
     await _openSheet(tester);
-    final button = find.widgetWithText(CommonButton, '적용');
+    final button = find.widgetWithText(CommonButton, '1개 보기');
     expect(
       tester.getBottomLeft(button).dy,
       TestViewports.reference.height - 48 - 16,
@@ -94,10 +94,12 @@ void main() {
     final cards = find.byType(CommonPlacePlantCard);
     final top = tester.getTopLeft(cards.first).dy;
     await _openSheet(tester);
+    expect(find.text('3개 보기'), findsOneWidget);
     await tester.tap(find.text('애칭 가나다순'));
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(find.text('2개 보기'), findsOneWidget);
     expect(cards, findsNWidgets(3));
     await tester.tap(find.byTooltip('닫기'));
     await tester.pumpAndSettle();
@@ -119,6 +121,7 @@ void main() {
     await tester.tap(find.text('초기화'));
     await tester.pumpAndSettle();
     expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(find.text('3개 보기'), findsOneWidget);
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();
     expect(cards, findsNWidgets(2));
@@ -146,11 +149,13 @@ void main() {
       listen: false,
     );
     await _openSheet(tester);
-    scope.read(userDataSessionProvider.notifier).start();
-    await tester.pumpAndSettle();
     await tester.tap(find.text('물주기 기록 없음'));
     await tester.pumpAndSettle();
-    await _apply(tester);
+    expect(find.text('1개 보기'), findsOneWidget);
+    scope.read(userDataSessionProvider.notifier).start();
+    await tester.pumpAndSettle();
+    expect(find.text('1개 보기'), findsNothing);
+    expect(find.text('정렬 및 필터'), findsNothing);
     expect(find.byType(CommonPlacePlantCard), findsNWidgets(2));
     expect(find.text('기록 없음 1개'), findsNothing);
   });
@@ -164,7 +169,7 @@ void main() {
       ]),
     );
     await _openSheet(tester);
-    for (final label in ['정렬 및 필터', '초기화', '적용', '물주기 오래된순']) {
+    for (final label in ['정렬 및 필터', '초기화', '2개 보기', '물주기 오래된순']) {
       expectFullText(tester, find.text(label));
     }
     await tester.tap(find.text('물주기 오래된순'));
@@ -328,7 +333,7 @@ Future<void> _openSheet(WidgetTester tester) async {
 }
 
 Future<void> _apply(WidgetTester tester) async {
-  await tester.tap(find.text('적용'));
+  await tester.tap(find.byKey(const ValueKey('plant-options-apply')));
   await tester.pumpAndSettle();
   expect(find.text('정렬 및 필터'), findsNothing);
 }

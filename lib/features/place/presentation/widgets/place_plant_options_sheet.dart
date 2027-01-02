@@ -1,8 +1,10 @@
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_radius.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_list_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_options_controller.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 Future<PlacePlantOptions?> showPlacePlantOptionsSheet(
   BuildContext context,
-  String placeId,
+  PlacePlantSource source,
 ) {
   return showModalBottomSheet<PlacePlantOptions>(
     context: context,
@@ -23,20 +25,38 @@ Future<PlacePlantOptions?> showPlacePlantOptionsSheet(
     ),
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (context) => _PlacePlantOptionsSheet(placeId: placeId),
+    builder: (context) => _PlacePlantOptionsSheet(source: source),
   );
 }
 
 class _PlacePlantOptionsSheet extends ConsumerWidget {
-  const _PlacePlantOptionsSheet({required this.placeId});
+  const _PlacePlantOptionsSheet({required this.source});
 
-  final String placeId;
+  final PlacePlantSource source;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final provider = placePlantDraftProvider(placeId);
+    final route = ModalRoute.of(context);
+    ref.listen(userDataSessionProvider, (_, _) {
+      if (route?.isCurrent == true) Navigator.of(context).pop();
+    });
+    final provider = placePlantDraftProvider(source.placeId);
     final draft = ref.watch(provider);
     final controller = ref.read(provider.notifier);
+    final overview = ref.watch(placePlantOverviewProvider(source));
+    final count = draft.resultCount(overview.rows);
+    final reset = CommonButton.neutral(
+      label: '초기화',
+      horizontalPadding: AppSpacing.x4,
+      backgroundColor: AppColors.surfaceAlt,
+      onPressed: controller.reset,
+    );
+    final apply = CommonButton(
+      key: const ValueKey('plant-options-apply'),
+      label: '$count개 보기',
+      horizontalPadding: AppSpacing.x4,
+      onPressed: () => Navigator.of(context).pop(draft),
+    );
     final largeText =
         MediaQuery.textScalerOf(
           context,
@@ -100,27 +120,18 @@ class _PlacePlantOptionsSheet extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.x16),
-          Row(
-            children: [
-              Expanded(
-                flex: largeText ? 2 : 1,
-                child: CommonButton.neutral(
-                  label: '초기화',
-                  horizontalPadding: AppSpacing.x4,
-                  backgroundColor: AppColors.surfaceAlt,
-                  onPressed: controller.reset,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.x8),
-              Expanded(
-                flex: 2,
-                child: CommonButton(
-                  label: '적용',
-                  onPressed: () => Navigator.of(context).pop(draft),
-                ),
-              ),
-            ],
-          ),
+          if (largeText) ...[
+            reset,
+            const SizedBox(height: AppSpacing.x8),
+            apply,
+          ] else
+            Row(
+              children: [
+                Expanded(child: reset),
+                const SizedBox(width: AppSpacing.x8),
+                Expanded(flex: 2, child: apply),
+              ],
+            ),
         ],
       ),
     );

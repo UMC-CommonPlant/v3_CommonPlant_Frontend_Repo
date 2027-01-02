@@ -30,9 +30,8 @@ class PlacePlantList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final overview = ref.watch(
-      placePlantOverviewProvider((placeId: placeId, plants: plants)),
-    );
+    final source = (placeId: placeId, plants: plants);
+    final overview = ref.watch(placePlantOverviewProvider(source));
     final optionsProvider = placePlantOptionsProvider(placeId);
     final options = ref.watch(optionsProvider);
     final controller = ref.read(optionsProvider.notifier);
@@ -47,7 +46,7 @@ class PlacePlantList extends ConsumerWidget {
       child: Column(
         children: [
           PlacePlantControls(
-            placeId: placeId,
+            source: source,
             total: overview.rows.length,
             watered: overview.wateredCount,
             resultCount: rows.length,

@@ -3,6 +3,7 @@ import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_list_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_options_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_plant_options_sheet.dart';
 import 'package:flutter/material.dart';
@@ -11,14 +12,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 class PlacePlantControls extends ConsumerWidget {
   const PlacePlantControls({
     super.key,
-    required this.placeId,
+    required this.source,
     required this.options,
     required this.total,
     required this.watered,
     required this.resultCount,
   });
 
-  final String placeId;
+  final PlacePlantSource source;
+  String get placeId => source.placeId;
   final PlacePlantOptions options;
   final int total;
   final int watered;
@@ -26,7 +28,7 @@ class PlacePlantControls extends ConsumerWidget {
 
   Future<void> _openOptions(BuildContext context, WidgetRef ref) async {
     final session = ref.read(userDataSessionProvider);
-    final selected = await showPlacePlantOptionsSheet(context, placeId);
+    final selected = await showPlacePlantOptionsSheet(context, source);
     if (selected == null ||
         !context.mounted ||
         !identical(session, ref.read(userDataSessionProvider))) {

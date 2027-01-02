@@ -21,11 +21,15 @@ class PlacePlantOptions {
   final PlacePlantSort sort;
   final bool unrecordedOnly;
 
+  bool _matches(PlacePlantRow row) =>
+      !unrecordedOnly || row.lastWateredDate == null;
+
+  int resultCount(List<PlacePlantRow> rows) =>
+      unrecordedOnly ? rows.where(_matches).length : rows.length;
+
   List<PlacePlantRow> apply(List<PlacePlantRow> rows) {
     if (sort == PlacePlantSort.original && !unrecordedOnly) return rows;
-    final matches = rows.indexed
-        .where((pair) => !unrecordedOnly || pair.$2.lastWateredDate == null)
-        .toList();
+    final matches = rows.indexed.where((pair) => _matches(pair.$2)).toList();
     if (sort != PlacePlantSort.original) {
       matches.sort((a, b) {
         final comparison = _compare(a.$2, b.$2);
