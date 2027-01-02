@@ -144,6 +144,13 @@ void main() {
     expect(await invite('P2', [b, c]), isTrue);
 
     server.expectKeys('/friends/request', [0, 0, 1, 2, 3]);
+    expect(
+      server.invitations.take(2),
+      everyElement({
+        'placeCode': 'P1',
+        'receiverNanoId': unorderedEquals(['u1', 'u2']),
+      }),
+    );
   });
 
   test('장소 등록은 200 본문의 실패 상태를 거부하고 같은 사진과 키로 재시도한다', () async {
@@ -282,6 +289,7 @@ void main() {
     server.loseResponse = false;
     expect(await invite('새 이름'), isTrue);
     server.expectKeys('/friends/request', [0, 0]);
+    expect(server.invitations.last, server.invitations.first);
   });
 }
 
@@ -289,6 +297,7 @@ class _Adapter implements HttpClientAdapter {
   bool loseResponse = true;
   String? postResponse;
   final paths = <String>[];
+  final invitations = <Object?>[];
   final places = <String?, String>{};
   final keys = <String?>[];
   final photos = <bool>[];
@@ -319,6 +328,8 @@ class _Adapter implements HttpClientAdapter {
       photos.add(body.contains(latin1.decode(testSelectedImage().bytes)));
       if (options.path == '/place/create') {
         result = places.putIfAbsent(keys.last, () => 'P${places.length + 1}');
+      } else if (options.path == '/friends/request') {
+        invitations.add(options.data);
       }
       if (loseResponse) {
         throw DioException(
