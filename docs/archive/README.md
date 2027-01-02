@@ -41,6 +41,7 @@
 ## 장소·친구
 
 - [Place 목록·상세 API 연결 이력](work-history/place-list-detail-api-239.md)
+- [식물 정렬·필터 목록 전환 #436](work-history/plant-list-motion-436.md)
 - [장소 친구 요청 API 연결 이력](work-history/friend-invitations-api-241.md)
 - [장소 생성·수정 응답 후속 흐름 연결 이력](work-history/place-form-result-flow-243.md)
 - [친구 관리 멤버 목록 API 연결 이력](work-history/place-members-api-245.md)

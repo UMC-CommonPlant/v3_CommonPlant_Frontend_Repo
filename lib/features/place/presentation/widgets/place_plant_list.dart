@@ -6,9 +6,11 @@ import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_view_data.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_view_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_list_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_options_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
+import 'package:commonplant_frontend/features/place/presentation/widgets/place_plant_card_list.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_plant_controls.dart';
 import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
@@ -23,16 +25,22 @@ class PlacePlantList extends ConsumerWidget {
     super.key,
     required this.placeId,
     required this.plants,
+    this.detailRequest,
   });
 
   final String placeId;
   final List<PlaceDetailPlantItem> plants;
+  final PlaceDetailViewRequest? detailRequest;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final overview = ref.watch(
-      placePlantOverviewProvider((placeId: placeId, plants: plants)),
+    final source = (
+      placeId: placeId,
+      plants: plants,
+      detailRequest: detailRequest,
     );
+    final overview = ref.watch(placePlantOverviewProvider(source));
+    final session = ref.watch(userDataSessionProvider);
     final optionsProvider = placePlantOptionsProvider(placeId);
     final options = ref.watch(optionsProvider);
     final controller = ref.read(optionsProvider.notifier);
@@ -47,11 +55,24 @@ class PlacePlantList extends ConsumerWidget {
       child: Column(
         children: [
           PlacePlantControls(
-            placeId: placeId,
+            key: ValueKey((session, placeId)),
+            source: source,
             total: overview.rows.length,
             watered: overview.wateredCount,
             resultCount: rows.length,
             options: options,
+          ),
+          PlacePlantCardList(
+            placeId: placeId,
+            session: session,
+            overview: overview,
+            rows: rows,
+            itemBuilder: (row) => _PlacePlantTile(
+              key: ValueKey(row.plant.id),
+              placeId: placeId,
+              row: row,
+              today: overview.today,
+            ),
           ),
           if (rows.isEmpty && overview.rows.isNotEmpty) ...[
             const Text('모든 식물에 물주기 기록이 있어요.'),
@@ -69,15 +90,6 @@ class PlacePlantList extends ConsumerWidget {
                 ),
               ),
             ),
-          for (final row in rows) ...[
-            _PlacePlantTile(
-              key: ValueKey(row.plant.id),
-              placeId: placeId,
-              row: row,
-              today: overview.today,
-            ),
-            if (row != rows.last) const SizedBox(height: AppSpacing.x16),
-          ],
         ],
       ),
     );

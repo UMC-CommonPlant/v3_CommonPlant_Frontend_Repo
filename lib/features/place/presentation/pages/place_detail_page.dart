@@ -34,6 +34,8 @@ class PlaceDetailPage extends ConsumerWidget {
   final String placeId;
   final PlaceDetailRole? role;
 
+  PlaceDetailViewRequest get _request => (placeId: placeId, role: role);
+
   void _showExitDialog(
     BuildContext context,
     WidgetRef ref, {
@@ -58,7 +60,7 @@ class PlaceDetailPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final request = (placeId: placeId, role: role);
+    final request = _request;
     // 재조회 도중 목록이 로딩 화면으로 바뀌어도 이 장소의 정렬과 필터를 유지한다.
     ref.watch(placePlantOptionsProvider(placeId).notifier);
     final detailState = ref.watch(placeDetailViewProvider(request));
@@ -193,7 +195,11 @@ class PlaceDetailPage extends ConsumerWidget {
                   address: detail.address,
                   friends: detail.friends,
                 ),
-                PlacePlantList(placeId: placeId, plants: detail.plants),
+                PlacePlantList(
+                  placeId: placeId,
+                  plants: detail.plants,
+                  detailRequest: _request,
+                ),
               ],
             ),
           ),

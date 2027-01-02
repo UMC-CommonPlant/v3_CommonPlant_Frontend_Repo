@@ -1,18 +1,21 @@
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_radius.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_list_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_options_controller.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-Future<PlacePlantOptions?> showPlacePlantOptionsSheet(
+Future<void> showPlacePlantOptionsSheet(
   BuildContext context,
-  String placeId,
+  PlacePlantSource source,
+  UserDataSession session,
 ) {
-  return showModalBottomSheet<PlacePlantOptions>(
+  return showModalBottomSheet<void>(
     context: context,
     backgroundColor: AppColors.surfaceBase,
     barrierColor: AppColors.textHeadline.withValues(alpha: 0.38),
@@ -23,20 +26,48 @@ Future<PlacePlantOptions?> showPlacePlantOptionsSheet(
     ),
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (context) => _PlacePlantOptionsSheet(placeId: placeId),
+    builder: (context) =>
+        _PlacePlantOptionsSheet(source: source, session: session),
   );
 }
 
 class _PlacePlantOptionsSheet extends ConsumerWidget {
-  const _PlacePlantOptionsSheet({required this.placeId});
+  const _PlacePlantOptionsSheet({required this.source, required this.session});
 
-  final String placeId;
+  final PlacePlantSource source;
+  final UserDataSession session;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final provider = placePlantDraftProvider(placeId);
+    final route = ModalRoute.of(context);
+    ref.listen(userDataSessionProvider, (_, _) {
+      if (route?.isCurrent == true) Navigator.of(context).pop();
+    });
+    final provider = placePlantDraftProvider(source.placeId);
     final draft = ref.watch(provider);
     final controller = ref.read(provider.notifier);
+    final count = ref.watch(placePlantDraftCountProvider(source));
+    final reset = CommonButton.neutral(
+      label: '초기화',
+      horizontalPadding: AppSpacing.x4,
+      backgroundColor: AppColors.surfaceAlt,
+      onPressed: controller.reset,
+    );
+    final apply = CommonButton(
+      key: const ValueKey('plant-options-apply'),
+      label: count == null ? '적용' : '$count개 보기',
+      horizontalPadding: AppSpacing.x4,
+      onPressed: () {
+        if (route?.isCurrent != true) return;
+        // 상세가 재생성된 경우에도 이 시트가 열린 계정과 장소에만 적용한다.
+        if (ref.isCurrentSession(session)) {
+          ref
+              .read(placePlantOptionsProvider(source.placeId).notifier)
+              .replace(ref.read(provider));
+        }
+        Navigator.of(context).pop();
+      },
+    );
     final largeText =
         MediaQuery.textScalerOf(
           context,
@@ -100,27 +131,18 @@ class _PlacePlantOptionsSheet extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.x16),
-          Row(
-            children: [
-              Expanded(
-                flex: largeText ? 2 : 1,
-                child: CommonButton.neutral(
-                  label: '초기화',
-                  horizontalPadding: AppSpacing.x4,
-                  backgroundColor: AppColors.surfaceAlt,
-                  onPressed: controller.reset,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.x8),
-              Expanded(
-                flex: 2,
-                child: CommonButton(
-                  label: '적용',
-                  onPressed: () => Navigator.of(context).pop(draft),
-                ),
-              ),
-            ],
-          ),
+          if (largeText) ...[
+            reset,
+            const SizedBox(height: AppSpacing.x8),
+            apply,
+          ] else
+            Row(
+              children: [
+                Expanded(child: reset),
+                const SizedBox(width: AppSpacing.x8),
+                Expanded(flex: 2, child: apply),
+              ],
+            ),
         ],
       ),
     );

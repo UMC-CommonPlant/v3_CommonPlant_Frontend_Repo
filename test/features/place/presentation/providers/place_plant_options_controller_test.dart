@@ -30,6 +30,13 @@ void main() {
       final result = PlacePlantOptions(sort: sort).apply(original);
       expect(result.map((r) => r.plant.id), ['3', '4', '1', '2']);
     }
+    for (final sort in PlacePlantSort.values) {
+      for (final filtered in [true, false]) {
+        final options = PlacePlantOptions(sort: sort, unrecordedOnly: filtered);
+        expect(options.resultCount(original), options.apply(original).length);
+        expect(options.resultCount(original), filtered ? 1 : 4);
+      }
+    }
     expect(original.map((r) => r.plant.id), ['1', '2', '3', '4']);
   });
 
