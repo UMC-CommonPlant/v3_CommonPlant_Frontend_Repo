@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
@@ -11,6 +13,7 @@ import 'package:commonplant_frontend/features/place/presentation/widgets/place_p
 import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
 import 'package:commonplant_frontend/shared/widgets/common_watering_button.dart';
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -96,6 +99,7 @@ class _PlacePlantTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final plant = row.plant;
+    final session = ref.watch(userDataSessionProvider);
     final provider = placePlantWateringControllerProvider((
       placeId: placeId,
       plantId: plant.id,
@@ -112,24 +116,26 @@ class _PlacePlantTile extends ConsumerWidget {
       imageProvider: _imageProvider(plant),
       action: watering == null || wateredToday
           ? null
-          : CommonWateringButton(
-              onPressed: watering.isSaving
-                  ? null
-                  : () async {
-                      final session = ref.read(userDataSessionProvider);
-                      final message = await ref
-                          .read(provider.notifier)
-                          .recordWatering(displayedImageUrl: plant.imageUrl);
-                      if (message != null &&
-                          context.mounted &&
-                          ModalRoute.isCurrentOf(context) != false &&
-                          identical(
-                            session,
-                            ref.read(userDataSessionProvider),
-                          )) {
-                        showCommonSnackBar(context, message);
-                      }
-                    },
+          : Builder(
+              builder: (buttonContext) => CommonWateringButton(
+                onPressed: watering.isSaving
+                    ? null
+                    : () async {
+                        if (!ref.isCurrentSession(session)) return;
+                        final message = await ref
+                            .read(provider.notifier)
+                            .recordWatering(
+                              displayedImageUrl: plant.imageUrl,
+                              onRecorded: () => _blockRepeatTap(buttonContext),
+                            );
+                        if (message != null &&
+                            context.mounted &&
+                            ModalRoute.isCurrentOf(context) != false &&
+                            ref.isCurrentSession(session)) {
+                          showCommonSnackBar(context, message);
+                        }
+                      },
+              ),
             ),
       trailing: _PlantDueInfo(
         dDayLabel: localDate == null ? plant.dDayLabel : '마지막 물주기',
@@ -137,6 +143,10 @@ class _PlacePlantTile extends ConsumerWidget {
         isPrimary: plant.canWater,
       ),
       onTap: () {
+        // 비활성화된 물주기 버튼을 다시 누르면 부모 카드가 탭을 받는다.
+        if (watering?.isSaving == true || !ref.isCurrentSession(session)) {
+          return;
+        }
         // 물주기 안내가 다음 화면의 하단 버튼을 가리지 않도록 닫는다.
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
         context.push(
@@ -144,6 +154,28 @@ class _PlacePlantTile extends ConsumerWidget {
         );
       },
     );
+  }
+
+  // 정렬·필터로 다음 카드가 같은 자리로 이동해도 두 번째 탭이 전달되지 않게 한다.
+  void _blockRepeatTap(BuildContext context) {
+    if (!context.mounted || ModalRoute.isCurrentOf(context) == false) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final overlay = Overlay.of(context);
+    final origin = box.localToGlobal(
+      Offset.zero,
+      ancestor: overlay.context.findRenderObject(),
+    );
+    final bounds = origin & box.size;
+    final guard = OverlayEntry(
+      builder: (_) =>
+          Positioned.fromRect(rect: bounds, child: const AbsorbPointer()),
+    );
+    overlay.insert(guard);
+    Timer(kDoubleTapTimeout, () {
+      guard.remove();
+      guard.dispose();
+    });
   }
 
   ImageProvider<Object>? _imageProvider(PlaceDetailPlantItem plant) {

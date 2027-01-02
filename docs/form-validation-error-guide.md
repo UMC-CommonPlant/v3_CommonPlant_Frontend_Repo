@@ -152,7 +152,7 @@ Toast 외부 의존성은 추가하지 않습니다. Snackbar는 화면을 가�
 
 ## 서버 에러 처리
 
-API 연동이 들어오면 아래 순서로 처리합니다.
+API 오류는 아래 순서로 처리합니다.
 
 1. datasource에서 네트워크 오류와 서버 응답 오류를 구분합니다.
 2. repository 또는 controller에서 앱 공통 에러 타입으로 변환합니다.
@@ -160,6 +160,8 @@ API 연동이 들어오면 아래 순서로 처리합니다.
 4. 화면은 사용자용 메시지만 표시합니다.
 
 #275부터 `ApiException`은 표준 오류의 `status`, `code`, `traceId`와 validation `errors[].field/reason`을 분리합니다. `errors[].value`는 사용자 입력 원문일 수 있으므로 읽거나 상태·로그에 보존하지 않습니다. 화면에는 HTTP·전송 범주의 안전한 요약 메시지를 사용하고, field `reason`은 해당 입력 아래에 표시합니다. 입력을 바꾸면 이전 제출의 field error와 form-level error를 초기화하되 제출 중 잠금은 유지합니다.
+
+제출 후 오류 응답이 도착하기 전에도 입력이 바뀔 수 있습니다. 제출한 값과 현재 값을 비교해 바뀐 항목을 `FormSubmitState.failureFrom`의 `changedFields`로 전달합니다. 해당 항목의 오래된 오류만 제외하고 나머지 필드와 폼 오류, 재시도할 초안과 사진은 유지합니다.
 
 | 에러 위치 | 예시 |
 | --- | --- |

@@ -132,6 +132,93 @@ void main() {
       expect(detail.plants.single.id, '1');
     });
 
+    test('요청한 장소와 응답 코드가 다르면 상세와 수정 정보를 반환하지 않는다', () async {
+      for (final codes in [
+        {'code': 'other'},
+        {'placeCode': 'other'},
+        {'code': 'shared', 'placeCode': 'other'},
+      ]) {
+        final repository = PlaceRepositoryImpl(
+          _ResponsePlaceRemoteDataSource(
+            placeResponse: {
+              'result': {...codes, 'name': '다른 정원', 'owner': true},
+            },
+          ),
+        );
+        await expectLater(
+          repository.fetchPlaceDetail('shared'),
+          throwsA(isA<ApiException>()),
+          reason: codes.toString(),
+        );
+        await expectLater(
+          repository.fetchPlace('shared'),
+          throwsA(isA<ApiException>()),
+          reason: codes.toString(),
+        );
+      }
+    });
+
+    test('장소 목록과 편집은 내부 숫자 ID보다 장소 코드를 우선한다', () async {
+      const place = {'id': 37, 'code': 'shared', 'name': '공동 정원'};
+      final repository = PlaceRepositoryImpl(
+        _ResponsePlaceRemoteDataSource(
+          userPlacesResponse: {
+            'result': [place],
+          },
+          placeResponse: {'result': place},
+        ),
+      );
+      expect((await repository.fetchUserPlaces()).single.id, 'shared');
+      expect((await repository.fetchPlace('shared')).id, 'shared');
+      expect((await repository.fetchPlaceDetail('shared')).code, 'shared');
+    });
+
+    test('장소 코드가 없는 기존 응답은 조회에 사용한 코드를 유지한다', () async {
+      final repository = PlaceRepositoryImpl(
+        _ResponsePlaceRemoteDataSource(
+          placeResponse: {
+            'result': {'name': '공동 정원'},
+          },
+        ),
+      );
+      expect((await repository.fetchPlace('shared')).id, 'shared');
+      expect((await repository.fetchPlaceDetail('shared')).code, 'shared');
+    });
+
+    test('코드 없는 응답의 내부 ID는 목록에서만 장소 식별자로 사용한다', () async {
+      const place = {'id': 37, 'name': '공동 정원'};
+      final repository = PlaceRepositoryImpl(
+        _ResponsePlaceRemoteDataSource(
+          userPlacesResponse: {
+            'result': [place],
+          },
+          placeResponse: {'result': place},
+        ),
+      );
+      expect((await repository.fetchUserPlaces()).single.id, '37');
+      expect((await repository.fetchPlace('shared')).id, 'shared');
+      final updated = await repository.updatePlace(
+        code: 'shared',
+        name: '공동 정원',
+        address: '서울시',
+      );
+      expect(updated.id, 'shared');
+    });
+
+    test('다른 장소의 수정 응답을 현재 장소의 저장 결과로 처리하지 않는다', () async {
+      final repository = PlaceRepositoryImpl(
+        _ResponsePlaceRemoteDataSource(
+          placeResponse: {
+            'result': {'code': 'other', 'name': '다른 정원'},
+          },
+        ),
+      );
+      await expectLater(
+        repository.updatePlace(code: 'shared', name: '공동 정원', address: '서울시'),
+        throwsA(isA<ApiException>()),
+      );
+    });
+
     test('장소 생성은 선택된 이미지 파일을 datasource에 전달한다', () async {
       final dataSource = _ImagePlaceRemoteDataSource();
       final repository = PlaceRepositoryImpl(dataSource);
@@ -228,6 +315,13 @@ class _ResponsePlaceRemoteDataSource extends Fake
 
   @override
   Future<Object?> getPlace(String code) async => placeResponse;
+
+  @override
+  Future<Object?> updatePlace({
+    required String code,
+    required UpdatePlaceRequest request,
+    MultipartFile? image,
+  }) async => placeResponse;
 
   @override
   Future<Object?> getPlaceMembers(String code) async {

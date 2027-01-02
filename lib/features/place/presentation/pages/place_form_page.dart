@@ -1,4 +1,6 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/app/router/submission_route.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_radius.dart';
 import 'package:commonplant_frontend/core/theme/app_theme_tokens.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/address_search_result.dart';
@@ -6,6 +8,7 @@ import 'package:commonplant_frontend/features/place/presentation/providers/place
 import 'package:commonplant_frontend/features/place/presentation/providers/place_form_state.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_form_scaffold.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_form_status_scaffold.dart';
+import 'package:commonplant_frontend/shared/forms/session_callbacks.dart';
 import 'package:commonplant_frontend/shared/widgets/common_form_image_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_image_action_sheet.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
@@ -55,12 +58,16 @@ class PlaceFormPage extends ConsumerWidget {
   ) {
     final controller = ref.read(placeFormControllerProvider(placeId).notifier);
 
+    final callbacks = SessionCallbacks(ref);
+    final onAddressTap = callbacks.action(
+      () => controller.applyAddressSelection(_searchAddress(context)),
+    );
     final imageField = CommonFormImageField(
       imageProvider: _imagePreview(formState),
       isPicking: formState.isPickingImage,
       onPick: formState.isSubmitting || formState.isPickingImage
           ? null
-          : () => _chooseImage(context, ref),
+          : callbacks.action(() => _chooseImage(context, ref)),
     );
 
     if (!formState.isEdit) {
@@ -72,12 +79,11 @@ class PlaceFormPage extends ConsumerWidget {
         addressErrorMessage: formState.addressErrorMessage,
         canSubmit: formState.canSubmit,
         isSubmitting: formState.isSubmitting,
-        onNameChanged: controller.updateName,
+        onNameChanged: callbacks.change(controller.updateName),
         onImageTap: () {},
-        onAddressTap: () =>
-            controller.applyAddressSelection(_searchAddress(context)),
-        onAddressClear: controller.clearAddress,
-        onNext: () => _submit(context, ref),
+        onAddressTap: onAddressTap,
+        onAddressClear: callbacks.action(controller.clearAddress),
+        onNext: callbacks.action(() => _submit(context, ref)),
       );
     }
 
@@ -89,12 +95,11 @@ class PlaceFormPage extends ConsumerWidget {
       addressErrorMessage: formState.addressErrorMessage,
       canSubmit: formState.canSubmit,
       isSubmitting: formState.isSubmitting,
-      onNameChanged: controller.updateName,
+      onNameChanged: callbacks.change(controller.updateName),
       onImageTap: () {},
-      onAddressTap: () =>
-          controller.applyAddressSelection(_searchAddress(context)),
-      onAddressClear: controller.clearAddress,
-      onComplete: () => _submit(context, ref),
+      onAddressTap: onAddressTap,
+      onAddressClear: callbacks.action(controller.clearAddress),
+      onComplete: callbacks.action(() => _submit(context, ref)),
     );
   }
 
@@ -114,6 +119,7 @@ class PlaceFormPage extends ConsumerWidget {
   }
 
   Future<void> _chooseImage(BuildContext context, WidgetRef ref) async {
+    final session = ref.read(userDataSessionProvider);
     FocusManager.instance.primaryFocus?.unfocus();
     final tokens =
         Theme.of(context).extension<AppThemeTokens>() ?? AppThemeTokens.light;
@@ -130,7 +136,10 @@ class PlaceFormPage extends ConsumerWidget {
       useSafeArea: true,
       builder: (context) => const CommonImageActionSheet(title: '장소 사진 설정'),
     );
-    if (!context.mounted) return;
+    if (!context.mounted ||
+        !identical(session, ref.read(userDataSessionProvider))) {
+      return;
+    }
 
     switch (action) {
       case CommonImageSheetAction.selectFromAlbum:
@@ -155,10 +164,18 @@ class PlaceFormPage extends ConsumerWidget {
 
   Future<void> _submit(BuildContext context, WidgetRef ref) async {
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    final submission = SubmissionRoute(ref);
     final provider = placeFormControllerProvider(placeId);
-    final result = await ref.read(provider.notifier).submit();
+    final controller = ref.read(provider.notifier);
+    final result = await controller.submit(
+      willClose: () => submission.willCloseForm,
+    );
 
-    if (!context.mounted) {
+    final canPresent = await submission.canPresent(
+      allowedPath: AppRoutePaths.addressSearch,
+      onReopen: result != null && placeId != null ? controller.retryLoad : null,
+    );
+    if (!canPresent || !context.mounted) {
       return;
     }
 

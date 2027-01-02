@@ -24,52 +24,61 @@ class AuthSessionController extends AsyncNotifier<AuthSessionState> {
     final tokenStore = ref.watch(authTokenStoreProvider);
     final buildRef = ref;
     final initialSession = ref.read(userDataSessionProvider);
-    final accessToken = await tokenStore.readAccessToken();
-    final refreshToken = await tokenStore.readRefreshToken();
-    if (!buildRef.mounted) return const AuthSessionState.unauthenticated();
-    if (!isCurrentUserDataSession(buildRef, initialSession)) {
+
+    // 읽기·정리·갱신 도중 계정이 바뀌면 그 결과를 새 세션에 적용하지 않는다.
+    AuthSessionState? newerSession() {
+      if (!buildRef.mounted) return const AuthSessionState.unauthenticated();
+      if (isCurrentUserDataSession(buildRef, initialSession)) return null;
       return state.value ?? const AuthSessionState.unauthenticated();
     }
-    final hasAccessToken = accessToken != null && accessToken.trim().isNotEmpty;
-    final hasRefreshToken =
-        refreshToken != null && refreshToken.trim().isNotEmpty;
 
-    if (hasAccessToken && hasRefreshToken) {
-      ref.read(userDataSessionProvider.notifier).start();
-      return const AuthSessionState.authenticated();
+    Future<AuthSessionState> discardIncompleteSession() async {
+      if (newerSession() case final newer?) return newer;
+      AuthSessionEndReason? reason;
+      try {
+        await buildRef.read(authTokenWriterProvider).clear();
+      } catch (_) {
+        reason = AuthSessionEndReason.tokenCleanupFailed;
+      }
+      return newerSession() ?? AuthSessionState.unauthenticated(reason: reason);
     }
 
-    if (hasRefreshToken) {
+    final String? accessToken;
+    final String? refreshToken;
+    try {
+      accessToken = await tokenStore.readAccessToken();
+      if (newerSession() case final newer?) return newer;
+      refreshToken = await tokenStore.readRefreshToken();
+    } catch (_) {
+      return discardIncompleteSession();
+    }
+    if (newerSession() case final newer?) return newer;
+
+    final hasAccessToken = accessToken != null && accessToken.trim().isNotEmpty;
+    if (refreshToken == null || refreshToken.trim().isEmpty) {
+      if (hasAccessToken) return discardIncompleteSession();
+      return const AuthSessionState.unauthenticated();
+    }
+
+    if (!hasAccessToken) {
       try {
-        await ref
+        await buildRef
             .read(authRepositoryProvider)
             .refresh(RefreshRequest(refreshToken: refreshToken.trim()));
-      } catch (_) {
-        // Repository가 현재 인증 시도의 실패만 정리한다. 새 로그인은 지우지 않는다.
-        if (!buildRef.mounted) return const AuthSessionState.unauthenticated();
-        if (!isCurrentUserDataSession(buildRef, initialSession)) {
-          return state.value ?? const AuthSessionState.unauthenticated();
-        }
-        return const AuthSessionState.unauthenticated();
+      } catch (error) {
+        // 갱신 실패 시 토큰 정리는 Repository가 해당 인증 시도에 한해 수행한다.
+        return newerSession() ??
+            AuthSessionState.unauthenticated(
+              reason: error is RefreshCleanupException
+                  ? AuthSessionEndReason.tokenCleanupFailed
+                  : null,
+            );
       }
-
-      if (!buildRef.mounted) return const AuthSessionState.unauthenticated();
-      if (!isCurrentUserDataSession(buildRef, initialSession)) {
-        return state.value ?? const AuthSessionState.unauthenticated();
-      }
-      ref.read(userDataSessionProvider.notifier).start();
-      return const AuthSessionState.authenticated();
+      if (newerSession() case final newer?) return newer;
     }
 
-    if (hasAccessToken || hasRefreshToken) {
-      await ref.read(authTokenWriterProvider).clear();
-      if (!buildRef.mounted) return const AuthSessionState.unauthenticated();
-      if (!isCurrentUserDataSession(buildRef, initialSession)) {
-        return state.value ?? const AuthSessionState.unauthenticated();
-      }
-    }
-
-    return const AuthSessionState.unauthenticated();
+    buildRef.read(userDataSessionProvider.notifier).start();
+    return const AuthSessionState.authenticated();
   }
 
   void applyAuthResult(AuthResult result) {
@@ -101,23 +110,7 @@ class AuthSessionController extends AsyncNotifier<AuthSessionState> {
       return;
     }
 
-    // 가입 인증은 메모리에만 있다. 이미 시작한 가입 결과 저장 뒤에 삭제를 예약한다.
-    ref.read(userDataSessionProvider.notifier).end();
-    final endedSession = ref.read(userDataSessionProvider);
-    final clearing = ref.read(authTokenWriterProvider).clear();
-    state = const AsyncData(AuthSessionState.unauthenticated());
-
-    try {
-      await clearing;
-    } catch (_) {
-      if (isCurrentUserDataSession(requestRef, endedSession)) {
-        state = const AsyncData(
-          AuthSessionState.unauthenticated(
-            reason: AuthSessionEndReason.signupCleanupFailed,
-          ),
-        );
-      }
-    }
+    await _endAndClear(onFailure: AuthSessionEndReason.signupCleanupFailed);
   }
 
   Future<void> clearSession() async {
@@ -148,10 +141,28 @@ class AuthSessionController extends AsyncNotifier<AuthSessionState> {
     }
 
     // 시작 시 refresh-only 복원과 별개로, 활성 요청의 자동 재전송은 하지 않는다.
-    ref.read(userDataSessionProvider.notifier).end();
-    state = const AsyncData(
-      AuthSessionState.unauthenticated(reason: AuthSessionEndReason.expired),
+    await _endAndClear(
+      reason: AuthSessionEndReason.expired,
+      onFailure: AuthSessionEndReason.tokenCleanupFailed,
     );
-    await ref.read(authTokenWriterProvider).clear();
+  }
+
+  Future<void> _endAndClear({
+    AuthSessionEndReason? reason,
+    required AuthSessionEndReason onFailure,
+  }) async {
+    final requestRef = ref;
+    ref.read(userDataSessionProvider.notifier).end();
+    final endedSession = ref.read(userDataSessionProvider);
+    // 진행 중인 저장 뒤에 삭제를 예약하고 화면에는 즉시 세션 종료를 알린다.
+    final clearing = ref.read(authTokenWriterProvider).clear();
+    state = AsyncData(AuthSessionState.unauthenticated(reason: reason));
+    try {
+      await clearing;
+    } catch (_) {
+      if (isCurrentUserDataSession(requestRef, endedSession)) {
+        state = AsyncData(AuthSessionState.unauthenticated(reason: onFailure));
+      }
+    }
   }
 }

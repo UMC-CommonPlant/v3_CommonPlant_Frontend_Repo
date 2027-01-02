@@ -110,6 +110,32 @@ void main() {
   });
 
   group('plantEditInfoFromJson', () {
+    test('잘못된 물주기 기록을 미등록으로 해석해 다음 수정에서 지우지 않는다', () {
+      for (final value in [
+        '2025-02-29',
+        '2026-03-01T25:00',
+        {'day': 1},
+      ]) {
+        expect(
+          () => plantEditInfoFromJson({
+            'nickname': '나무',
+            'lastWateredDate': value,
+          }),
+          throwsA(isA<ApiException>()),
+        );
+      }
+    });
+
+    test('기록이 없으면 날짜를 만들지 않고 공백이나 null을 빈 값으로 처리한다', () {
+      for (final value in [null, '  ']) {
+        final edit = plantEditInfoFromJson({
+          'nickname': '나무',
+          'lastWateredDate': value,
+        });
+        expect(edit.lastWateredDate, isNull);
+      }
+    });
+
     test('Swagger EditInfoResponse를 수정 정보 모델로 매핑한다', () {
       final editInfo = plantEditInfoFromJson(const <String, Object?>{
         'imageKey': 'images/user-nano-id/monstera.png',

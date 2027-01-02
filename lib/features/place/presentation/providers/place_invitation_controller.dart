@@ -134,27 +134,38 @@ class PlaceInvitationController extends Notifier<PlaceInvitationState> {
     }
 
     _setSubmitting(invitationId);
+    final pending = requestRef.keepAlive();
 
     try {
       await remoteAction(FriendDecisionRequest(friendId: friendId));
       if (!isCurrentUserDataSession(requestRef, session)) return;
       _setResult(invitationId, result);
-      ref.invalidate(remotePlaceInvitationsProvider);
-      if (result == PlaceInvitationResult.accepted) {
-        ref.invalidate(userPlaceSummariesProvider);
-        ref.invalidate(remotePlantListProvider);
-      }
     } catch (error) {
       if (!isCurrentUserDataSession(requestRef, session)) return;
-      if (error is ApiException && error.code == 'F201') {
-        _setActionFailure('이미 처리되었거나 삭제된 친구 요청이에요', invitationId);
-        ref.invalidate(remotePlaceInvitationsProvider);
+      if (error is! ApiException || error.code != 'F201') {
+        _setActionFailure(
+          apiUserMessage(error, fallback: '친구 요청을 처리하지 못했어요'),
+          invitationId,
+        );
+        // 응답이 유실돼도 수락은 반영됐을 수 있다. 요청 자체는 재전송하지 않는다.
+        if (error is ApiException && error.isWriteUnconfirmed) {
+          _refreshSharedListsAfterAcceptance(result);
+        }
         return;
       }
-      _setActionFailure(
-        apiUserMessage(error, fallback: '친구 요청을 처리하지 못했어요'),
-        invitationId,
-      );
+      _setActionFailure('이미 처리되었거나 삭제된 친구 요청이에요', invitationId);
+    } finally {
+      pending.close();
+    }
+
+    ref.invalidate(remotePlaceInvitationsProvider);
+    _refreshSharedListsAfterAcceptance(result);
+  }
+
+  void _refreshSharedListsAfterAcceptance(PlaceInvitationResult result) {
+    if (result == PlaceInvitationResult.accepted) {
+      ref.invalidate(userPlaceSummariesProvider);
+      ref.invalidate(remotePlantListProvider);
     }
   }
 
@@ -167,6 +178,8 @@ class PlaceInvitationController extends Notifier<PlaceInvitationState> {
 
   void _setResult(String invitationId, PlaceInvitationResult result) {
     state = PlaceInvitationState(
+      // 동시에 처리한 다른 초대의 실패 안내는 다음 시도까지 유지한다.
+      actionErrorMessage: state.actionErrorMessage,
       results: Map.unmodifiable({...state.results, invitationId: result}),
       submittingIds: Set.unmodifiable(
         Set<String>.of(state.submittingIds)..remove(invitationId),

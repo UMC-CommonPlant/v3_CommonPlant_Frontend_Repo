@@ -24,12 +24,15 @@ class OnboardingController extends AsyncNotifier<bool> {
       return false;
     }
 
+    final requestRef = ref;
     state = const AsyncLoading();
     try {
-      await ref.read(onboardingLocalStoreProvider).writeCompleted();
+      await requestRef.read(onboardingLocalStoreProvider).writeCompleted();
+      if (!requestRef.mounted) return false;
       state = const AsyncData(true);
       return true;
     } catch (error, stackTrace) {
+      if (!requestRef.mounted) return false;
       state = AsyncError(error, stackTrace);
       return false;
     }

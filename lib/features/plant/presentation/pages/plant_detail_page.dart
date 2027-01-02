@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/app/router/submission_route.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
@@ -33,14 +35,23 @@ class PlantDetailPage extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     String? placeCode,
+    UserDataSession session,
   ) {
+    final navigator = Navigator.of(context);
     final isDeleting = ref.read(plantDeleteControllerProvider).isSubmitting;
 
     unawaited(
       showPlantDeleteDialog(
         context: context,
         isDeleting: isDeleting,
-        onConfirm: () => _handleDeleteConfirmed(context, ref, placeCode),
+        onConfirm: () {
+          navigator.pop();
+          if (!context.mounted ||
+              !identical(ref.read(userDataSessionProvider), session)) {
+            return;
+          }
+          unawaited(_handleDeleteResult(context, ref, placeCode));
+        },
       ),
     );
   }
@@ -84,30 +95,27 @@ class PlantDetailPage extends ConsumerWidget {
     );
   }
 
-  void _handleDeleteConfirmed(
-    BuildContext context,
-    WidgetRef ref,
-    String? placeCode,
-  ) {
-    Navigator.of(context).pop();
-    unawaited(_handleDeleteResult(context, ref, placeCode));
-  }
-
   Future<void> _handleDeleteResult(
     BuildContext context,
     WidgetRef ref,
     String? placeCode,
   ) async {
+    final submission = SubmissionRoute(ref);
     final didDelete = await ref
         .read(plantDeleteControllerProvider.notifier)
-        .delete(plantId: plantId, placeCode: placeCode);
+        .delete(
+          plantId: plantId,
+          placeCode: placeCode,
+          detailClosed: ModalRoute.of(context)?.completed,
+        );
 
-    if (!context.mounted) {
+    // 같은 식물 알림이어도 그 아래에 다른 화면의 초안이 있을 수 있다.
+    if (!await submission.canPresent() || !context.mounted) {
       return;
     }
 
     if (didDelete) {
-      context.go(AppRoutePaths.home);
+      _closeDeletedPlant(GoRouter.of(context));
       return;
     }
 
@@ -120,12 +128,45 @@ class PlantDetailPage extends ConsumerWidget {
     showCommonSnackBar(context, errorMessage);
   }
 
+  void _closeDeletedPlant(GoRouter router) {
+    final pages = router.routerDelegate.currentConfiguration.matches
+        .whereType<RouteMatch>()
+        .toList();
+    final memo = AppRoutePaths.memoWriteLocation(plantId);
+    final hasOtherMemo = pages.any(
+      (page) =>
+          page.route.name == AppRouteNames.memoWrite &&
+          page.matchedLocation != memo,
+    );
+    if (!hasOtherMemo) {
+      router.go(AppRoutePaths.home);
+      return;
+    }
+
+    // 알림이 반복되어도 삭제된 식물의 연속된 화면만 닫고 다른 식물의 초안은 남긴다.
+    final deleted = {
+      AppRoutePaths.plantDetailLocation(plantId),
+      AppRoutePaths.plantEditLocation(plantId),
+      AppRoutePaths.memoListLocation(plantId),
+      memo,
+    };
+    for (final page in pages.reversed) {
+      if (!deleted.contains(page.matchedLocation) || !router.canPop()) break;
+      router.pop();
+    }
+  }
+
   Widget _buildScaffold(
     BuildContext context,
     WidgetRef ref,
     PlantDetailViewData detail,
     VoidCallback onRetry,
   ) {
+    final session = ref.watch(userDataSessionProvider);
+    bool isCurrentSession() =>
+        context.mounted &&
+        identical(ref.read(userDataSessionProvider), session);
+
     return CommonScaffold(
       title: 'My plant',
       navigationTitleStyle: AppTextStyles.size18Medium.copyWith(
@@ -134,11 +175,15 @@ class PlantDetailPage extends ConsumerWidget {
       ),
       trailing: PlantDetailMenuButton(
         onEdit: () {
+          if (!isCurrentSession()) return;
           context.push(
             AppRoutePaths.plantEditLocation(plantId, placeId: detail.placeCode),
           );
         },
-        onDelete: () => _showDeleteDialog(context, ref, detail.placeCode),
+        onDelete: () {
+          if (!isCurrentSession()) return;
+          _showDeleteDialog(context, ref, detail.placeCode, session);
+        },
       ),
       bodyPadding: EdgeInsets.zero,
       child: SizedBox(

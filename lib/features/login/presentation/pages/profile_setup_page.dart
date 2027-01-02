@@ -5,6 +5,7 @@ import 'package:commonplant_frontend/features/login/presentation/providers/auth_
 import 'package:commonplant_frontend/features/login/presentation/providers/profile_setup_controller.dart';
 import 'package:commonplant_frontend/features/login/presentation/widgets/profile_setup_layout.dart';
 import 'package:commonplant_frontend/features/login/presentation/widgets/signup_dialogs.dart';
+import 'package:commonplant_frontend/shared/forms/session_callbacks.dart';
 import 'package:commonplant_frontend/shared/widgets/common_form_image_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
 import 'package:flutter/material.dart';
@@ -110,13 +111,14 @@ class ProfileSetupPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final callbacks = SessionCallbacks(ref);
     final state = ref.watch(profileSetupControllerProvider);
     final controller = ref.read(profileSetupControllerProvider.notifier);
 
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _goBack(context, ref);
+        if (!didPop && callbacks.isCurrent) _goBack(context, ref);
       },
       child: ProfileSetupLayout(
         imageField: CommonFormImageField(
@@ -126,9 +128,11 @@ class ProfileSetupPage extends ConsumerWidget {
               ? null
               : MemoryImage(state.selectedImage!.bytes),
           isPicking: state.isPickingImage,
-          onPick: state.canChangeImage ? () => _pickImage(context, ref) : null,
+          onPick: state.canChangeImage
+              ? callbacks.action(() => _pickImage(context, ref))
+              : null,
           onReset: state.selectedImage != null && state.canChangeImage
-              ? controller.clearSelectedImage
+              ? callbacks.action(controller.clearSelectedImage)
               : null,
         ),
         nickname: state.nickname,
@@ -139,20 +143,27 @@ class ProfileSetupPage extends ConsumerWidget {
         isTermsAccepted: state.isPrivacyTermsAccepted,
         isCompleteEnabled: state.canSubmit,
         isSubmitting: state.isSubmitting,
-        onBack: () => _goBack(context, ref),
-        onImagePressed: () => _pickImage(context, ref),
-        onNicknameChanged: controller.updateNickname,
+        onBack: callbacks.action(() => _goBack(context, ref)),
+        onImagePressed: callbacks.action(() => _pickImage(context, ref)),
+        onNicknameChanged: callbacks.change(controller.updateNickname),
         onAgeCheckPressed: state.isSubmitting
             ? null
-            : controller.toggleAgeConfirmed,
+            : callbacks.action(controller.toggleAgeConfirmed),
         onTermsPressed: state.isSubmitting
             ? null
-            : () =>
-                  _handleTermsCheck(context, ref, state.isPrivacyTermsAccepted),
+            : callbacks.action(
+                () => _handleTermsCheck(
+                  context,
+                  ref,
+                  state.isPrivacyTermsAccepted,
+                ),
+              ),
         onTermsViewPressed: state.isSubmitting
             ? null
-            : () => _openTerms(context),
-        onComplete: () => _handleComplete(context, ref),
+            : callbacks.action(() => _openTerms(context)),
+        onComplete: () async {
+          if (callbacks.isCurrent) await _handleComplete(context, ref);
+        },
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/core/network/api_response.dart';
 import 'package:commonplant_frontend/core/network/idempotency.dart';
 import 'package:dio/dio.dart';
 
@@ -22,27 +23,17 @@ class MemoRemoteDataSource {
     Map<String, Object>? query,
     FormData? body,
     String? idempotencyKey,
-  }) async {
-    try {
-      final response = await _dio.request<Object?>(
-        path,
-        options: Options(
-          method: method,
-          headers: idempotencyHeaders(idempotencyKey),
-        ),
-        queryParameters: query,
-        data: body,
-      );
-      final payload = response.data;
-      if (payload is Map &&
-          (payload['success'] == false || payload['isSuccess'] == false)) {
-        throw const ApiException(message: '메모 요청을 완료하지 못했어요.');
-      }
-      return payload;
-    } on DioException catch (error) {
-      throw ApiException.fromDio(error);
-    }
-  }
+  }) => apiResponse(
+    _dio.request<Object?>(
+      path,
+      options: Options(
+        method: method,
+        headers: idempotencyHeaders(idempotencyKey),
+      ),
+      queryParameters: query,
+      data: body,
+    ),
+  );
 
   Future<Object?> list(String plantId, int page, int size) =>
       _request('GET', _path(plantId), query: {'page': page, 'size': size});

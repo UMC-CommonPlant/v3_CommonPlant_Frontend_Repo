@@ -1,12 +1,54 @@
+import 'dart:async';
+
+import 'package:commonplant_frontend/app/common_plant_app.dart';
+import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/auth_token_store.dart';
 import 'package:commonplant_frontend/features/onboarding/presentation/pages/onboarding_page.dart';
 import 'package:commonplant_frontend/features/onboarding/presentation/providers/onboarding_controller.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../../helpers/test_app.dart';
 
 void main() {
+  testWidgets('저장이 늦어져도 온보딩을 유지하고 실패 안내 후 재시도할 수 있다', (tester) async {
+    final store = _DelayedStore();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          useRemoteApiProvider.overrideWithValue(true),
+          authTokenStoreProvider.overrideWithValue(_NoSession()),
+          onboardingLocalStoreProvider.overrideWithValue(store),
+        ],
+        child: const CommonPlantApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final button = find.byKey(const ValueKey('onboardingStartButton'));
+    final page = tester.element(find.byType(OnboardingPage));
+    for (final write in store.writes) {
+      await tester.tap(button);
+      await tester.pump();
+      expect(tester.element(find.byType(OnboardingPage)), same(page));
+      expect(tester.widget<CommonButton>(button).isLoading, isTrue);
+      await tester.tap(button);
+      await tester.pump();
+      if (write != store.writes.last) {
+        write.completeError(StateError('저장 실패'));
+        await tester.pumpAndSettle();
+        expect(find.text(onboardingSaveFailureMessage), findsOneWidget);
+        expect(tester.widget<CommonButton>(button).isLoading, isFalse);
+      } else {
+        write.complete();
+        await tester.pumpAndSettle();
+      }
+    }
+    expect(store.writeCount, 2);
+    expect(find.text('카카오로 로그인'), findsOneWidget);
+  });
+
   testWidgets('온보딩 화면은 Figma 기준 일러스트와 시작 액션을 표시한다', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(375, 812);
@@ -77,6 +119,20 @@ void main() {
       isNotNull,
     );
   });
+}
+
+class _DelayedStore extends TestOnboardingLocalStore {
+  final writes = [Completer<void>(), Completer<void>()];
+
+  @override
+  Future<void> writeCompleted() => writes[writeCount++].future;
+}
+
+class _NoSession extends Fake implements AuthTokenStore {
+  @override
+  Future<String?> readAccessToken() async => null;
+  @override
+  Future<String?> readRefreshToken() async => null;
 }
 
 Matcher closeToSize(Size expected, double delta) {

@@ -9,12 +9,14 @@ import 'package:commonplant_frontend/core/network/api_client.dart';
 import 'package:commonplant_frontend/core/network/auth_token_store.dart';
 import 'package:commonplant_frontend/features/home/presentation/home_screen.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
+import 'package:commonplant_frontend/features/login/data/dtos/auth_result.dart';
 import 'package:commonplant_frontend/features/login/data/gateways/social_auth_credential_gateway.dart';
 import 'package:commonplant_frontend/features/login/domain/models/social_auth.dart';
 import 'package:commonplant_frontend/features/login/presentation/providers/auth_session_controller.dart';
 import 'package:commonplant_frontend/features/login/presentation/providers/login_controller.dart';
 import 'package:commonplant_frontend/features/onboarding/presentation/providers/onboarding_controller.dart';
 import 'package:commonplant_frontend/features/plant/presentation/pages/plant_detail_page.dart';
+import 'package:commonplant_frontend/features/user/presentation/providers/user_account_controller.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -26,6 +28,88 @@ import '../../helpers/image_selection.dart';
 import '../../helpers/test_app.dart';
 
 void main() {
+  for (final switchAccount in [false, true]) {
+    testWidgets(
+      '늦은 시작 알림이 ${switchAccount ? '새 계정의 홈' : '최근에 누른 알림'}을 덮어쓰지 않는다',
+      (tester) async {
+        const channel = MethodChannel('com.plant.common/android_push');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        final initial = Completer<Object?>();
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          return call.method == 'takeInitialNotification'
+              ? initial.future
+              : null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final store = _TokenStore()
+          ..accessToken = 'access-a'
+          ..refreshToken = 'refresh-a';
+        final container = _container(store, _AuthAdapter()..registered = true);
+        addTearDown(container.dispose);
+        await _pumpApp(tester, container);
+        expect(find.byType(HomeScreen), findsOneWidget);
+
+        if (switchAccount) {
+          container
+              .read(authSessionControllerProvider.notifier)
+              .applyAuthResult(
+                const AuthenticatedResult(
+                  accessToken: 'access-b',
+                  refreshToken: 'refresh-b',
+                ),
+              );
+        } else {
+          await messenger.handlePlatformMessage(
+            channel.name,
+            channel.codec.encodeMethodCall(
+              const MethodCall('notificationOpened', {
+                'type': 'watering_reminder',
+                'plantId': '20',
+              }),
+            ),
+            null,
+          );
+        }
+        await tester.pumpAndSettle();
+        initial.complete({'type': 'watering_reminder', 'plantId': '19'});
+        await tester.pumpAndSettle();
+        final page = find.byType(PlantDetailPage);
+        if (!switchAccount) {
+          expect(tester.widget<PlantDetailPage>(page).plantId, '20');
+          expect(await tester.binding.handlePopRoute(), isTrue);
+          await tester.pumpAndSettle();
+        }
+        expect(page, findsNothing);
+        expect(find.byType(HomeScreen), findsOneWidget);
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.android}),
+    );
+  }
+
+  testWidgets('앱 재실행 시 저장소 읽기가 실패해도 다시 로그인할 수 있다', (tester) async {
+    final store = _RestoringTokenStore(failRead: true)
+      ..accessToken = 'old-access'
+      ..refreshToken = 'old-refresh';
+    final server = _AuthAdapter()..registered = true;
+    final container = _container(store, server);
+    addTearDown(container.dispose);
+    await _pumpApp(tester, container, settle: false);
+    await tester.pump();
+    expect(find.byType(HomeScreen), findsNothing);
+    store.ready.complete();
+    await tester.pumpAndSettle();
+    expect(store.accessToken, isNull);
+    expect(store.refreshToken, isNull);
+    expect(find.byType(HomeScreen), findsNothing);
+
+    await _tapText(tester, '카카오로 로그인');
+    expect(server.logins, hasLength(1));
+    expect(store.accessToken, 'existing-access');
+    expect(store.refreshToken, 'existing-refresh');
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
   for (final (description, hasSession, initial) in [
     ('저장된 세션을 복원하는 중', true, true),
     ('로그인이 필요한 세션을 확인하는 중', false, true),
@@ -353,7 +437,12 @@ void main() {
         server.registrationFailure = null;
         if (rejectsNickname) {
           expect(find.text(nicknameError).hitTestable(), findsOneWidget);
-          await tester.enterText(find.byType(TextField), '초록');
+          final nickname = find.byType(TextField);
+          await tester.ensureVisible(nickname);
+          await tester.tap(nickname);
+          await tester.pumpAndSettle();
+          await tester.enterText(nickname, '초록');
+          expect(tester.widget<TextField>(nickname).controller!.text, '초록');
           await tester.tapAt(const Offset(24, 24));
           await tester.pumpAndSettle();
           expect(find.text(nicknameError), findsNothing);
@@ -530,7 +619,34 @@ void main() {
       );
     }
 
-    final container = _container(store, server);
+    final delays = <Duration>[];
+    final ready = <Completer<void>>[];
+
+    Future<void> waitForStep(bool Function() reached) async {
+      // 실기기의 프레임 하나로 계정 확인 GET과 다음 DELETE가 끝나지는 않는다.
+      final deadline = tester.binding.clock.fromNowBy(
+        const Duration(seconds: 5),
+      );
+      while (!reached() && tester.binding.clock.now().isBefore(deadline)) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(
+        reached(),
+        isTrue,
+        reason: '탈퇴 요청 ${server.withdrawalRequests}, 재시도 대기 $delays',
+      );
+    }
+
+    final container = _container(
+      store,
+      server,
+      waitForRetry: (delay) {
+        delays.add(delay);
+        final gate = Completer<void>();
+        ready.add(gate);
+        return gate.future;
+      },
+    );
     addTearDown(container.dispose);
     await _pumpApp(tester, container);
     final router = container.read(appRouterProvider);
@@ -550,7 +666,7 @@ void main() {
     expect(tester.widget<CommonButton>(deleteButton).onPressed, isNotNull);
     await tester.tap(deleteButton);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await waitForStep(() => server.accountDeletionCalls >= 1);
 
     expect(tester.widget<CommonButton>(deleteButton).isLoading, isTrue);
     expect(server.withdrawalRequests, ['leave', 'delete']);
@@ -563,19 +679,26 @@ void main() {
       (2, const Duration(seconds: 1)),
     ]) {
       failAttempt(attempt);
-      await tester.pump();
-      const tick = Duration(milliseconds: 1);
-      await tester.pump(delay - tick);
+      await waitForStep(() => ready.length >= attempt);
+      expect(server.withdrawalRequests, [
+        'leave',
+        'delete',
+        if (attempt == 2) ...['get', 'delete'],
+      ]);
+      // 기기에서는 pump 사이에도 시간이 흐른다. 실제 지연 경계는 가상 시계로 별도 검증한다.
+      expect(delays, hasLength(attempt));
+      expect(delays.last, delay);
       expect(server.accountDeletionCalls, attempt);
       expect(tester.widget<CommonButton>(deleteButton).onPressed, isNull);
 
-      await tester.pump(tick);
+      ready.last.complete();
+      await waitForStep(() => server.accountDeletionCalls >= attempt + 1);
       expect(server.accountDeletionCalls, attempt + 1);
     }
 
     failAttempt(3);
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(delays, hasLength(2));
     expect(server.accountDeletionCalls, 3);
     expect(
       find.text('모든 장소에서 나갔어요. 계정 탈퇴 결과를 확인하지 못했어요. 다시 시도해 주세요.'),
@@ -597,7 +720,7 @@ void main() {
 
     tester.semantics.tap(find.semantics.byLabel('다시 시도'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await waitForStep(() => server.accountDeletionCalls >= 4);
 
     expect(tester.widget<CommonButton>(deleteButton).isLoading, isTrue);
     expect(server.withdrawalRequests, [
@@ -640,7 +763,10 @@ void main() {
         expect(find.text('데이터를 불러오지 못했어요'), findsNothing);
         expect(find.text('사용자 정보를 불러오지 못했어요'), findsNothing);
         expect(find.text('로그아웃'), findsNothing);
-        expect(server.refreshCalls, 1);
+        // 실기기에서는 pump와 동시에 실행되는 HTTP 콜백 밖에서 검증한다.
+        expect(server.refreshRequests, [
+          {'refreshToken': 'saved-refresh'},
+        ]);
         expect(store.saveCalls, 0);
         response.complete(
           ResponseBody.fromString(
@@ -769,6 +895,7 @@ ProviderContainer _container(
   _AuthAdapter server, {
   SocialAuthTokenLoader? tokenLoader,
   ImageSelectionGateway? imageGateway,
+  Future<void> Function(Duration)? waitForRetry,
 }) {
   final dio = Dio(BaseOptions(baseUrl: 'https://test.invalid'))
     ..httpClientAdapter = server;
@@ -777,11 +904,16 @@ ProviderContainer _container(
       useRemoteApiProvider.overrideWithValue(true),
       dioProvider.overrideWithValue(dio),
       authTokenStoreProvider.overrideWithValue(store),
+      if (waitForRetry != null)
+        userAccountControllerProvider.overrideWith(
+          () => UserAccountController(waitForRetry: waitForRetry),
+        ),
       if (imageGateway != null)
         imageSelectionGatewayProvider.overrideWithValue(imageGateway),
       onboardingLocalStoreProvider.overrideWithValue(
         TestOnboardingLocalStore(completed: true),
       ),
+      socialAuthSessionCleanupProvider.overrideWithValue(() async {}),
       socialAuthCredentialGatewayProvider.overrideWithValue(
         SdkSocialAuthCredentialGateway(
           kakaoNativeAppKey: 'test-key',
@@ -805,7 +937,7 @@ class _AuthAdapter implements HttpClientAdapter {
   final registrationImages = <bool>[];
   Object? get registration => registrations.last;
   FutureOr<ResponseBody>? registrationFailure;
-  int refreshCalls = 0;
+  final refreshRequests = <Object?>[];
   int accountDeletionCalls = 0;
   final withdrawalRequests = <String>[];
   Future<ResponseBody> Function(int attempt)? accountDeletionResponse;
@@ -828,8 +960,7 @@ class _AuthAdapter implements HttpClientAdapter {
       return accountDeletionResponse!(accountDeletionCalls);
     }
     if (options.path == '/auth/refresh') {
-      refreshCalls++;
-      expect(options.data, {'refreshToken': 'saved-refresh'});
+      refreshRequests.add(options.data);
       return refreshResponse!.future;
     }
     Object? body;
@@ -946,11 +1077,15 @@ class _TokenStore implements AuthTokenStore {
 }
 
 class _RestoringTokenStore extends _TokenStore {
+  _RestoringTokenStore({this.failRead = false});
+
+  final bool failRead;
   final ready = Completer<void>();
 
   @override
   Future<String?> readAccessToken() async {
     await ready.future;
+    if (failRead) throw StateError('저장소 읽기 실패');
     return super.readAccessToken();
   }
 }

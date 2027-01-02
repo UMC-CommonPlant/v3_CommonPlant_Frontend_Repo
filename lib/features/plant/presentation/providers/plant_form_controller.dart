@@ -1,4 +1,6 @@
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_calendar_date.dart';
+import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
@@ -56,7 +58,26 @@ class PlantFormController extends Notifier<PlantFormState> {
   final PlantFormArgs args;
 
   int _imageGeneration = 0;
+  bool _unconfirmedPhoto = false;
   String? _preferredPlaceId;
+  bool Function()? _willClose;
+  _NextPlantDraft? _next;
+
+  // 새 편집 원본의 사진 키와 다음 화면에서 입력한 이름·날짜를 함께 사용한다.
+  _NextPlantDraft? get _newInput {
+    if (!state.isSubmitting || _willClose?.call() != false) return null;
+    return _next ??= _NextPlantDraft(ref.read(userDataSessionProvider));
+  }
+
+  PlantFormState _restoreInput(PlantFormState fresh) {
+    final draft = _next;
+    _next = null;
+    if (draft == null) return fresh;
+    return fresh.copyWith(
+      currentName: draft.name,
+      currentLastWateredDate: draft.date ?? fresh.currentLastWateredDate,
+    );
+  }
 
   final _creation = PendingCreation();
 
@@ -64,7 +85,13 @@ class PlantFormController extends Notifier<PlantFormState> {
   PlantFormState build() {
     _creation.clear();
     _imageGeneration++;
-    _preferredPlaceId = args.placeId?.trim();
+    _unconfirmedPhoto = false;
+    _willClose = null;
+    if (_next case final draft?
+        when !isCurrentUserDataSession(ref, draft.session)) {
+      _next = null;
+    }
+    _preferredPlaceId = _next?.placeId ?? args.placeId?.trim();
     final useRemoteApi = ref.watch(useRemoteApiProvider);
     if (useRemoteApi) {
       ref.watch(userDataSessionProvider);
@@ -77,7 +104,11 @@ class PlantFormController extends Notifier<PlantFormState> {
         if (placeId == null || placeId.isEmpty) {
           return PlantFormState.missingPlace(plantId: plantId);
         }
-        // 물주기 성공 시 편집 정보를 다시 읽으므로 같은 식물의 초안은 그 뒤에 연다.
+        // 닫힌 폼의 조회가 아직 진행 중이어도 새 폼의 원본으로 쓰지 않는다.
+        // 물주기 실패 시 별도 갱신이 없으므로 대기 전에 무효화한다.
+        if (ref.isFirstBuild) {
+          ref.invalidate(remotePlantEditInfoProvider(plantId));
+        }
         final watering = placePlantWateringControllerProvider((
           placeId: placeId,
           plantId: plantId,
@@ -98,16 +129,16 @@ class PlantFormController extends Notifier<PlantFormState> {
                 );
               }
 
-              return PlantFormState.edit(
-                plantId: plantId,
-                placeId: placeId,
-                wateringCycleSupported: !useRemoteApi,
-                wateringCycleDays: info.wateringCycleDays,
-                name: info.name.trim(),
-                imageKey: info.imageKey,
-                imageUrl: info.imageUrl,
-                lastWateredDate: _normalizedLastWateredDate(
-                  info.lastWateredDate,
+              return _restoreInput(
+                PlantFormState.edit(
+                  plantId: plantId,
+                  placeId: placeId,
+                  wateringCycleSupported: !useRemoteApi,
+                  wateringCycleDays: info.wateringCycleDays,
+                  name: info.name.trim(),
+                  imageKey: info.imageKey,
+                  imageUrl: info.imageUrl,
+                  lastWateredDate: apiCalendarDay(info.lastWateredDate),
                 ),
               );
             },
@@ -131,10 +162,12 @@ class PlantFormController extends Notifier<PlantFormState> {
     });
 
     return _withRegistrationPlaces(
-      PlantFormState.create(
-        wateringCycleSupported: !useRemoteApi,
-        plantName: args.initialPlantName?.trim() ?? '',
-        places: const [],
+      _restoreInput(
+        PlantFormState.create(
+          wateringCycleSupported: !useRemoteApi,
+          plantName: args.initialPlantName?.trim() ?? '',
+          places: const [],
+        ),
       ),
       ref.read(plantRegistrationPlaceProvider),
       preferredPlaceId: _preferredPlaceId,
@@ -147,6 +180,7 @@ class PlantFormController extends Notifier<PlantFormState> {
       return;
     }
 
+    _newInput?.name = name;
     state = state.copyWith(
       currentName: name,
       submitState: state.isSubmitting
@@ -172,8 +206,10 @@ class PlantFormController extends Notifier<PlantFormState> {
       return;
     }
 
+    final formatted = _formatPlantWateringDate(date);
+    _newInput?.date = formatted;
     state = state.copyWith(
-      currentLastWateredDate: _formatPlantWateringDate(date),
+      currentLastWateredDate: formatted,
       submitState: state.isSubmitting
           ? state.submitState
           : const FormSubmitState.idle(),
@@ -188,6 +224,7 @@ class PlantFormController extends Notifier<PlantFormState> {
       return;
     }
 
+    _newInput?.placeId = place.id;
     _preferredPlaceId = place.id;
     state = state.copyWith(
       selectedPlaceId: place.id,
@@ -229,9 +266,7 @@ class PlantFormController extends Notifier<PlantFormState> {
       }
     } catch (error) {
       if (!isCurrent()) return null;
-      final message = error is ImageSelectionException
-          ? error.message
-          : imageSelectionFailureMessage;
+      final message = imageSelectionUserMessage(error);
       state = state.copyWith(submitState: FormSubmitState.failure(message));
       return message;
     } finally {
@@ -248,7 +283,7 @@ class PlantFormController extends Notifier<PlantFormState> {
     );
   }
 
-  Future<PlantFormSubmitResult?> submit() async {
+  Future<PlantFormSubmitResult?> submit({bool Function()? willClose}) async {
     _syncRegistrationPlaces();
     if (!state.canSubmit) {
       return null;
@@ -256,10 +291,11 @@ class PlantFormController extends Notifier<PlantFormState> {
 
     final requestRef = ref;
     final session = ref.read(userDataSessionProvider);
-    if (ref.read(useRemoteApiProvider) && !session.isActive) return null;
+    final isRemote = ref.read(useRemoteApiProvider);
+    if (isRemote && !session.isActive) return null;
     if (state.isEdit &&
-        ref.read(useRemoteApiProvider) &&
-        state.hasUnresolvedImage &&
+        isRemote &&
+        (state.hasUnresolvedImage || _unconfirmedPhoto) &&
         state.selectedImage == null) {
       state = state.copyWith(
         submitState: const FormSubmitState.failure(
@@ -270,6 +306,10 @@ class PlantFormController extends Notifier<PlantFormState> {
     }
 
     final isEdit = state.isEdit;
+    final submitted = state;
+    _next = null;
+    _willClose = isRemote ? willClose : null;
+    final pending = isRemote && isEdit ? requestRef.keepAlive() : null;
     state = state.copyWith(submitState: const FormSubmitState.submitting());
 
     try {
@@ -281,25 +321,50 @@ class PlantFormController extends Notifier<PlantFormState> {
       }
       state = state.copyWith(submitState: const FormSubmitState.idle());
 
-      if (isEdit && ref.read(useRemoteApiProvider)) {
+      final closing = _willClose?.call();
+      if (closing != false) _next = null;
+      if (isEdit && isRemote) {
         // 폼이 구독하는 수정 정보는 성공 결과를 확정한 뒤 갱신한다.
         ref.invalidate(remotePlantListProvider);
         ref.invalidate(remotePlantDetailProvider(result.plantId!));
         ref.invalidate(placeDetailProvider(result.placeId!));
-        ref.invalidate(remotePlantEditInfoProvider(result.plantId!));
+        // 원래 폼이 사라졌다면 뒤늦게 재진입한 편집도 저장한 사진 키를 다시 읽는다.
+        if (closing != true) {
+          ref.invalidate(remotePlantEditInfoProvider(result.plantId!));
+        }
+      } else if (!isEdit && closing == false) {
+        ref.invalidateSelf();
       }
 
       return result;
     } catch (error) {
       if (!isCurrentUserDataSession(requestRef, session)) return null;
+      _next = null;
+      if (isEdit &&
+          state.selectedImage != null &&
+          (error is! ApiException || error.isWriteUnconfirmed)) {
+        // 응답이 끊긴 뒤 선택을 취소해도 예전 키로 서버 사진을 덮지 않는다.
+        _unconfirmedPhoto = true;
+      }
       state = state.copyWith(
         submitState: FormSubmitState.failureFrom(
           error,
           fallbackMessage: isEdit ? '식물 수정에 실패했어요' : '식물 등록에 실패했어요',
+          changedFields: {
+            if (submitted.currentName.trim() != state.currentName.trim())
+              'nickname',
+            if (submitted.currentLastWateredDate !=
+                state.currentLastWateredDate)
+              'lastWateredDate',
+            if (submitted.selectedPlaceId != state.selectedPlaceId) 'placeCode',
+          },
         ),
       );
 
       return null;
+    } finally {
+      if (requestRef.mounted) _willClose = null;
+      pending?.close();
     }
   }
 
@@ -335,25 +400,31 @@ class PlantFormController extends Notifier<PlantFormState> {
         );
         return null;
       }
-      final image = draft.selectedImage;
-      await ref
-          .read(plantRepositoryProvider)
-          .createPlant(
-            placeCode: selectedPlace.id,
-            nickname: plantName,
-            lastWateredDate: draft.currentLastWateredDate,
-            image: image?.toMultipartFile(),
-            idempotencyKey: _creation.keyFor([
-              selectedPlace.id,
-              plantName,
-              draft.currentLastWateredDate,
-              image?.contentType,
-            ], imageBytes: image?.bytes),
-          );
-      if (!isCurrentUserDataSession(requestRef, session)) return null;
-      _creation.clear();
-      ref.invalidate(remotePlantListProvider);
-      ref.invalidate(placeDetailProvider(selectedPlace.id));
+      // 장소 확인 중 폼을 닫으면 등록하지 않는다. 전송을 시작한 뒤에만 갱신까지 유지한다.
+      final pending = requestRef.keepAlive();
+      try {
+        final image = draft.selectedImage;
+        await ref
+            .read(plantRepositoryProvider)
+            .createPlant(
+              placeCode: selectedPlace.id,
+              nickname: plantName,
+              lastWateredDate: draft.currentLastWateredDate,
+              image: image?.toMultipartFile(),
+              idempotencyKey: _creation.keyFor([
+                selectedPlace.id,
+                plantName,
+                draft.currentLastWateredDate,
+                image?.contentType,
+              ], imageBytes: image?.bytes),
+            );
+        if (!isCurrentUserDataSession(requestRef, session)) return null;
+        _creation.clear();
+        ref.invalidate(remotePlantListProvider);
+        ref.invalidate(placeDetailProvider(selectedPlace.id));
+      } finally {
+        pending.close();
+      }
     }
 
     ref
@@ -479,15 +550,17 @@ String? _effectiveSelectedPlaceId(
   return places.isEmpty ? null : places.first.id;
 }
 
-String? _normalizedLastWateredDate(String? lastWateredDate) {
-  final normalized = lastWateredDate?.trim();
-
-  return normalized == null || normalized.isEmpty ? null : normalized;
-}
-
 String _formatPlantWateringDate(DateTime date) {
   final month = date.month.toString().padLeft(2, '0');
   final day = date.day.toString().padLeft(2, '0');
 
   return '${date.year}-$month-$day';
+}
+
+class _NextPlantDraft {
+  _NextPlantDraft(this.session);
+  final UserDataSession session;
+  String? name;
+  String? date;
+  String? placeId;
 }

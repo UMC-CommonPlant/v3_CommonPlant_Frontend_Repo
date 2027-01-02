@@ -46,8 +46,29 @@ class MemoWriteController extends Notifier<MemoWriteState> {
 
   void retry() => ref.invalidate(memoEditProvider(target));
 
+  /// 같은 초안을 구독한 다른 폼이 복귀해도 이미 표시한 오류는 반복하지 않는다.
+  void acknowledgeSubmitError() {
+    if (state.errorMessage == null) return;
+    state = state.copyWith(clearErrorMessage: true);
+  }
+
+  /// 이전 작성 페이지가 아직 구독 중이어도 다음 폼에는 저장 전 내용을 넘기지 않는다.
+  void reopenAfterSave() {
+    if (state.submitStatus != MemoWriteSubmitStatus.success) return;
+    if (target.memoId == null) {
+      ref.invalidateSelf();
+    } else {
+      retry();
+    }
+  }
+
   void updateContent(String content) {
-    if (state.isSubmitting || state.loadFailed || state.isLoading) return;
+    if (state.isSubmitting ||
+        state.loadFailed ||
+        state.isLoading ||
+        state.submitStatus == MemoWriteSubmitStatus.success) {
+      return;
+    }
     state = state.copyWith(
       content: content,
       submitStatus: MemoWriteSubmitStatus.idle,
@@ -72,9 +93,7 @@ class MemoWriteController extends Notifier<MemoWriteState> {
       }
     } catch (error) {
       if (!isCurrentUserDataSession(requestRef, session)) return null;
-      return error is ImageSelectionException
-          ? error.message
-          : imageSelectionFailureMessage;
+      return imageSelectionUserMessage(error);
     } finally {
       if (isCurrentUserDataSession(requestRef, session)) {
         state = state.copyWith(isPicking: false);
@@ -101,6 +120,8 @@ class MemoWriteController extends Notifier<MemoWriteState> {
     if (remote && !session.isActive) return false;
     final content = state.content.trim();
     final id = target.memoId;
+    // 저장 중 화면이 교체되어도 같은 세션의 목록과 미리보기는 갱신한다.
+    final pending = remote ? requestRef.keepAlive() : null;
     state = state.copyWith(
       submitStatus: MemoWriteSubmitStatus.submitting,
       clearErrorMessage: true,
@@ -158,6 +179,8 @@ class MemoWriteController extends Notifier<MemoWriteState> {
         ),
       );
       return false;
+    } finally {
+      pending?.close();
     }
   }
 }

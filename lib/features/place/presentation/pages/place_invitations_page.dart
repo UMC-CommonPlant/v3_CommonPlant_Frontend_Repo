@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
@@ -81,7 +82,18 @@ class _InvitationContent extends ConsumerWidget {
       );
     }
 
+    final session = ref.watch(userDataSessionProvider);
     final controller = ref.read(placeInvitationControllerProvider.notifier);
+    void respond(PlaceInvitation invitation, {required bool accept}) {
+      if (!ref.isCurrentSession(session)) return;
+      final action = accept ? controller.accept : controller.delete;
+      unawaited(
+        action(
+          invitation.id,
+          friendId: usesRemoteApi ? invitation.friendId : null,
+        ),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -98,18 +110,8 @@ class _InvitationContent extends ConsumerWidget {
             invitation: invitation,
             result: state.resultFor(invitation.id),
             isSubmitting: state.isSubmitting(invitation.id),
-            onAccept: () => unawaited(
-              controller.accept(
-                invitation.id,
-                friendId: usesRemoteApi ? invitation.friendId : null,
-              ),
-            ),
-            onDelete: () => unawaited(
-              controller.delete(
-                invitation.id,
-                friendId: usesRemoteApi ? invitation.friendId : null,
-              ),
-            ),
+            onAccept: () => respond(invitation, accept: true),
+            onDelete: () => respond(invitation, accept: false),
           ),
           if (index != invitations.length - 1)
             const SizedBox(height: _invitationItemGap),

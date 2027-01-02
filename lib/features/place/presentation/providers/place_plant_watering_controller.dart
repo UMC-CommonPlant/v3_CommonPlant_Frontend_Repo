@@ -1,8 +1,8 @@
-import 'dart:async';
-
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/api_calendar_date.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
+import 'package:commonplant_frontend/core/time/local_day_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_remote_provider.dart';
 import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_detail_remote_provider.dart';
@@ -13,17 +13,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 typedef PlacePlantWateringTarget = ({String placeId, String plantId});
 typedef PlacePlantWateringState = ({bool isSaving, String? localDate});
 
-final wateringNowProvider = Provider<DateTime Function()>(
-  (ref) => DateTime.now,
-);
-
-// 모든 카드가 기기 현지 자정에 같은 날짜로 전환한다.
 final wateringTodayProvider = Provider.autoDispose<String>((ref) {
-  final now = ref.watch(wateringNowProvider)();
-  final midnight = DateTime(now.year, now.month, now.day + 1);
-  final timer = Timer(midnight.difference(now), ref.invalidateSelf);
-  ref.onDispose(timer.cancel);
-  return now.toIso8601String().split('T').first;
+  return ref.watch(localDayProvider).toIso8601String().split('T').first;
 });
 
 final placePlantWateringControllerProvider = NotifierProvider.autoDispose
@@ -44,7 +35,10 @@ class PlacePlantWateringController extends Notifier<PlacePlantWateringState> {
     return (isSaving: false, localDate: null);
   }
 
-  Future<String?> recordWatering({required String? displayedImageUrl}) async {
+  Future<String?> recordWatering({
+    required String? displayedImageUrl,
+    void Function()? onRecorded,
+  }) async {
     if (state.isSaving) return null;
 
     final date = ref.read(wateringTodayProvider);
@@ -53,6 +47,7 @@ class PlacePlantWateringController extends Notifier<PlacePlantWateringState> {
       // 샘플 기록을 앱 실행 중 다른 화면에 다녀와도 유지한다.
       if (state.localDate == null) ref.keepAlive();
       state = (isSaving: false, localDate: date);
+      onRecorded?.call();
       return successMessage;
     }
 
@@ -70,7 +65,7 @@ class PlacePlantWateringController extends Notifier<PlacePlantWateringState> {
       );
       if (!isCurrentUserDataSession(requestRef, session)) return null;
 
-      if (editInfo.lastWateredDate?.trim().split('T').first != date) {
+      if (apiCalendarDay(editInfo.lastWateredDate) != date) {
         final imageKey = editInfo.imageKey?.trim();
         final hasImage =
             (editInfo.imageUrl?.trim().isNotEmpty ?? false) ||
@@ -93,7 +88,6 @@ class PlacePlantWateringController extends Notifier<PlacePlantWateringState> {
       requestRef.invalidate(remotePlantDetailProvider(target.plantId));
       requestRef.invalidate(remotePlantEditInfoProvider(target.plantId));
       requestRef.invalidate(remotePlantListProvider);
-      return successMessage;
     } catch (error) {
       if (!isCurrentUserDataSession(requestRef, session)) return null;
       return apiUserMessage(error, fallback: '물주기를 기록하지 못했어요. 다시 시도해 주세요.');
@@ -103,5 +97,7 @@ class PlacePlantWateringController extends Notifier<PlacePlantWateringState> {
       }
       pending.close();
     }
+    onRecorded?.call();
+    return successMessage;
   }
 }

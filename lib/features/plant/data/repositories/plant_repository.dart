@@ -55,11 +55,11 @@ class PlantRepositoryImpl implements PlantRepository {
     final data = await _remoteDataSource.getPlant(plantId: plantId);
 
     final json = unwrapJsonObject(data, context: '식물 상세 조회');
+    final responseId = plantIdFromJson(json, expectedId: plantId);
     // 상세 응답은 애칭을 생략할 수 있다. 같은 식물로 확인될 때만 보충한다.
     String? nickname;
     var nameLookupFailed = false;
-    if (plantDisplayNameFromJson(json) == null &&
-        readConsistentId(json, const ['plantId', 'id']) == plantId) {
+    if (responseId != null && plantDisplayNameFromJson(json) == null) {
       try {
         nickname = (await fetchPlantEditInfo(plantId: plantId)).name;
       } on ApiException catch (error) {
@@ -82,7 +82,7 @@ class PlantRepositoryImpl implements PlantRepository {
   Future<PlantEditInfo> fetchPlantEditInfo({required String plantId}) async {
     final data = await _remoteDataSource.getPlantEditInfo(plantId: plantId);
 
-    return plantEditInfoFromResponse(data);
+    return plantEditInfoFromResponse(data, expectedId: plantId);
   }
 
   @override

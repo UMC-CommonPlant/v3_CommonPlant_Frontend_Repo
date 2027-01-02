@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
@@ -36,7 +37,13 @@ class MemoListPage extends ConsumerWidget {
     required WidgetRef ref,
     required MemoItem memo,
     required BuildContext anchorContext,
+    required UserDataSession session,
   }) {
+    bool isCurrentSession() =>
+        context.mounted &&
+        identical(ref.read(userDataSessionProvider), session);
+
+    if (!isCurrentSession() || !anchorContext.mounted) return;
     final anchorRenderObject = anchorContext.findRenderObject();
     final overlayRenderObject = Overlay.maybeOf(
       context,
@@ -92,11 +99,18 @@ class MemoListPage extends ConsumerWidget {
                   child: CommonEditDeletePopup(
                     onEdit: () {
                       closePopup();
+                      if (!isCurrentSession()) return;
                       _openWritePage(context, memoId: memo.id);
                     },
                     onDelete: () {
                       closePopup();
-                      _showDeleteDialog(context: context, ref: ref, memo: memo);
+                      if (!isCurrentSession()) return;
+                      _showDeleteDialog(
+                        context: context,
+                        ref: ref,
+                        memo: memo,
+                        session: session,
+                      );
                     },
                   ),
                 ),
@@ -112,6 +126,7 @@ class MemoListPage extends ConsumerWidget {
     required BuildContext context,
     required WidgetRef ref,
     required MemoItem memo,
+    required UserDataSession session,
   }) {
     final navigator = Navigator.of(context);
 
@@ -121,6 +136,10 @@ class MemoListPage extends ConsumerWidget {
         onCancel: navigator.pop,
         onDelete: () {
           navigator.pop();
+          if (!context.mounted ||
+              !identical(ref.read(userDataSessionProvider), session)) {
+            return;
+          }
           ref
               .read(memoDeleteControllerProvider(plantId).notifier)
               .remove(memo.id);
@@ -152,6 +171,7 @@ class MemoListPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(userDataSessionProvider);
     final view = ref.watch(memoViewProvider(plantId));
     final growth = view == MemoView.growth;
     final feed = ref.watch(visibleMemosProvider(plantId));
@@ -216,6 +236,7 @@ class MemoListPage extends ConsumerWidget {
                     ref: ref,
                     memo: memo,
                     anchorContext: anchorContext,
+                    session: session,
                   );
                 },
               ),

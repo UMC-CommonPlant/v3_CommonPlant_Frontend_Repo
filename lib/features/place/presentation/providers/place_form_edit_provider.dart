@@ -35,8 +35,8 @@ class PlaceFormEditInfo {
   final Uint8List? localImageBytes;
 }
 
-final placeFormEditInfoProvider =
-    Provider.family<AsyncValue<PlaceFormEditInfo?>, String>((ref, placeId) {
+final placeFormEditInfoProvider = Provider.autoDispose
+    .family<AsyncValue<PlaceFormEditInfo?>, String>((ref, placeId) {
       if (!ref.watch(useRemoteApiProvider)) {
         final place = ref.watch(
           placeListProvider.select(

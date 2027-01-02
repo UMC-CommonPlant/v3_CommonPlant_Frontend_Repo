@@ -7,7 +7,7 @@ import 'package:commonplant_frontend/core/network/api_exception.dart';
 typedef JsonMap = Map<String, Object?>;
 
 JsonMap jsonObjectFromResponse(Object? data, {required String context}) {
-  final normalized = _normalizeResponseData(data);
+  final normalized = decodeResponseData(data);
 
   if (normalized is JsonMap) {
     return normalized;
@@ -17,7 +17,7 @@ JsonMap jsonObjectFromResponse(Object? data, {required String context}) {
 }
 
 List<JsonMap> jsonListFromResponse(Object? data, {required String context}) {
-  final normalized = _normalizeResponseData(data);
+  final normalized = decodeResponseData(data);
   final list = _findJsonList(_unwrapData(normalized), context: context);
 
   if (list != null) {
@@ -136,9 +136,14 @@ bool? readOptionalBool(JsonMap json, List<String> keys) {
   return null;
 }
 
-Object? _normalizeResponseData(Object? data) {
+Object? decodeResponseData(Object? data) {
   if (data is String && data.isNotEmpty) {
-    return jsonDecode(data);
+    try {
+      return jsonDecode(data);
+    } on FormatException {
+      // FormatException.source에는 사용자 입력이 포함된 본문 전체가 남는다.
+      throw const ApiException(message: '응답의 JSON 형식이 올바르지 않습니다.');
+    }
   }
 
   return data;

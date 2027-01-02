@@ -14,6 +14,7 @@ import 'package:commonplant_frontend/features/place/presentation/providers/place
 import 'package:commonplant_frontend/features/place/presentation/widgets/friend_management_members_view.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_friend_bottom_actions.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_friend_selected_strip.dart';
+import 'package:commonplant_frontend/shared/forms/session_callbacks.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_dialog.dart';
 import 'package:commonplant_frontend/shared/widgets/common_form_bottom_bar.dart';
@@ -55,10 +56,7 @@ class FriendManagementPage extends ConsumerWidget {
                 label: '위임',
                 onPressed: () {
                   Navigator.of(dialogContext).pop();
-                  if (!context.mounted ||
-                      !identical(ref.read(userDataSessionProvider), session)) {
-                    return;
-                  }
+                  if (!ref.isCurrentSession(session)) return;
                   unawaited(
                     ref
                         .read(placeOwnerControllerProvider(placeId).notifier)
@@ -143,6 +141,7 @@ class FriendManagementPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final callbacks = SessionCallbacks(ref);
     final provider = friendManagementControllerProvider(placeId);
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
@@ -202,7 +201,9 @@ class FriendManagementPage extends ConsumerWidget {
                 ),
               if (detail?.hasError == true)
                 TextButton(
-                  onPressed: () => ref.invalidate(placeDetailProvider(placeId)),
+                  onPressed: callbacks.action(
+                    () => ref.invalidate(placeDetailProvider(placeId)),
+                  ),
                   child: const Text('팀짱 권한을 확인하지 못했어요. 다시 시도'),
                 ),
               if (!state.isReadOnly && selectedFriends.isNotEmpty)
@@ -219,9 +220,10 @@ class FriendManagementPage extends ConsumerWidget {
                   separatorWidth: _friendManagementSelectedMarkGap,
                 ),
               CommonSearchTextField(
+                key: ObjectKey(callbacks.session),
                 hintText: '닉네임 검색',
                 horizontalPadding: AppSpacing.x16,
-                onChanged: controller.updateQuery,
+                onChanged: callbacks.change(controller.updateQuery),
               ),
               Expanded(
                 child: FriendManagementMembersView(
@@ -231,11 +233,15 @@ class FriendManagementPage extends ConsumerWidget {
                   onToggle: state.isReadOnly
                       ? null
                       : (friend) => _toggleFriend(context, ref, state, friend),
-                  onRetry: () => ref.invalidate(
-                    remoteFriendManagementMembersProvider(placeId),
+                  onRetry: callbacks.action(
+                    () => ref.invalidate(
+                      remoteFriendManagementMembersProvider(placeId),
+                    ),
                   ),
                   onTransfer: detail?.value?.isOwner == true
-                      ? (friend) => _showOwnerDialog(context, ref, friend)
+                      ? callbacks.change(
+                          (friend) => _showOwnerDialog(context, ref, friend),
+                        )
                       : null,
                   isTransferring: ownerAction.isSubmitting,
                 ),

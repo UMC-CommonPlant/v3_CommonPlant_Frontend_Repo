@@ -1,4 +1,6 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/app/router/submission_route.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
@@ -7,6 +9,7 @@ import 'package:commonplant_frontend/features/user/presentation/providers/curren
 import 'package:commonplant_frontend/features/user/presentation/providers/user_profile_edit_controller.dart';
 import 'package:commonplant_frontend/features/user/presentation/providers/user_profile_edit_state.dart';
 import 'package:commonplant_frontend/features/user/presentation/widgets/user_profile_name_field.dart';
+import 'package:commonplant_frontend/shared/forms/session_callbacks.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_form_bottom_bar.dart';
 import 'package:commonplant_frontend/shared/widgets/common_form_image_field.dart';
@@ -25,7 +28,10 @@ class UserProfileEditPage extends ConsumerWidget {
     final currentUser = ref.watch(currentUserProvider).unwrapPrevious();
 
     return currentUser.when(
-      data: (user) => _UserProfileEditForm(user: user),
+      data: (user) => _UserProfileEditForm(
+        key: ValueKey((ref.watch(userDataSessionProvider), user.id)),
+        user: user,
+      ),
       error: (error, stackTrace) => CommonScaffold(
         title: '회원 정보 수정',
         navigationTitleStyle: AppTextStyles.size18Medium.copyWith(
@@ -46,19 +52,33 @@ class UserProfileEditPage extends ConsumerWidget {
   }
 }
 
-class _UserProfileEditForm extends ConsumerWidget {
-  const _UserProfileEditForm({required this.user});
+class _UserProfileEditForm extends ConsumerStatefulWidget {
+  const _UserProfileEditForm({super.key, required this.user});
 
   final UserProfile user;
 
-  UserProfileEditArgs get _args => UserProfileEditArgs(user: user);
+  @override
+  ConsumerState<_UserProfileEditForm> createState() =>
+      _UserProfileEditFormState();
+}
+
+class _UserProfileEditFormState extends ConsumerState<_UserProfileEditForm> {
+  late final _args = UserProfileEditArgs(user: widget.user);
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final user = widget.user;
+    final callbacks = SessionCallbacks(ref);
     final formState = ref.watch(userProfileEditControllerProvider(_args));
     final controller = ref.read(
       userProfileEditControllerProvider(_args).notifier,
     );
+    ref.listen(currentUserProvider, (_, next) {
+      final saved = next.unwrapPrevious().asData?.value;
+      if (saved != null && callbacks.isCurrent) {
+        controller.syncSavedProfile(saved);
+      }
+    });
 
     final page = Scaffold(
       backgroundColor: AppColors.canvas,
@@ -74,7 +94,9 @@ class _UserProfileEditForm extends ConsumerWidget {
           label: '수정 완료',
           fullWidth: true,
           isLoading: formState.isSubmitting,
-          onPressed: formState.canSubmit ? () => _submit(context, ref) : null,
+          onPressed: formState.canSubmit
+              ? callbacks.action(() => _submit(context, ref))
+              : null,
         ),
       ),
       body: GestureDetector(
@@ -110,19 +132,19 @@ class _UserProfileEditForm extends ConsumerWidget {
                         onPick:
                             formState.isSubmitting || formState.isPickingImage
                             ? null
-                            : () => _pickImage(context, ref),
+                            : callbacks.action(() => _pickImage(context, ref)),
                         onReset:
                             formState.selectedImage != null &&
                                 !formState.isSubmitting &&
                                 !formState.isPickingImage
-                            ? controller.clearSelectedImage
+                            ? callbacks.action(controller.clearSelectedImage)
                             : null,
                       ),
                       const SizedBox(height: AppSpacing.x16),
                       UserProfileNameField(
                         name: formState.currentName,
                         serverErrorMessage: formState.nameErrorMessage,
-                        onChanged: controller.updateName,
+                        onChanged: callbacks.change(controller.updateName),
                       ),
                     ],
                   ),
@@ -151,10 +173,11 @@ class _UserProfileEditForm extends ConsumerWidget {
 
   Future<void> _submit(BuildContext context, WidgetRef ref) async {
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    final submission = SubmissionRoute(ref);
     final provider = userProfileEditControllerProvider(_args);
     final succeeded = await ref.read(provider.notifier).submit();
 
-    if (!context.mounted) {
+    if (!await submission.canPresent() || !context.mounted) {
       return;
     }
 

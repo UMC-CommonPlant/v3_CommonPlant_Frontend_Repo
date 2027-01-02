@@ -10,8 +10,8 @@ export 'package:commonplant_frontend/features/plant/domain/entities/plant_detail
 
 const String plantFormDefaultEditName = '몬테';
 
-final plantFormEditInfoProvider =
-    Provider.family<AsyncValue<PlantEditInfo?>, String>((ref, plantId) {
+final plantFormEditInfoProvider = Provider.autoDispose
+    .family<AsyncValue<PlantEditInfo?>, String>((ref, plantId) {
       if (!ref.watch(useRemoteApiProvider)) {
         final plant = ref.watch(
           plantListProvider.select(

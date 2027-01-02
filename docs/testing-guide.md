@@ -32,6 +32,15 @@ fvm dart format --output=none --set-exit-if-changed .
 
 CI는 GitHub Actions에서 Flutter `3.35.7`을 설치한 뒤 `flutter pub get`, `flutter analyze`, `flutter test`를 실행합니다.
 
+전체 호스트 검사를 분기 커버리지와 함께 실행하거나 순서를 바꿔 상태 공유를 확인할 수 있습니다.
+
+```bash
+fvm flutter test --coverage --branch-coverage
+fvm flutter test --test-randomize-ordering-seed 426
+```
+
+[전체·핵심 로직 집계 범위와 검증 한계](work-history/frontend-quality-426.md)를 참고합니다. Linux 전용 골든은 Ubuntu 기준으로 확인합니다.
+
 ## 테스트 종류
 
 | 종류 | 대상 |
@@ -234,6 +243,19 @@ Golden 실패 시 `Flutter CI`는 `test/**/failures/`의 master, test, isolated 
 
 Integration test는 MVP 기본 PR 필수 게이트가 아닙니다. 백엔드 준비 여부에 따라 API 비사용 smoke와 remote API end-to-end를 분리합니다.
 
+### Android 물주기 알림 진입
+
+전경 알림의 실행 경로를 바꿀 때는 `fvm flutter test`의 채널 대역과 별도로 Android 계측 테스트를 실행합니다. 기존 Flutter `integration_test`가 제공하는 테스트 러너를 사용합니다. Firebase 설정 없이 전용 에뮬레이터에서 실행할 수 있습니다.
+
+```bash
+fvm flutter devices
+fvm flutter build apk --debug --dart-define=COMMONPLANT_USE_API=false
+cd android
+ANDROID_SERIAL="<테스트 에뮬레이터 ID>" ./gradlew :app:connectedDebugAndroidTest
+```
+
+`WateringNotificationIntentTest`는 Android에서 런처와 알림의 진입점, 작업 플래그와 알림별 목적지 데이터를 검사합니다. 실제 FCM 수신과 최근 앱 카드 수는 [실기기 검증 절차](work-history/android-watering-push-358.md#최근-앱-카드-중복-회귀-검증-428)에 따라 따로 확인합니다.
+
 ### TEST-02-A API 비사용 smoke
 
 첫 pilot인 `integration_test/app_smoke_test.dart`는 production `main()`으로 실제 앱을 시작하고 아래 계약을 확인합니다.
@@ -284,6 +306,42 @@ gh run view <run-id> --log
 | 3 | [`32628815566`](https://github.com/UMC-CommonPlant/v3_CommonPlant_Frontend_Repo/actions/runs/32628815566) | `34845e9` | 5분 1초 | Success | 없음 |
 
 연속 3회 성공과 로그 구분 조건은 충족했습니다. emulator 설치·cold boot와 실제 `flutter test` 명령이 같은 smoke step 안에서도 구분되어 runner 인프라와 앱 assertion의 실패 지점을 판별할 수 있습니다. #224에서 기본 `Flutter CI / quality`만 `develop` required check로 설정하고, 5분 1초~7분 32초가 걸리는 Android smoke는 관련 변경과 release candidate에서 선택 실행하는 수동 workflow로 유지하기로 결정했습니다.
+
+### Android 알림 채널 대역 검사
+
+호스트에서 등록 플래그를 켜고 아래 파일만 실행합니다. 이 테스트는 해당 파일 안에서 Android 채널을 대역으로 바꾸며 실제 기기 등록이나 발송은 하지 않습니다.
+
+```bash
+fvm flutter test test/app/router/android_push_navigation_test.dart \
+  --dart-define=COMMONPLANT_ANDROID_PUSH_TEST=true
+```
+
+기본 검사에서는 등록 호출이 없어야 합니다. 플래그를 켜면 등록 성공·거절·미지원·플랫폼 오류 뒤의 알림 탭과 구독 종료 후 늦은 응답을 확인합니다. Android 권한 대화상자와 실제 FCM 수신은 기기에서 별도로 검증합니다.
+
+### Android 인증·탈퇴·사진 회귀 검사
+
+`integration_test/session_regression_test.dart`는 기기에서 기존 가입·세션 복원, 탈퇴 오류 복구, 이미지 입력 검사를 함께 실행합니다. 인증 SDK와 HTTP 응답은 테스트 대역이고 사진 입력에는 합성 파일을 씁니다. 계정이나 서버 데이터를 변경하지 않습니다. 실제 로그인과 시스템 사진 선택기, dev 저장 결과는 별도로 검증합니다.
+
+```bash
+fvm flutter test integration_test/session_regression_test.dart \
+  -d <android-device-id> \
+  --dart-define=COMMONPLANT_USE_API=false
+```
+
+탈퇴 재시도 간격은 호스트의 가상 시간으로 경계 직전과 직후를 확인합니다. Android에서는 한 프레임이 지나도 계정 확인과 다음 삭제 요청이 끝나지 않을 수 있습니다. 테스트가 주입한 재시도 대기가 시작되면 요청 순서와 버튼 상태를 검사합니다. 대기를 해제한 뒤 다음 삭제 요청이 기록될 때까지 프레임을 진행하고 정확한 횟수를 확인합니다. 각 단계는 5초 안에 조건을 충족하지 못하면 요청 이력과 대기 간격을 출력하며 실패합니다.
+
+### Android 폼·알림 진입 회귀 검사
+
+`integration_test/form_regression_test.dart`는 [#435의 여섯 가지 회귀](work-history/frontend-quality-426.md#병합-전-리뷰-후속-435)와 관련 경계를 호스트와 같은 테스트 본문으로 검사합니다. 전용 Android 테스트 기기 또는 에뮬레이터를 사용합니다. Flutter가 테스트 앱을 설치하고 실행 후 제거하므로 기존 사용 앱과 패키지가 겹치지 않는지 먼저 확인합니다. Firebase 설정이나 계정은 필요하지 않습니다.
+
+```bash
+fvm flutter test integration_test/form_regression_test.dart \
+  -d <android-device-id> \
+  --dart-define=COMMONPLANT_USE_API=false \
+  --dart-define=COMMONPLANT_API_BASE_URL=http://127.0.0.1:1/api/v1
+```
+
+최초 재현 15건만 실행할 때는 위 명령에 `--plain-name '[427]'`을 추가합니다. 식물 편집과 물주기, 탈퇴 재시도, 프로필 저장, 삭제 후 메모 유지, 중첩 폼과 메모 실패를 확인합니다. 원격 동작의 요청·응답은 HTTP 또는 Repository 대역으로 제어하고 사진은 합성 파일을 사용합니다. 알림은 앱의 라우터에 해당 경로를 추가합니다. 실제 FCM 수신·탭과 서버 저장은 별도로 확인합니다. 세션 통합 검사와 겹치는 탈퇴 사례는 합산하지 않습니다.
 
 ### TEST-02-B remote API end-to-end
 

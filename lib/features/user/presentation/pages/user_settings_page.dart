@@ -1,5 +1,6 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_radius.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
@@ -21,7 +22,11 @@ class UserSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final remote = ref.watch(useRemoteApiProvider);
+    final session = ref.watch(userDataSessionProvider);
     final accountState = ref.watch(userAccountControllerProvider);
+    bool isCurrentSession() =>
+        context.mounted &&
+        identical(ref.read(userDataSessionProvider), session);
 
     return CommonScaffold(
       title: '설정',
@@ -56,14 +61,19 @@ class UserSettingsPage extends ConsumerWidget {
               label: '로그아웃',
               onTap: accountState.isSubmitting
                   ? null
-                  : () => _confirmLogout(context, ref),
+                  : () {
+                      if (!isCurrentSession()) return;
+                      _confirmLogout(context, ref, session);
+                    },
             ),
             _AccountActionRow(
               label: '회원탈퇴',
               onTap: accountState.isSubmitting
                   ? null
-                  : () =>
-                        context.pushNamed(AppRouteNames.userAccountWithdrawal),
+                  : () {
+                      if (!isCurrentSession()) return;
+                      context.pushNamed(AppRouteNames.userAccountWithdrawal);
+                    },
             ),
           ],
         ),
@@ -71,7 +81,12 @@ class UserSettingsPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _confirmLogout(BuildContext context, WidgetRef ref) async {
+  Future<void> _confirmLogout(
+    BuildContext context,
+    WidgetRef ref,
+    UserDataSession session,
+  ) async {
+    final navigator = Navigator.of(context);
     final confirmed = await showCommonDialog<bool>(
       context: context,
       barrierColor: AppColors.textHeadline.withValues(alpha: 0.7),
@@ -81,17 +96,19 @@ class UserSettingsPage extends ConsumerWidget {
         actions: [
           CommonDialogActionButton(
             label: '취소',
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => navigator.pop(false),
           ),
           CommonDialogActionButton.confirm(
             label: '로그아웃',
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () => navigator.pop(true),
           ),
         ],
       ),
     );
 
-    if (confirmed != true || !context.mounted) {
+    if (confirmed != true ||
+        !context.mounted ||
+        !identical(ref.read(userDataSessionProvider), session)) {
       return;
     }
 
@@ -99,7 +116,9 @@ class UserSettingsPage extends ConsumerWidget {
         .read(userAccountControllerProvider.notifier)
         .logout();
 
-    if (succeeded || !context.mounted) {
+    if (succeeded ||
+        !context.mounted ||
+        !identical(ref.read(userDataSessionProvider), session)) {
       return;
     }
 

@@ -132,7 +132,10 @@ void main() {
       remotePlantDetailProvider('same-plant'),
       remotePlantEditInfoProvider('same-plant'),
       currentUserProvider,
-      userSearchProvider('same-query'),
+      userSearchProvider((
+        keyword: 'same-query',
+        session: container.read(userDataSessionProvider),
+      )),
       remotePlaceInvitationsProvider,
       placeFormEditInfoProvider('same-code'),
       plantFormEditInfoProvider('same-plant'),
@@ -159,7 +162,10 @@ void main() {
       )).name,
       (await container.read(currentUserProvider.future)).name,
       (await container.read(
-        userSearchProvider('same-query').future,
+        userSearchProvider((
+          keyword: 'same-query',
+          session: container.read(userDataSessionProvider),
+        )).future,
       )).single.name,
       (await container.read(
         remotePlaceInvitationsProvider.future,

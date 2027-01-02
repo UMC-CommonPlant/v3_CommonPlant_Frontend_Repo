@@ -105,12 +105,27 @@ class SecureAuthTokenStore implements AuthTokenStore {
 
   @override
   Future<void> clear() async {
-    await _restorePreferences?.setString(_restoreKey, _signedOut);
-    // 이전 버전 키가 남아 있어도 이 기록을 확인한 앱은 세션을 복원하지 않는다.
-    await _storage.write(key: _sessionKey, value: _signedOut);
-    await Future.wait([
-      _storage.delete(key: _accessTokenKey),
-      _storage.delete(key: _refreshTokenKey),
-    ]);
+    try {
+      await _restorePreferences?.setString(_restoreKey, _signedOut);
+    } finally {
+      // Android 복원 표식을 쓰지 못해도 보안 저장소 정리는 진행한다.
+      await _clearSecureSession();
+    }
+  }
+
+  Future<void> _clearSecureSession() async {
+    var markedSignedOut = false;
+    try {
+      await _storage.write(key: _sessionKey, value: _signedOut);
+      markedSignedOut = true;
+    } finally {
+      await Future.wait([
+        _storage.delete(key: _accessTokenKey),
+        _storage.delete(key: _refreshTokenKey),
+      ]);
+      // 표식 쓰기가 실패하면 레거시 키가 모두 사라진 뒤에만 세션 키를 제거한다.
+      // 순서가 바뀌면 앱 재시작 시 이전 버전의 refresh 토큰을 읽을 수 있다.
+      if (!markedSignedOut) await _storage.delete(key: _sessionKey);
+    }
   }
 }

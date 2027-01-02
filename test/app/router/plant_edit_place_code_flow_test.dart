@@ -167,6 +167,7 @@ void main() {
       expect(find.text('2026.08.28'), findsOneWidget);
       expect(find.text('2026.08.20'), findsNothing);
       expect(repository.detailReads, 2);
+      expect(repository.editReads, 1, reason: '닫는 편집 화면을 위해 다시 읽지 않는다');
 
       await tester.tap(find.byTooltip('식물 상세 메뉴'));
       await tester.pumpAndSettle();

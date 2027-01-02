@@ -1,3 +1,4 @@
+import 'package:commonplant_frontend/core/network/api_calendar_date.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_role.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_view_data.dart';
@@ -30,13 +31,11 @@ PlaceDetailViewData? mapPlaceDetailToViewData(
 }
 
 PlaceDetailPlantItem _mapPlant(PlacePlant plant, String? listName) {
-  final wateredDay = _nonBlank(plant.lastWateredDate)?.split('T').first;
-  final lastWateredDate = _formatDate(wateredDay);
-  final registeredAt = _formatDate(plant.registeredAt);
-  final dateLabel = lastWateredDate ?? registeredAt;
-  final dateTypeLabel = lastWateredDate != null
+  final wateredDay = apiCalendarDay(plant.lastWateredDate);
+  final date = wateredDay ?? apiCalendarDay(plant.registeredAt);
+  final dateTypeLabel = wateredDay != null
       ? '마지막 물주기'
-      : registeredAt != null
+      : date != null
       ? '등록일'
       : null;
 
@@ -50,27 +49,11 @@ PlaceDetailPlantItem _mapPlant(PlacePlant plant, String? listName) {
     description:
         _nonBlank(plant.description) ?? _nonBlank(plant.memo) ?? '등록된 설명이 없어요',
     dDayLabel: dateTypeLabel,
-    dateLabel: dateLabel,
+    dateLabel: date?.replaceAll('-', '.'),
     canWater: true,
     lastWateredDate: wateredDay,
     imageUrl: _nonBlank(plant.imageUrl),
   );
-}
-
-String? _formatDate(String? value) {
-  final normalized = _nonBlank(value);
-  if (normalized == null) {
-    return null;
-  }
-
-  final parsed = DateTime.tryParse(normalized);
-  if (parsed == null) {
-    return normalized;
-  }
-
-  return '${parsed.year.toString().padLeft(4, '0')}.'
-      '${parsed.month.toString().padLeft(2, '0')}.'
-      '${parsed.day.toString().padLeft(2, '0')}';
 }
 
 String? _nonBlank(String? value) {

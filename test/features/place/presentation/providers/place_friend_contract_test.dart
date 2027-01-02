@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_client.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/place/presentation/pages/place_friend_add_page.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_friend_request_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_friend_selection_controller.dart';
@@ -41,7 +42,12 @@ void main() {
     container
         .read(placeFriendSelectionControllerProvider.notifier)
         .updateQuery('초록');
-    await container.read(userSearchProvider('초록').future);
+    await container.read(
+      userSearchProvider((
+        keyword: '초록',
+        session: container.read(userDataSessionProvider),
+      )).future,
+    );
   }
 
   test('닉네임 검색의 빈 배열은 빈 결과다', () async {
