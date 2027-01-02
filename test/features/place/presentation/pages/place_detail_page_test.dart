@@ -452,6 +452,57 @@ void main() {
     expect(find.byTooltip('정렬 및 필터'), findsNothing);
   });
 
+  testWidgets('기록 없음 필터는 원격 저장 실패 시 유지하고 재조회 성공 후에만 마지막 카드를 접는다', (
+    tester,
+  ) async {
+    final repository = _WateringPlaceRepository()
+      ..lastWateredDate = null
+      ..rejectFirstSave = true;
+    await tester.pumpWidget(_wateringApp(repository));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('정렬 및 필터'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1개 보기'));
+    await tester.pumpAndSettle();
+    expect(repository.fetchCalls, 1);
+    final button = find.byType(CommonWateringButton);
+    final card = find.byType(CommonPlacePlantCard);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(card, findsOneWidget);
+    expect(find.text('기록 없음 1개'), findsOneWidget);
+    repository.pendingSave.complete();
+    await tester.pumpAndSettle();
+    expect(card, findsOneWidget);
+    expect(repository.fetchCalls, 1);
+    expect(tester.widget<CommonWateringButton>(button).onPressed, isNotNull);
+
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 65));
+    expect(repository.fetchCalls, 2);
+    expect(find.text('기록 없음 0개'), findsOneWidget);
+    expect(card, findsOneWidget);
+    expect(card.hitTestable(), findsNothing);
+    expect(button, findsNothing);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(card, findsNothing);
+    expect(find.text('오늘 물줌 1/1'), findsOneWidget);
+    expect(find.text('필터 해제'), findsOneWidget);
+    expect((repository.saveCalls, repository.fetchCalls), (2, 2));
+    await tester.tap(find.text('필터 해제'));
+    await tester.pumpAndSettle();
+    expect(card, findsOneWidget);
+    expect(button, findsNothing);
+    expect(repository.fetchCalls, 2);
+  });
+
   testWidgets('remote error 상태는 재시도 후 상세 정보를 표시한다', (tester) async {
     final repository = _RetryPlaceRepository();
 
@@ -745,6 +796,7 @@ class _WateringPlaceRepository extends Fake
   final additionalPlants = <PlacePlant>[];
   int fetchCalls = 0;
   int listReads = 0;
+  bool rejectFirstSave = false;
   String? lastWateredDate = '2026-11-28';
 
   @override
@@ -800,6 +852,7 @@ class _WateringPlaceRepository extends Fake
     expect(lastWateredDate, '2026-11-29');
     saveCalls++;
     await pendingSave.future;
+    if (rejectFirstSave && saveCalls == 1) throw StateError('저장 실패');
     this.lastWateredDate = lastWateredDate;
   }
 }

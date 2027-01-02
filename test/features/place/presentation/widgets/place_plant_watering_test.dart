@@ -5,6 +5,7 @@ import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/time/local_day_provider.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
 import 'package:commonplant_frontend/features/place/presentation/mappers/place_detail_view_mapper.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_options_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_plant_list.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
@@ -61,6 +62,91 @@ void main() {
     await tester.tap(find.text('필터 해제'));
     await tester.pumpAndSettle();
     expect(names(), ['다래', '고사리', '나리']);
+  });
+
+  for (final reduced in [false, true]) {
+    testWidgets('정렬 중 순서를 다시 바꾸거나 필터를 해제해도 식물 ID와 좌표가 이어진다 (모션 축소 $reduced)', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: reduced);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pumpWidget(
+        _list(() => DateTime(2026, 12, 31), const [
+          PlacePlant(id: 'z', nickname: '하늘', lastWateredDate: '2026-12-28'),
+          PlacePlant(id: 'a', nickname: '가람'),
+        ]),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PlacePlantList)),
+      );
+      final controller = container.read(
+        placePlantOptionsProvider('place').notifier,
+      );
+      final a = find.byKey(const ValueKey('a'));
+      final z = find.byKey(const ValueKey('z'));
+      double y(Finder item) => tester.getTopLeft(item).dy;
+      final top = y(z);
+      final bottom = y(a);
+      final element = tester.element(a);
+      controller.changeSort(PlacePlantSort.name);
+      await tester.pump();
+      expect(y(a), reduced ? top : bottom);
+      await tester.pump(const Duration(milliseconds: 50));
+      final during = y(a);
+      if (!reduced) expect(during, inExclusiveRange(top, bottom));
+      controller.changeSort(PlacePlantSort.original);
+      await tester.pump();
+      expect(y(a), closeTo(reduced ? bottom : during, 0.01));
+      await tester.pumpAndSettle();
+      expect(y(a), bottom);
+      expect(tester.element(a), same(element));
+      controller.filterUnrecorded(true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      if (reduced) {
+        expect(z, findsNothing);
+        expect(y(a), top);
+      } else {
+        expect(z.hitTestable(), findsNothing);
+        expect(y(a), inExclusiveRange(top, bottom));
+        expect(find.byType(CommonWateringButton).hitTestable(), findsNothing);
+      }
+      controller.filterUnrecorded(false);
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(z, findsOneWidget);
+      expect(y(z), top);
+      expect(y(a), bottom);
+      expect(tester.element(a), same(element));
+      expect(find.byType(CommonWateringButton).hitTestable(), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('0개 보기로 적용해도 분모를 보존하고 개별 조건을 해제할 수 있다', (tester) async {
+    await tester.pumpWidget(
+      _list(() => DateTime(2026, 12, 31), const [
+        PlacePlant(id: 'a', nickname: '가람', lastWateredDate: '2026-12-31'),
+      ]),
+    );
+    await _openSheet(tester);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(find.text('0개 보기'), findsOneWidget);
+    expect(find.byType(CommonPlacePlantCard), findsOneWidget);
+    await _apply(tester);
+    expect(find.text('모든 식물에 물주기 기록이 있어요.'), findsOneWidget);
+    expect(find.text('등록된 식물이 없어요'), findsNothing);
+    expect(find.text('오늘 물줌 1/1'), findsOneWidget);
+    await tester.tap(find.byTooltip('기록 없음 필터 해제'));
+    await tester.pump();
+    expect(find.bySemanticsLabel('기록 없음 0개'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.byType(CommonPlacePlantCard), findsOneWidget);
+    expect(find.text('기록 없음 0개'), findsNothing);
   });
 
   testWidgets('정렬 시트의 적용 버튼과 시스템 내비게이션 사이에 여백을 둔다', (tester) async {
@@ -252,6 +338,11 @@ void main() {
     await tester.tapAt(point);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 80));
+    // 아래 식물이 아직 올라오는 동안과 도착한 직후의 재탭을 모두 차단한다.
+    expect(tester.getCenter(button).dy, greaterThan(point.dy));
+    expect(button.hitTestable(), findsNothing);
+    await tester.tapAt(point);
+    await tester.pump(const Duration(milliseconds: 115));
     expect(tester.getCenter(button), point);
     await tester.tapAt(point);
     await tester.pumpAndSettle();
