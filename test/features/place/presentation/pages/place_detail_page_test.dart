@@ -378,10 +378,6 @@ void main() {
     await tester.tap(button);
     await tester.pump();
     repository.pendingSave.completeError(StateError('저장 실패'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 60));
-    expect(find.text('오늘 물줌 0/1'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
     await tester.pumpAndSettle();
     expect(find.text('오늘 물줌 0/1'), findsOneWidget);
     expect(tester.widget<CommonWateringButton>(button).onPressed, isNotNull);
@@ -423,6 +419,26 @@ void main() {
     expect(repository.fetchCalls, 2);
     expect(find.text('2026.11.29'), findsOneWidget);
     expect(buttons, findsOneWidget);
+  });
+
+  testWidgets('응답이 늦게 실패해도 집계는 전환하지 않고 목록을 다시 읽지 않는다', (tester) async {
+    final repository = _WateringPlaceRepository();
+    await tester.pumpWidget(_wateringApp(repository));
+    await tester.pumpAndSettle();
+    final button = find.byType(CommonWateringButton);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+    repository.pendingSave.completeError(StateError('저장 실패'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text('오늘 물줌 0/1'), findsOneWidget);
+    expect(find.text('1'), findsNothing);
+    expect(find.bySemanticsLabel('전체 식물 1개 중 오늘 물준 식물 0개'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(repository.fetchCalls, 1);
+    expect(repository.saveCalls, 1);
   });
 
   testWidgets('원격 저장 후 재조회로 목록이 사라져도 확정된 집계만 한 번 전환한다', (tester) async {
@@ -778,10 +794,10 @@ Widget _wateringApp(_WateringPlaceRepository repository) => ProviderScope(
 class _WateringPlaceRepository extends Fake
     implements PlaceRepository, PlantRepository {
   final pendingSave = Completer<void>();
-  Completer<void>? pendingReload;
   int editCalls = 0;
   int saveCalls = 0;
   final additionalPlants = <PlacePlant>[];
+  Completer<void>? pendingReload;
   int fetchCalls = 0;
   int listReads = 0;
   String? lastWateredDate = '2026-11-28';
