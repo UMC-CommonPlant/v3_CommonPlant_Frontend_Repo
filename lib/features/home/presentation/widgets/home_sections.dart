@@ -1,10 +1,12 @@
 import 'package:commonplant_frontend/core/assets/app_icon_assets.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
+import 'package:commonplant_frontend/core/theme/app_motion.dart';
 import 'package:commonplant_frontend/core/theme/app_radius.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
+import 'package:commonplant_frontend/shared/widgets/common_count_text.dart';
 import 'package:commonplant_frontend/shared/widgets/common_svg_icon.dart';
 import 'package:flutter/material.dart';
 
@@ -90,23 +92,54 @@ class HomePlantSearchButton extends StatelessWidget {
 }
 
 class HomePlaceRequestButton extends StatelessWidget {
+  // 로딩·오류 중에는 이전 버튼이 사라지므로 같은 홈 경로에서 확인한
+  // 마지막 값만 보관한다. 0건에도 헤더의 버튼 간격이 남지 않게 한다.
+  static HomePlaceRequestButton? forCount(
+    BuildContext context, {
+    required Object session,
+    required int count,
+    required VoidCallback onPressed,
+  }) {
+    final storage = PageStorage.maybeOf(context);
+    final last =
+        storage?.readState(context, identifier: HomePlaceRequestButton)
+            as (Object, int)?;
+    final current = (session, count);
+    if (last != current) {
+      storage?.writeState(context, current, identifier: HomePlaceRequestButton);
+    }
+    if (count == 0) return null;
+    return HomePlaceRequestButton(
+      key: ObjectKey(session),
+      count: count,
+      previousCount: last != null && identical(last.$1, session)
+          ? last.$2
+          : null,
+      onPressed: onPressed,
+    );
+  }
+
   const HomePlaceRequestButton({
     required this.count,
+    this.previousCount,
     required this.onPressed,
     super.key,
   }) : _state = _HomePlaceRequestButtonState.count;
 
   const HomePlaceRequestButton.loading({super.key})
     : count = null,
+      previousCount = null,
       onPressed = null,
       _state = _HomePlaceRequestButtonState.loading;
 
   const HomePlaceRequestButton.error({required VoidCallback onRetry, super.key})
     : count = null,
+      previousCount = null,
       onPressed = onRetry,
       _state = _HomePlaceRequestButtonState.error;
 
   final int? count;
+  final int? previousCount;
   final VoidCallback? onPressed;
   final _HomePlaceRequestButtonState _state;
 
@@ -123,21 +156,50 @@ class HomePlaceRequestButton extends StatelessWidget {
       _HomePlaceRequestButtonState.error => '재시도',
     };
 
+    final button = CommonButton(
+      label: label,
+      labelBuilder: count == null
+          ? null
+          : (style) => CommonCountText(
+              value: count!,
+              previousValue: previousCount == 0 ? null : previousCount,
+              prefix: '요청 ',
+              suffix: '건',
+              style: style,
+            ),
+      onPressed: onPressed,
+      size: CommonButtonSize.small,
+      backgroundColor: _state == _HomePlaceRequestButtonState.error
+          ? AppColors.danger
+          : AppColors.brandAccent,
+      foregroundColor: AppColors.white,
+      isLoading: _state == _HomePlaceRequestButtonState.loading,
+    );
+    final duration = AppMotion.durationOf(context, AppMotion.fast);
     return Semantics(
       label: semanticsLabel,
       button: true,
-      child: ExcludeSemantics(
-        child: CommonButton(
-          label: label,
-          onPressed: onPressed,
-          size: CommonButtonSize.small,
-          backgroundColor: _state == _HomePlaceRequestButtonState.error
-              ? AppColors.danger
-              : AppColors.brandAccent,
-          foregroundColor: AppColors.white,
-          isLoading: _state == _HomePlaceRequestButtonState.loading,
-        ),
-      ),
+      enabled: onPressed != null,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: count == null
+          ? button
+          : TweenAnimationBuilder<double>(
+              tween: Tween(
+                begin: previousCount == 0 && duration != Duration.zero
+                    ? .92
+                    : 1,
+                end: 1,
+              ),
+              duration: duration,
+              curve: AppMotion.standardCurve,
+              builder: (_, scale, child) => Transform.scale(
+                scale: duration == Duration.zero ? 1 : scale,
+                transformHitTests: false,
+                child: child,
+              ),
+              child: button,
+            ),
     );
   }
 }

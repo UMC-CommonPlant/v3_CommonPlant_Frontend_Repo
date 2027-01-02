@@ -1,5 +1,6 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/assets/app_icon_assets.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
@@ -28,6 +29,7 @@ class HomeBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(userDataSessionProvider);
     final placesAsync = ref.watch(placeSummariesProvider);
     final plantsAsync = ref.watch(plantSummariesProvider);
     final invitationCountAsync = ref.watch(placeInvitationRequestCountProvider);
@@ -51,13 +53,12 @@ class HomeBody extends ConsumerWidget {
             addSemanticsLabel: '장소 추가',
             action: invitationCountAsync.when(
               skipLoadingOnRefresh: false,
-              data: (count) => count > 0
-                  ? HomePlaceRequestButton(
-                      count: count,
-                      onPressed: () =>
-                          context.push(AppRoutePaths.placeInvitations),
-                    )
-                  : null,
+              data: (count) => HomePlaceRequestButton.forCount(
+                context,
+                session: session,
+                count: count,
+                onPressed: () => context.push(AppRoutePaths.placeInvitations),
+              ),
               loading: HomePlaceRequestButton.loading,
               error: (_, _) => HomePlaceRequestButton.error(
                 onRetry: () => ref.invalidate(remotePlaceInvitationsProvider),

@@ -154,6 +154,87 @@ void main() {
     });
   }
 
+  final requests = find.byType(HomePlaceRequestButton);
+  double buttonScale(WidgetTester tester) {
+    final scales = find.descendant(
+      of: requests,
+      matching: find.byType(Transform),
+    );
+    if (scales.evaluate().isEmpty) return 1;
+    return tester.widget<Transform>(scales.first).transform.entry(0, 0);
+  }
+
+  testWidgets('첫 조회와 같은 값은 그대로 보이고 0에서 생긴 요청만 한 번 나타난다', (tester) async {
+    Future<void> show(int value) => tester.pumpWidget(
+      _buildHomeBody(AsyncData(value), places: const [_place]),
+    );
+
+    await show(4);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(buttonScale(tester), 1);
+    expect(find.text('요청 4건'), findsOneWidget);
+    await show(0);
+    expect(requests, findsNothing);
+    final add = find.bySemanticsLabel('장소 추가');
+    final position = tester.getRect(add);
+    expect(
+      tester
+          .getSize(find.ancestor(of: add, matching: find.byType(Row)).first)
+          .width,
+      position.width,
+    );
+
+    await show(1);
+    await tester.pump(const Duration(milliseconds: 60));
+    final scale = buttonScale(tester);
+    expect(scale, inExclusiveRange(.9, 1));
+    expect(tester.getRect(add), position);
+    expect(find.text('요청 1건'), findsOneWidget);
+    await show(1);
+    expect(buttonScale(tester), closeTo(scale, .001));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(buttonScale(tester), 1);
+    await show(1);
+    expect(buttonScale(tester), 1);
+    await show(0);
+    expect(requests, findsNothing);
+    expect(tester.getRect(add), position);
+  });
+
+  testWidgets('1 → 2와 10 → 9에서는 숫자만 교체하고 최신 건수로 한 번 읽는다', (tester) async {
+    Future<void> show(int value) =>
+        tester.pumpWidget(_buildHomeBody(AsyncData(value)));
+    await show(1);
+    await show(2);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(buttonScale(tester), 1);
+    expect(tester.getRect(find.text('1')), tester.getRect(find.text('2')));
+    expect(find.bySemanticsLabel('장소 요청 1건'), findsNothing);
+    expect(find.bySemanticsLabel('장소 요청 2건'), findsOneWidget);
+    expect(find.bySemanticsLabel('요청 2건'), findsNothing);
+    await show(10);
+    await tester.pumpAndSettle();
+    await show(9);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.getRect(find.text('0')), tester.getRect(find.text('9')));
+    expect(find.bySemanticsLabel('장소 요청 9건'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('요청 9건'), findsOneWidget);
+  });
+
+  testWidgets('모션 축소에서는 요청 등장과 건수 교체가 즉시 끝난다', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(_buildHomeBody(const AsyncData(0)));
+    await tester.pumpWidget(_buildHomeBody(const AsyncData(1)));
+    expect(buttonScale(tester), 1);
+    expect(find.text('요청 1건'), findsOneWidget);
+    await tester.pumpWidget(_buildHomeBody(const AsyncData(2)));
+    expect(find.text('요청 2건'), findsOneWidget);
+    expect(find.text('1'), findsNothing);
+  });
+
   testWidgets('친구 요청 수 loading을 정상 0건과 구분한다', (tester) async {
     await tester.pumpWidget(_buildHomeBody(const AsyncLoading<int>()));
     await tester.pump();
