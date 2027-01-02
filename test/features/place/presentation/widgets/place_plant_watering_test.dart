@@ -6,6 +6,7 @@ import 'package:commonplant_frontend/core/time/local_day_provider.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
 import 'package:commonplant_frontend/features/place/presentation/mappers/place_detail_view_mapper.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_plant_list.dart';
+import 'package:commonplant_frontend/features/place/presentation/widgets/place_watering_summary.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
 import 'package:commonplant_frontend/shared/widgets/common_watering_button.dart';
@@ -213,6 +214,75 @@ void main() {
     expect(button, findsNWidgets(2));
     expect(find.text('2026.12.31'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('필터의 마지막 카드를 기록하면 전체 집계에서 9 → 10만 교체한다', (tester) async {
+    await configureTextLayout(tester, scale: 2);
+    await tester.pumpWidget(
+      _list(() => DateTime(2026, 12, 31), [
+        for (var i = 0; i < 9; i++)
+          PlacePlant(id: 'id-$i', lastWateredDate: '2026-12-31'),
+        const PlacePlant(id: 'last'),
+      ]),
+    );
+    await _openSheet(tester);
+    await tester.ensureVisible(find.text('물주기 기록 없음'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('물주기 기록 없음'));
+    await tester.pumpAndSettle();
+    await _apply(tester);
+    expect(find.text('오늘 물줌 9/10'), findsOneWidget);
+    await tester.tap(find.byType(CommonWateringButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text('기록 없음 0개'), findsOneWidget);
+    expect(find.bySemanticsLabel('전체 식물 10개 중 오늘 물준 식물 10개'), findsOneWidget);
+    expect(find.text('9'), findsOneWidget);
+    expect(find.text('0'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('오늘 물줌 10/10'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('같은 경로에서 장소가 바뀌면 이전 장소의 수를 이어 그리지 않는다', (tester) async {
+    Widget summary(String placeId, int count) => ProviderScope(
+      child: MaterialApp(
+        home: Scaffold(
+          body: PlaceWateringSummary(
+            placeId: placeId,
+            watered: count,
+            total: 10,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(summary('a', 9));
+    await tester.pumpWidget(summary('b', 4));
+    expect(find.text('오늘 물줌 4/10'), findsOneWidget);
+    await tester.pumpWidget(summary('a', 10));
+    expect(find.text('오늘 물줌 10/10'), findsOneWidget);
+    expect(find.text('9'), findsNothing);
+  });
+
+  testWidgets('자정과 세션 전환은 직전 집계와 연결하지 않는다', (tester) async {
+    var now = DateTime(2026, 12, 31, 23, 59, 55);
+    await tester.pumpWidget(_list(() => now, const [PlacePlant(id: 'a')]));
+    final button = find.byType(CommonWateringButton);
+    final container = ProviderScope.containerOf(tester.element(button));
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('오늘 물줌 1/1'), findsOneWidget);
+    now = DateTime(2027);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect(find.text('오늘 물줌 0/1'), findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('오늘 물줌 1/1'), findsOneWidget);
+    container.read(userDataSessionProvider.notifier).start();
+    await tester.pump();
+    expect(find.text('오늘 물줌 0/1'), findsOneWidget);
+    expect(find.text('1'), findsNothing);
   });
 
   testWidgets('물주기 버튼이 사라진 자리를 연속 탭해도 상세로 이동하지 않는다', (tester) async {

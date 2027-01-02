@@ -63,6 +63,13 @@ Scaffold(
 - 삭제·나가기·팀짱 위임처럼 대상이 사라지거나 권한이 바뀌는 동안에는 `CommonSubmissionGuard.blocking`으로 화면 조작과 키보드 포커스를 막습니다. `progressLabel`로 작업을 설명합니다.
 - 제출 결과로 일어나는 이동과 인증 전환은 기존 경로를 사용합니다. [적용 범위와 검증](archive/work-history/submission-exit-405.md)을 참고합니다.
 
+## 숫자 전환
+
+`CommonCountText`는 문장의 앞뒤와 그대로인 자릿수를 유지하고 값이 달라진 자리만 `AppMotion.fast` 동안 교차 페이드합니다. 모션 축소 시 바로 최종 문장을 표시합니다. 보조 기술에는 `semanticsLabel` 또는 최종 문장만 제공합니다.
+
+- 화면에서 확인한 0 이상의 정수와 스타일을 전달합니다. 로딩과 실패를 임의로 0으로 바꾸지 않습니다.
+- 데이터의 범위가 달라지면 `key`를 교체합니다. 재조회로 위젯이 사라졌다가 돌아온 경우에만 같은 범위의 마지막 확인 값을 `previousValue`로 전달합니다.
+
 ## 버튼
 
 ### CommonButton
