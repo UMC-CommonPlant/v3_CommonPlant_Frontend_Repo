@@ -13,6 +13,7 @@ import 'package:commonplant_frontend/features/memo/presentation/providers/memo_l
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_write_controller.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_write_state.dart';
 import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_content_field.dart';
+import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_photo_change_notice.dart';
 import 'package:commonplant_frontend/shared/forms/session_callbacks.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_dialog.dart';
@@ -204,6 +205,7 @@ class _MemoWritePageState extends ConsumerState<MemoWritePage> {
                       children: [
                         if (!remote) const Text('연습용 메모는 앱을 종료하면 사라져요.'),
                         _MemoPhotoSection(
+                          key: ValueKey((_target, callbacks.session)),
                           state: state,
                           remote: remote,
                           onAddPhoto: callbacks.action(() async {
@@ -251,6 +253,7 @@ class _MemoPhotoSection extends StatelessWidget {
     required this.onAddPhoto,
     required this.onRemovePhoto,
     required this.onRestorePhoto,
+    super.key,
   });
 
   final MemoWriteState state;
@@ -258,6 +261,14 @@ class _MemoPhotoSection extends StatelessWidget {
   final VoidCallback onAddPhoto;
   final VoidCallback onRemovePhoto;
   final VoidCallback onRestorePhoto;
+
+  String get _photoMessage {
+    if (state.missingImageKey) {
+      return '기존 사진을 유지할 수 없어요. 다시 열거나 사진을 교체·삭제해 주세요.';
+    }
+    if (state.keepsOriginal) return '기존 사진은 그대로 유지돼요.';
+    return state.hasPhoto ? '완료를 누르면 기존 사진이 교체돼요.' : '완료를 누르면 기존 사진이 삭제돼요.';
+  }
 
   ImageProvider<Object>? get _preview {
     if (!remote) {
@@ -279,13 +290,19 @@ class _MemoPhotoSection extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (!remote || !state.hasPhoto)
-              CommonPhotoAddButton(
-                currentCount: state.hasPhoto ? 1 : 0,
-                maxCount: memoWriteMaxPhotoCount,
-                backgroundColor: state.hasPhoto
-                    ? AppColors.surfaceDisabled
-                    : null,
-                onTap: enabled && !state.hasPhoto ? onAddPhoto : null,
+              Padding(
+                // 미리보기 위 삭제 버튼의 여백을 유지한다.
+                padding: EdgeInsets.only(
+                  top: remote && state.hasOriginalPhoto ? AppSpacing.x4 : 0,
+                ),
+                child: CommonPhotoAddButton(
+                  currentCount: state.hasPhoto ? 1 : 0,
+                  maxCount: memoWriteMaxPhotoCount,
+                  backgroundColor: state.hasPhoto
+                      ? AppColors.surfaceDisabled
+                      : null,
+                  onTap: enabled && !state.hasPhoto ? onAddPhoto : null,
+                ),
               ),
             if (state.hasPhoto)
               _MemoSelectedPhoto(
@@ -309,19 +326,12 @@ class _MemoPhotoSection extends StatelessWidget {
               color: AppColors.textHint,
             ),
           ),
-          if (state.missingImageKey)
-            const Text('기존 사진을 유지할 수 없어요. 다시 열거나 사진을 교체·삭제해 주세요.')
-          else if (state.keepsOriginal)
-            const Text('기존 사진은 그대로 유지돼요.')
-          else if (state.canRestorePhoto) ...[
-            Text(
-              state.hasPhoto ? '완료를 누르면 기존 사진이 교체돼요.' : '완료를 누르면 기존 사진이 삭제돼요.',
+          if (state.hasOriginalPhoto)
+            MemoPhotoChangeNotice(
+              message: _photoMessage,
+              showRestore: state.canRestorePhoto,
+              onRestore: enabled ? onRestorePhoto : null,
             ),
-            TextButton(
-              onPressed: enabled ? onRestorePhoto : null,
-              child: const Text('원본으로 되돌리기'),
-            ),
-          ],
         ],
       ],
     );

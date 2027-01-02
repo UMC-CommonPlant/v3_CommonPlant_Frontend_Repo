@@ -13,6 +13,7 @@ import 'package:commonplant_frontend/features/memo/memo_repository_provider.dart
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_delete_controller.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_list_provider.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_write_controller.dart';
+import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_photo_change_notice.dart';
 import 'package:commonplant_frontend/features/onboarding/presentation/providers/onboarding_controller.dart';
 import 'package:commonplant_frontend/features/plant/presentation/fixtures/plant_detail_fixture.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_detail_view_provider.dart';
@@ -25,6 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../../helpers/form_retry.dart';
 import '../../../helpers/image_selection.dart';
 import '../../../helpers/test_app.dart';
+import '../../../helpers/text_layout.dart';
 import '../../../helpers/user_data_session.dart';
 
 void main() {
@@ -63,15 +65,16 @@ void main() {
     expect(repository.reads, 2);
   });
 
-  testWidgets('원격 목록 재시도, 내 메모 수정, 사진 보존, 삭제 및 신규 작성', (tester) async {
-    final repository = _Repository()..failRead = true;
-    final gateway = FakeImageSelectionGateway(() async => testSelectedImage());
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(320, 640);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
+  Future<void> openMemos(
+    WidgetTester tester,
+    _Repository repository,
+    ImageSelectionGateway gateway, {
+    bool edit = true,
+  }) async {
     final router = createAppRouter(
-      initialLocation: AppRoutePaths.memoListLocation('7'),
+      initialLocation: edit
+          ? AppRoutePaths.memoWriteLocation('7', memoId: '2')
+          : AppRoutePaths.memoListLocation('7'),
     );
     addTearDown(router.dispose);
     await tester.pumpWidget(
@@ -90,6 +93,288 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  const keep = '기존 사진은 그대로 유지돼요.';
+  const replace = '완료를 누르면 기존 사진이 교체돼요.';
+  const remove = '완료를 누르면 기존 사진이 삭제돼요.';
+  final restore = find.text('원본으로 되돌리기');
+  final change = find.text('사진 교체');
+  final clear = find.byTooltip('첨부 사진 삭제');
+  final field = find.byType(TextField);
+  final notice = find.byType(MemoPhotoChangeNotice);
+
+  for (final reduced in [false, true]) {
+    testWidgets('사진 교체·삭제·복구는 최신 안내만 읽고 본문과 커서를 보존한다 (모션 축소 $reduced)', (
+      tester,
+    ) async {
+      await configureTextLayout(tester, scale: 1);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: reduced);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final repo = _Repository();
+      await openMemos(
+        tester,
+        repo,
+        FakeImageSelectionGateway(() async => testSelectedImage()),
+      );
+      expect(find.text(keep), findsOneWidget);
+      expect(restore, findsNothing);
+      expect(find.byIcon(Icons.broken_image), findsOneWidget);
+      const draft = TextEditingValue(
+        text: '새 잎을 기다리는 중',
+        selection: TextSelection.collapsed(offset: 3),
+      );
+      await tester.showKeyboard(field);
+      tester.testTextInput.updateEditingValue(draft);
+      await tester.pumpAndSettle();
+      final editable = tester.state<EditableTextState>(
+        find.byType(EditableText),
+      );
+      void expectDraft() {
+        expect(
+          tester.state<EditableTextState>(find.byType(EditableText)),
+          same(editable),
+        );
+        expect(editable.currentTextEditingValue, draft);
+        expect(editable.widget.focusNode.hasFocus, isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
+        expect(repo.writes, 0);
+      }
+
+      final start = tester.getTopLeft(field).dy;
+      await tester.tap(change);
+      await tester.pump();
+      if (!reduced) await tester.pump(const Duration(milliseconds: 55));
+      final opening = tester.getTopLeft(field).dy;
+      expect(find.text(keep), reduced ? findsNothing : findsOneWidget);
+      expect(find.bySemanticsLabel(keep), findsNothing);
+      expect(find.bySemanticsLabel(replace), findsOneWidget);
+      expect(find.bySemanticsLabel('첨부된 메모 사진'), findsOneWidget);
+      expectDraft();
+      await tester.pumpAndSettle();
+      final end = tester.getTopLeft(field).dy;
+      expect(end, greaterThan(start));
+      expect(opening, reduced ? equals(end) : inExclusiveRange(start, end));
+      expect(find.semantics.byLabel('원본으로 되돌리기'), findsOne);
+      final button = tester.element(restore);
+      final bounds = tester.getRect(restore);
+
+      await tester.tap(clear);
+      await tester.pump();
+      if (!reduced) await tester.pump(const Duration(milliseconds: 55));
+      expect(find.bySemanticsLabel(remove), findsOneWidget);
+      expect(find.bySemanticsLabel(replace), findsNothing);
+      expect(tester.element(restore), same(button));
+      expect(tester.getRect(restore), bounds);
+      expect(tester.getTopLeft(field).dy, end);
+      expectDraft();
+      await tester.pumpAndSettle();
+      await tester.tap(restore);
+      await tester.pump();
+      if (!reduced) {
+        await tester.pump(const Duration(milliseconds: 55));
+        expect(tester.getTopLeft(field).dy, inExclusiveRange(start, end));
+        expect(
+          tester
+              .widget<TextButton>(find.widgetWithText(TextButton, '원본으로 되돌리기'))
+              .onPressed,
+          isNull,
+        );
+      } else {
+        expect(restore, findsNothing);
+        expect(tester.getTopLeft(field).dy, start);
+      }
+      expect(find.bySemanticsLabel(remove), findsNothing);
+      expect(find.bySemanticsLabel(keep), findsOneWidget);
+      expect(find.semantics.byLabel('원본으로 되돌리기'), findsNothing);
+      expect(restore.hitTestable(), findsNothing);
+      expect(find.byIcon(Icons.broken_image), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(field).dy, start);
+      expect(restore, findsNothing);
+      expectDraft();
+    });
+  }
+
+  testWidgets('사진을 빠르게 여러 번 교체하고 지워도 마지막 안내와 복구 버튼 한 개만 남는다', (tester) async {
+    final repo = _Repository();
+    await openMemos(
+      tester,
+      repo,
+      FakeImageSelectionGateway(() async => testSelectedImage()),
+    );
+    for (final target in [change, clear, restore, change, clear]) {
+      await tester.tap(target);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 45));
+      expect(
+        find.descendant(of: notice, matching: find.byType(TextButton)),
+        findsOneWidget,
+      );
+    }
+    expect(find.bySemanticsLabel(remove), findsOneWidget);
+    expect(find.bySemanticsLabel(keep), findsNothing);
+    expect(find.bySemanticsLabel(replace), findsNothing);
+    await tester.pumpAndSettle();
+    expect(restore, findsOneWidget);
+    expect(find.text(keep), findsNothing);
+    expect(find.text(replace), findsNothing);
+    expect(repo.writes, 0);
+  });
+
+  testWidgets('교체 취소와 실패·같은 안내의 재선택은 효과를 반복하지 않고 저장 실패 후에도 초안을 보존한다', (
+    tester,
+  ) async {
+    final repo = _Repository()..failWrite = true;
+    var attempt = 0;
+    await openMemos(
+      tester,
+      repo,
+      FakeImageSelectionGateway(() async {
+        if (++attempt == 1) return null;
+        if (attempt == 2) throw const ImageSelectionException('선택 실패');
+        return testSelectedImage();
+      }),
+    );
+    void expectStable(String label) {
+      final opacity = find.descendant(
+        of: notice,
+        matching: find.byType(FadeTransition),
+      );
+      expect(tester.widget<FadeTransition>(opacity).opacity.value, 1);
+      expect(find.bySemanticsLabel(label), findsOneWidget);
+    }
+
+    expectStable(keep);
+    await tester.enterText(field, '사진 초안');
+    await tester.pump();
+    final original = tester.element(find.text(keep));
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(change);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expectStable(keep);
+      expect(tester.element(find.text(keep)), same(original));
+      expect(restore, findsNothing);
+      expect(repo.writes, 0);
+    }
+    expect(find.text('선택 실패'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(change);
+    await tester.pumpAndSettle();
+    final button = tester.element(restore);
+    await tester.tap(change);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expectStable(replace);
+    expect(tester.element(restore), same(button));
+    expect(repo.writes, 0);
+
+    final submit = find.widgetWithText(FilledButton, '완료');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repo.writes, 1);
+    expectStable(replace);
+    expect(find.text('사진 초안'), findsOneWidget);
+    expect(restore.hitTestable(), findsOneWidget);
+    expect(find.bySemanticsLabel('첨부된 메모 사진'), findsOneWidget);
+    repo.failWrite = false;
+    await tapRetryDuringSnackBar(tester, submit);
+    expect(repo.writes, 2);
+    expect(repo.uploads, hasLength(2));
+    expect(repo.key, isNull);
+    expect(repo.own, '사진 초안');
+  });
+
+  testWidgets('원본 키 누락 안내와 완료 차단은 원본 복구 즉시 돌아온다', (tester) async {
+    const error = '기존 사진을 유지할 수 없어요. 다시 열거나 사진을 교체·삭제해 주세요.';
+    final repo = _Repository()..missingKey = true;
+    await openMemos(
+      tester,
+      repo,
+      FakeImageSelectionGateway(() async => testSelectedImage()),
+    );
+    final submit = find.widgetWithText(FilledButton, '완료');
+    for (final action in [change, clear]) {
+      expect(find.bySemanticsLabel(error), findsOneWidget);
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+      expect(find.bySemanticsLabel(error), findsNothing);
+      await tester.tap(restore);
+      await tester.pump();
+      expect(find.bySemanticsLabel(error), findsOneWidget);
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      await tester.pumpAndSettle();
+      expect(repo.writes, 0);
+    }
+  });
+
+  testWidgets('320×640에서 글자 200%와 키보드가 겹쳐도 안내와 되돌리기를 스크롤하고 글을 이어 쓴다', (
+    tester,
+  ) async {
+    await configureTextLayout(tester, scale: 2);
+    final repo = _Repository();
+    await openMemos(
+      tester,
+      repo,
+      FakeImageSelectionGateway(() async => testSelectedImage()),
+    );
+    await tester.enterText(field, '메모 수정 중');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    final submit = find.widgetWithText(FilledButton, '완료');
+    expect(tester.getBottomLeft(submit).dy, lessThanOrEqualTo(380));
+    for (final (action, message) in [
+      (change, replace),
+      (clear, remove),
+      (restore, keep),
+    ]) {
+      await tester.ensureVisible(action);
+      await tester.pumpAndSettle();
+      expect(action.hitTestable(), findsOneWidget);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      final text = find.text(message);
+      await tester.ensureVisible(text);
+      await tester.pumpAndSettle();
+      expectFullText(tester, text);
+      expect(
+        tester.getBottomLeft(text).dy,
+        lessThanOrEqualTo(tester.getTopLeft(submit).dy),
+      );
+      if (message != keep) {
+        expectFullText(tester, restore);
+        expect(tester.getRect(text).overlaps(tester.getRect(restore)), isFalse);
+        expect(tester.getRect(restore).right, lessThanOrEqualTo(300));
+      }
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(tester.takeException(), isNull);
+    }
+    await tester.ensureVisible(field);
+    await tester.pumpAndSettle();
+    expect(field.hitTestable(), findsOneWidget);
+    expect(find.text('메모 수정 중'), findsOneWidget);
+    tester.testTextInput.enterText('메모 수정 완료');
+    await tester.pump();
+    expect(find.text('메모 수정 완료'), findsOneWidget);
+    expect(repo.writes, 0);
+  });
+
+  testWidgets('원격 목록 재시도, 내 메모 수정, 사진 보존, 삭제 및 신규 작성', (tester) async {
+    final repository = _Repository()..failRead = true;
+    final gateway = FakeImageSelectionGateway(() async => testSelectedImage());
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await openMemos(tester, repository, gateway, edit: false);
     expect(find.text('메모를 불러오지 못했어요.'), findsOneWidget);
     expect(find.text('커먼플랜트'), findsNothing);
     repository.failRead = false;
