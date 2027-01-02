@@ -1,7 +1,7 @@
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
-import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
+import 'package:commonplant_frontend/shared/widgets/common_selection_check.dart';
 import 'package:flutter/material.dart';
 
 const double profileAgreementRowHeight = 56;
@@ -48,20 +48,10 @@ class ProfileAgreementRow extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Container(
-                            width: AppSizes.iconMedium,
-                            height: AppSizes.iconMedium,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: isAccepted
-                                  ? AppColors.brandAccent
-                                  : AppColors.textDisabled,
-                            ),
-                            child: const Icon(
-                              Icons.check_rounded,
-                              size: AppSizes.iconSmall,
-                              color: AppColors.white,
-                            ),
+                          CommonSelectionCheck(
+                            checked: isAccepted,
+                            filled: true,
+                            animate: onCheckPressed != null,
                           ),
                           const SizedBox(width: AppSpacing.x12),
                           Flexible(

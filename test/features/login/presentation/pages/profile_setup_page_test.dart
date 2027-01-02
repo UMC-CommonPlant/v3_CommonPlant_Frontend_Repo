@@ -1,8 +1,12 @@
+import 'package:commonplant_frontend/app/router/app_router.dart';
+import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:commonplant_frontend/features/login/presentation/pages/profile_setup_page.dart';
 import 'package:commonplant_frontend/features/login/presentation/providers/profile_setup_controller.dart';
+import 'package:commonplant_frontend/features/login/presentation/providers/profile_setup_state.dart';
 import 'package:commonplant_frontend/features/login/presentation/widgets/profile_setup_layout.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
+import 'package:commonplant_frontend/shared/widgets/common_selection_check.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../../../helpers/form_retry.dart';
 import '../../../../helpers/image_selection.dart';
+import '../../../../helpers/test_app.dart';
 import '../../../../helpers/text_layout.dart';
 
 void main() {
@@ -282,6 +287,105 @@ void main() {
     );
     expect(find.text('만 14세 이상입니다.').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  final drawing = find.descendant(
+    of: find.byType(CommonSelectionCheck),
+    matching: find.byType(ClipRect),
+  );
+
+  for (final reduced in [false, true]) {
+    testWidgets('누른 항목만 체크하고 보기와 해제는 동의 상태를 구분한다 (모션 축소 $reduced)', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: reduced);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await configureTextLayout(tester, scale: 1.5);
+      final router = createAppRouter(
+        initialLocation: AppRoutePaths.profileSetup,
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(buildCommonPlantRouterTestApp(router));
+      await tester.pumpAndSettle();
+
+      final age = find.bySemanticsLabel('만 14세 이상입니다.');
+      final terms = find.byKey(const ValueKey('profileTermsCheckButton'));
+      final view = find.text('보기');
+      final before = [age, terms, view].map(tester.getRect).toList();
+      expect(drawing, findsNothing);
+      expect(before[1].overlaps(before[2]), isFalse);
+      expect(before[1].height, closeTo(56, .01));
+      await tester.tap(age);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.getSemantics(age).flagsCollection.isChecked, isTrue);
+      expect(drawing, reduced ? findsNothing : findsOneWidget);
+      expect([age, terms, view].map(tester.getRect), before);
+      await tester.tap(age);
+      await tester.pump();
+      expect(tester.getSemantics(age).flagsCollection.isChecked, isFalse);
+      expect(drawing, findsNothing);
+
+      await tester.tap(view);
+      await tester.pumpAndSettle();
+      expect(find.text('개인정보 이용약관'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('개인정보 이용약관 동의 필요'), findsOneWidget);
+      expect(drawing, findsNothing);
+      await tester.tap(terms);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('동의합니다'));
+      await tester.tap(find.text('동의합니다'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('확인'));
+      await tester.pumpAndSettle();
+      final accepted = find.bySemanticsLabel('개인정보 이용약관 동의됨');
+      expect(tester.getSemantics(accepted).flagsCollection.isChecked, isTrue);
+      await tester.tap(terms);
+      await tester.pump();
+      expect(accepted, findsNothing);
+      expect(drawing, findsNothing);
+    });
+  }
+
+  testWidgets('가입 제출 중에는 두 체크와 약관 보기가 잠기며 처음부터 선택된 표시는 정적이다', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          profileSetupControllerProvider.overrideWithBuild(
+            (_, _) => const ProfileSetupState.initial(nickname: '새싹').copyWith(
+              isAgeConfirmed: true,
+              isPrivacyTermsAccepted: true,
+              submitStatus: ProfileSetupSubmitStatus.submitting,
+            ),
+          ),
+        ],
+        child: const MaterialApp(home: ProfileSetupPage()),
+      ),
+    );
+    expect(find.text('보기'), findsNothing);
+    for (final label in ['만 14세 이상입니다.', '개인정보 이용약관 동의됨']) {
+      final row = find.bySemanticsLabel(label);
+      final flags = tester.getSemantics(row).flagsCollection;
+      expect(flags.isEnabled, isFalse);
+      expect(flags.isChecked, isTrue);
+      await tester.tapAt(tester.getCenter(row));
+      await tester.pump();
+      expect(tester.getSemantics(row).flagsCollection.isChecked, isTrue);
+    }
+    expect(drawing, findsNothing);
+    expect(
+      tester
+          .widget<CommonButton>(
+            find.byKey(const ValueKey('profileCompleteButton')),
+          )
+          .isLoading,
+      isTrue,
+    );
   });
 
   testWidgets('프로필 설정 화면은 약관 동의 상태를 체크 아이콘에 반영한다', (tester) async {
