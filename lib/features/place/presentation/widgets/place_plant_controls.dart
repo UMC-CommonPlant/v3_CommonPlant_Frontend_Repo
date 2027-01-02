@@ -27,17 +27,6 @@ class PlacePlantControls extends ConsumerWidget {
   final int watered;
   final int resultCount;
 
-  Future<void> _openOptions(BuildContext context, WidgetRef ref) async {
-    final session = ref.read(userDataSessionProvider);
-    final selected = await showPlacePlantOptionsSheet(context, source);
-    if (selected == null ||
-        !context.mounted ||
-        !identical(session, ref.read(userDataSessionProvider))) {
-      return;
-    }
-    ref.read(placePlantOptionsProvider(placeId).notifier).replace(selected);
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = ref.read(placePlantOptionsProvider(placeId).notifier);
@@ -111,7 +100,11 @@ class PlacePlantControls extends ConsumerWidget {
           if (total > 0)
             IconButton(
               tooltip: '정렬 및 필터',
-              onPressed: () => _openOptions(context, ref),
+              onPressed: () => showPlacePlantOptionsSheet(
+                context,
+                source,
+                ref.read(userDataSessionProvider),
+              ),
               icon: const Icon(Icons.tune),
               color: hasOptions ? AppColors.brandStrong : AppColors.textStrong,
               iconSize: AppSizes.iconSmall,

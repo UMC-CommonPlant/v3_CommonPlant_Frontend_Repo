@@ -1,10 +1,12 @@
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_view_data.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_view_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 typedef PlacePlantSource = ({
   String placeId,
   List<PlaceDetailPlantItem> plants,
+  PlaceDetailViewRequest? detailRequest,
 });
 
 class PlacePlantRow {

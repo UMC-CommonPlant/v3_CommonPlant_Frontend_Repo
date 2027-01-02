@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_view_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_list_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -86,6 +87,26 @@ final placePlantDraftProvider = NotifierProvider.autoDispose
     .family<PlacePlantDraftController, PlacePlantOptions, String>(
       PlacePlantDraftController.new,
     );
+
+// 시트는 저장 후 재조회로 목록 위젯이 사라져도 열려 있다.
+// 같은 상세 요청을 구독해 새 응답과 현재 임시 조건으로만 결과 수를 계산한다.
+final placePlantDraftCountProvider = Provider.autoDispose
+    .family<int?, PlacePlantSource>((ref, source) {
+      final request = source.detailRequest;
+      final plants = request == null
+          ? source.plants
+          : ref.watch(placeDetailViewProvider(request)).asData?.value?.plants;
+      if (plants == null) return null;
+      final current = (
+        placeId: source.placeId,
+        plants: plants,
+        detailRequest: request,
+      );
+      final overview = ref.watch(placePlantOverviewProvider(current));
+      return ref
+          .watch(placePlantDraftProvider(source.placeId))
+          .resultCount(overview.rows);
+    });
 
 class PlacePlantDraftController extends PlacePlantOptionsController {
   PlacePlantDraftController(super.placeId);

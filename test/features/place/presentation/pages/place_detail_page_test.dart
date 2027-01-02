@@ -452,6 +452,59 @@ void main() {
     expect(find.byTooltip('정렬 및 필터'), findsNothing);
   });
 
+  for (final action in ['조회 중 적용', '조회 후 적용', '취소']) {
+    testWidgets('저장 대기 중 연 시트는 최신 목록에 맞춰 건수와 조건을 갱신한다 ($action)', (
+      tester,
+    ) async {
+      final repo = _RefreshingPlaceRepository()..lastWateredDate = null;
+      await tester.pumpWidget(_wateringApp(repo));
+      await tester.pumpAndSettle();
+      final water = find.byType(CommonWateringButton);
+      await tester.ensureVisible(water);
+      await tester.tap(water);
+      await tester.pump();
+      await tester.tap(find.byTooltip('정렬 및 필터'));
+      // 저장 중 진행 표시의 반복 애니메이션과 관계없이 시트를 조작한다.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('물주기 기록 없음'));
+      await tester.pump();
+      expect(find.text('1개 보기'), findsOneWidget);
+      expect((repo.saveCalls, repo.fetchCalls), (1, 1));
+
+      repo.pendingSave.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(repo.fetchCalls, 2);
+      expect(find.text('1개 보기'), findsNothing);
+      expect(find.text('0개 보기'), findsNothing);
+      expect(find.text('적용'), findsOneWidget);
+
+      final apply = action != '취소';
+      if (action == '조회 중 적용') {
+        await tester.tap(find.text('적용'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text('정렬 및 필터'), findsNothing);
+        repo.reload.complete();
+      } else {
+        repo.reload.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('0개 보기'), findsOneWidget);
+        expect(find.byType(CommonPlacePlantCard), findsOneWidget);
+        await tester.tap(apply ? find.text('0개 보기') : find.byTooltip('닫기'));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('기록 없음 0개'), apply ? findsOneWidget : findsNothing);
+      expect(
+        find.byType(CommonPlacePlantCard),
+        apply ? findsNothing : findsOneWidget,
+      );
+      expect(find.text('오늘 물줌 1/1'), findsOneWidget);
+      expect((repo.saveCalls, repo.fetchCalls), (1, 2));
+    });
+  }
+
   testWidgets('기록 없음 필터는 원격 저장 실패 시 유지하고 재조회 성공 후에만 마지막 카드를 접는다', (
     tester,
   ) async {
@@ -854,6 +907,17 @@ class _WateringPlaceRepository extends Fake
     await pendingSave.future;
     if (rejectFirstSave && saveCalls == 1) throw StateError('저장 실패');
     this.lastWateredDate = lastWateredDate;
+  }
+}
+
+class _RefreshingPlaceRepository extends _WateringPlaceRepository {
+  final reload = Completer<void>();
+
+  @override
+  Future<PlaceDetail> fetchPlaceDetail(String code) async {
+    final detail = await super.fetchPlaceDetail(code);
+    if (fetchCalls > 1) await reload.future;
+    return detail;
   }
 }
 

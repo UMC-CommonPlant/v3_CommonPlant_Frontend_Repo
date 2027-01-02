@@ -6,6 +6,7 @@ import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_view_data.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_detail_view_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_list_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_options_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
@@ -24,14 +25,20 @@ class PlacePlantList extends ConsumerWidget {
     super.key,
     required this.placeId,
     required this.plants,
+    this.detailRequest,
   });
 
   final String placeId;
   final List<PlaceDetailPlantItem> plants;
+  final PlaceDetailViewRequest? detailRequest;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final source = (placeId: placeId, plants: plants);
+    final source = (
+      placeId: placeId,
+      plants: plants,
+      detailRequest: detailRequest,
+    );
     final overview = ref.watch(placePlantOverviewProvider(source));
     final session = ref.watch(userDataSessionProvider);
     final optionsProvider = placePlantOptionsProvider(placeId);

@@ -10,11 +10,12 @@ import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-Future<PlacePlantOptions?> showPlacePlantOptionsSheet(
+Future<void> showPlacePlantOptionsSheet(
   BuildContext context,
   PlacePlantSource source,
+  UserDataSession session,
 ) {
-  return showModalBottomSheet<PlacePlantOptions>(
+  return showModalBottomSheet<void>(
     context: context,
     backgroundColor: AppColors.surfaceBase,
     barrierColor: AppColors.textHeadline.withValues(alpha: 0.38),
@@ -25,14 +26,16 @@ Future<PlacePlantOptions?> showPlacePlantOptionsSheet(
     ),
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (context) => _PlacePlantOptionsSheet(source: source),
+    builder: (context) =>
+        _PlacePlantOptionsSheet(source: source, session: session),
   );
 }
 
 class _PlacePlantOptionsSheet extends ConsumerWidget {
-  const _PlacePlantOptionsSheet({required this.source});
+  const _PlacePlantOptionsSheet({required this.source, required this.session});
 
   final PlacePlantSource source;
+  final UserDataSession session;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -43,8 +46,7 @@ class _PlacePlantOptionsSheet extends ConsumerWidget {
     final provider = placePlantDraftProvider(source.placeId);
     final draft = ref.watch(provider);
     final controller = ref.read(provider.notifier);
-    final overview = ref.watch(placePlantOverviewProvider(source));
-    final count = draft.resultCount(overview.rows);
+    final count = ref.watch(placePlantDraftCountProvider(source));
     final reset = CommonButton.neutral(
       label: '초기화',
       horizontalPadding: AppSpacing.x4,
@@ -53,9 +55,18 @@ class _PlacePlantOptionsSheet extends ConsumerWidget {
     );
     final apply = CommonButton(
       key: const ValueKey('plant-options-apply'),
-      label: '$count개 보기',
+      label: count == null ? '적용' : '$count개 보기',
       horizontalPadding: AppSpacing.x4,
-      onPressed: () => Navigator.of(context).pop(draft),
+      onPressed: () {
+        if (route?.isCurrent != true) return;
+        // 상세가 재생성된 경우에도 이 시트가 열린 계정과 장소에만 적용한다.
+        if (ref.isCurrentSession(session)) {
+          ref
+              .read(placePlantOptionsProvider(source.placeId).notifier)
+              .replace(ref.read(provider));
+        }
+        Navigator.of(context).pop();
+      },
     );
     final largeText =
         MediaQuery.textScalerOf(
