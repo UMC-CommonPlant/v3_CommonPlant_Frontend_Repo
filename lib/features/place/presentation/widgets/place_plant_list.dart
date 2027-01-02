@@ -10,6 +10,7 @@ import 'package:commonplant_frontend/features/place/presentation/providers/place
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_options_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_plant_controls.dart';
+import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_photo_link.dart';
 import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
 import 'package:commonplant_frontend/shared/widgets/common_watering_button.dart';
@@ -84,7 +85,7 @@ class PlacePlantList extends ConsumerWidget {
   }
 }
 
-class _PlacePlantTile extends ConsumerWidget {
+class _PlacePlantTile extends StatelessWidget {
   const _PlacePlantTile({
     super.key,
     required this.placeId,
@@ -97,7 +98,23 @@ class _PlacePlantTile extends ConsumerWidget {
   final String today;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final plant = row.plant;
+    final image = _imageProvider(plant);
+    return PlantPhotoSource(
+      plantId: plant.id,
+      placeId: placeId,
+      image: image,
+      builder: (context, ref, link) => _buildCard(context, ref, image, link),
+    );
+  }
+
+  Widget _buildCard(
+    BuildContext context,
+    WidgetRef ref,
+    ImageProvider<Object>? image,
+    PlantPhotoLink? link,
+  ) {
     final plant = row.plant;
     final session = ref.watch(userDataSessionProvider);
     final provider = placePlantWateringControllerProvider((
@@ -113,7 +130,8 @@ class _PlacePlantTile extends ConsumerWidget {
       name: plant.name,
       species: plant.species,
       description: plant.description,
-      imageProvider: _imageProvider(plant),
+      imageProvider: image,
+      loadedImageBuilder: link?.thumbnail,
       action: watering == null || wateredToday
           ? null
           : Builder(
@@ -151,6 +169,7 @@ class _PlacePlantTile extends ConsumerWidget {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
         context.push(
           AppRoutePaths.plantDetailLocation(plant.id, placeId: placeId),
+          extra: link?.ready,
         );
       },
     );

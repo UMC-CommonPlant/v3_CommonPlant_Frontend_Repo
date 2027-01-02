@@ -10,6 +10,7 @@ import 'package:commonplant_frontend/features/place/place_feature_provider.dart'
 import 'package:commonplant_frontend/features/place/presentation/providers/place_invitation_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_list_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_list_provider.dart';
+import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_photo_link.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_place_card.dart';
 import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
@@ -240,25 +241,32 @@ class HomeBody extends ConsumerWidget {
         itemExtent: AppSizes.plantCardWidth + AppSpacing.x12,
         itemBuilder: (_, index) {
           final plant = matches[index];
+          final url = plant.imageUrl?.trim();
+          final image = url == null || url.isEmpty ? null : NetworkImage(url);
           return Padding(
             padding: const EdgeInsetsDirectional.only(end: AppSpacing.x12),
             child: Semantics(
               button: true,
-              child: CommonPlantCard(
-                key: ValueKey(plant.id),
-                title: plant.name,
-                imageProvider: plant.imageUrl == null
-                    ? null
-                    : NetworkImage(plant.imageUrl!),
-                onTap: () {
-                  FocusScope.of(context).unfocus();
-                  context.push(
-                    AppRoutePaths.plantDetailLocation(
-                      plant.id,
-                      placeId: plant.placeId,
-                    ),
-                  );
-                },
+              child: PlantPhotoSource(
+                plantId: plant.id,
+                placeId: plant.placeId,
+                image: image,
+                builder: (context, ref, link) => CommonPlantCard(
+                  key: ValueKey(plant.id),
+                  title: plant.name,
+                  imageProvider: image,
+                  loadedImageBuilder: link?.thumbnail,
+                  onTap: () {
+                    FocusScope.of(context).unfocus();
+                    context.push(
+                      AppRoutePaths.plantDetailLocation(
+                        plant.id,
+                        placeId: plant.placeId,
+                      ),
+                      extra: link?.ready,
+                    );
+                  },
+                ),
               ),
             ),
           );

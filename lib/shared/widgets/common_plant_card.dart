@@ -16,6 +16,7 @@ class CommonPlantCard extends StatelessWidget {
     super.key,
     this.title,
     this.imageProvider,
+    this.loadedImageBuilder,
     this.onTap,
     this.width = AppSizes.plantCardWidth,
     this.height = AppSizes.plantCardHeight,
@@ -24,6 +25,7 @@ class CommonPlantCard extends StatelessWidget {
 
   final String? title;
   final ImageProvider<Object>? imageProvider;
+  final Widget Function(Widget)? loadedImageBuilder;
   final VoidCallback? onTap;
   final double width;
   final double height;
@@ -59,6 +61,7 @@ class CommonPlantCard extends StatelessWidget {
                   excluding: title != null,
                   child: CommonCardImage(
                     image: imageProvider,
+                    loadedImageBuilder: loadedImageBuilder,
                     placeholder: Center(
                       child:
                           placeholder ??
@@ -108,6 +111,7 @@ class CommonPlacePlantCard extends StatelessWidget {
     required this.species,
     required this.description,
     this.imageProvider,
+    this.loadedImageBuilder,
     this.action,
     this.dDayLabel,
     this.dateLabel,
@@ -122,6 +126,7 @@ class CommonPlacePlantCard extends StatelessWidget {
   final String species;
   final String description;
   final ImageProvider<Object>? imageProvider;
+  final Widget Function(Widget)? loadedImageBuilder;
   final Widget? action;
   final String? dDayLabel;
   final String? dateLabel;
@@ -191,6 +196,7 @@ class CommonPlacePlantCard extends StatelessWidget {
                         color: tokens.surfaceMuted,
                         child: CommonCardImage(
                           image: imageProvider,
+                          loadedImageBuilder: loadedImageBuilder,
                           placeholder:
                               placeholder ??
                               ColoredBox(

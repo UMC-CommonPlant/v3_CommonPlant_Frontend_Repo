@@ -16,6 +16,7 @@ import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_d
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_hero.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_info_section.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_memo_preview_section.dart';
+import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_photo_link.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_state_view.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
@@ -26,7 +27,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 class PlantDetailPage extends ConsumerWidget {
-  const PlantDetailPage({super.key, required this.plantId, this.placeId});
+  const PlantDetailPage({
+    super.key,
+    required this.plantId,
+    this.placeId,
+    this.photoLink,
+  });
+
+  final PlantPhotoLink? photoLink;
 
   final String plantId;
   final String? placeId;
@@ -60,6 +68,16 @@ class PlantDetailPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final request = (plantId: plantId, placeCode: placeId);
     final detailState = ref.watch(plantDetailViewProvider(request));
+    final session = ref.watch(userDataSessionProvider);
+    final candidate = photoLink?.ready;
+    final link =
+        candidate != null &&
+            candidate.plantId == plantId &&
+            candidate.placeId == placeId &&
+            identical(candidate.session, session) &&
+            !MediaQuery.disableAnimationsOf(context)
+        ? candidate
+        : null;
     void retry() => ref.read(retryPlantDetailProvider)(request);
 
     final page = detailState.when(
@@ -72,7 +90,7 @@ class PlantDetailPage extends ConsumerWidget {
           );
         }
 
-        return _buildScaffold(context, ref, detail, retry);
+        return _buildScaffold(context, ref, detail, retry, link);
       },
       error: (error, stackTrace) => PlantStateScaffold(
         title: 'My plant',
@@ -81,7 +99,8 @@ class PlantDetailPage extends ConsumerWidget {
         actionLabel: '다시 시도',
         onAction: retry,
       ),
-      loading: () => const PlantStateScaffold(
+      loading: () => PlantStateScaffold(
+        preview: link == null ? null : PlantPhotoPreview(link: link),
         title: 'My plant',
         statusTitle: '식물 정보를 불러오고 있어요',
         message: '식물 상세 정보를 준비하고 있어요',
@@ -161,6 +180,7 @@ class PlantDetailPage extends ConsumerWidget {
     WidgetRef ref,
     PlantDetailViewData detail,
     VoidCallback onRetry,
+    PlantPhotoLink? link,
   ) {
     final session = ref.watch(userDataSessionProvider);
     bool isCurrentSession() =>
@@ -197,6 +217,7 @@ class PlantDetailPage extends ConsumerWidget {
               ),
             PlantDetailContentWidth(
               child: PlantHero(
+                photoLink: link,
                 placeName: detail.placeName,
                 name: detail.name,
                 species: detail.species,
