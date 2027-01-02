@@ -42,6 +42,7 @@
 
 - [Place 목록·상세 API 연결 이력](work-history/place-list-detail-api-239.md)
 - [장소 친구 요청 API 연결 이력](work-history/friend-invitations-api-241.md)
+- [장소 친구 요청 처리 상태 전환 #434](work-history/invitation-feedback-434.md)
 - [장소 생성·수정 응답 후속 흐름 연결 이력](work-history/place-form-result-flow-243.md)
 - [친구 관리 멤버 목록 API 연결 이력](work-history/place-members-api-245.md)
 - [장소 주소 선택 결과 연결 이력](work-history/place-address-result-253.md)

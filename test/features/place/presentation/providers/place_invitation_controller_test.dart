@@ -387,6 +387,63 @@ void main() {
     expect(container.read(placeInvitationRequestCountProvider).value, 1);
   });
 
+  testWidgets('두 행에서 동시에 처리할 때 버튼 너비와 요청별 결과를 유지한다', (tester) async {
+    configureTestViewport(tester, TestViewports.compactWidth);
+    final repository = _ConcurrentInvitations();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          friendRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const MaterialApp(home: PlaceInvitationsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final first = find.byKey(const ValueKey('invitation-actions-41'));
+    final second = find.byKey(const ValueKey('invitation-actions-42'));
+    final initial = tester.getRect(first);
+    final next = tester.getRect(second);
+    final badge = ProviderScope.containerOf(
+      tester.element(first),
+    ).listen(placeInvitationRequestCountProvider, (_, _) {});
+    addTearDown(badge.close);
+    final accept = tester.getCenter(find.bySemanticsLabel('장소 41 확인'));
+    await tester.tapAt(accept);
+    await tester.tapAt(accept);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(tester.getRect(first), initial);
+    expect(tester.getRect(second), next);
+    expect(find.bySemanticsLabel('장소 41 요청 처리 중'), findsOneWidget);
+    expect(find.bySemanticsLabel('장소 41 삭제'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('장소 42 삭제'));
+    await tester.pump();
+    expect(repository.calls, [41, 42]);
+    expect(badge.read().requireValue, 2);
+    expect(find.bySemanticsLabel('장소 42 요청 처리 중'), findsOneWidget);
+
+    repository.deletion.complete();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.bySemanticsLabel('장소 42 요청 삭제됨'), findsOneWidget);
+    expect(find.bySemanticsLabel('장소 41 요청 처리 중'), findsOneWidget);
+    expect(tester.getSize(second).width, next.width);
+    expect(badge.read().requireValue, 1);
+    repository.firstAccept.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('장소 41에서 함께 해보세요:)'), findsOneWidget);
+    expect(find.text('요청 삭제됨'), findsOneWidget);
+    expect(badge.read().requireValue, 0);
+    expect(tester.getSize(first).width, initial.width);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('받은 장소 요청이 없어요'), findsOneWidget);
+    expect(repository.calls, [41, 42]);
+  });
+
   test('동시에 처리한 다른 요청이 성공해도 실패한 초대를 재시도할 때까지 안내가 남는다', () async {
     final repository = _ConcurrentInvitations();
     final container = ProviderContainer(
@@ -453,6 +510,7 @@ class _ConcurrentInvitations extends Fake implements FriendRepository {
   final firstAccept = Completer<void>();
   final deletion = Completer<void>();
   final _pendingIds = {41, 42};
+  final calls = <int>[];
 
   @override
   Future<List<FriendInvitation>> fetchRequests() async => [
@@ -469,12 +527,14 @@ class _ConcurrentInvitations extends Fake implements FriendRepository {
 
   @override
   Future<void> acceptRequest(FriendDecisionRequest request) async {
+    calls.add(request.friendId);
     if (!firstAccept.isCompleted) await firstAccept.future;
     _pendingIds.remove(request.friendId);
   }
 
   @override
   Future<void> deleteRequest(FriendDecisionRequest request) async {
+    calls.add(request.friendId);
     await deletion.future;
     _pendingIds.remove(request.friendId);
   }

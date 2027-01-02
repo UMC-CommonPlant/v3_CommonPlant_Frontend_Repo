@@ -61,6 +61,75 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final reduced in [false, true]) {
+    testWidgets('320 폭의 200% 글자에서 긴 결과를 표시하고 세션 변경 시 정리한다 (모션 축소 $reduced)', (
+      tester,
+    ) async {
+      await configureTextLayout(tester, scale: 2);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: reduced);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final source = _InvitationDataSource(waitForDecision: true);
+      const place = '우리집베란다식물정원';
+      await _pumpPage(
+        tester,
+        viewport: TestViewports.compactWidth,
+        scopeBuilder: (child) => ProviderScope(
+          overrides: [
+            authenticatedUserDataSession,
+            useRemoteApiProvider.overrideWithValue(true),
+            friendRemoteDataSourceProvider.overrideWithValue(source),
+            remotePlaceInvitationsProvider.overrideWith(
+              (ref) async => const [
+                PlaceInvitation(
+                  id: '41',
+                  friendId: 41,
+                  inviterName: '초록',
+                  placeName: place,
+                  address: '서울시 성북구',
+                  avatarAsset: AppImageAssets.leafAvatarPlaceholder,
+                ),
+              ],
+            ),
+          ],
+          child: child,
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PlaceInvitationsPage)),
+      );
+      final actions = find.byKey(const ValueKey('invitation-actions-41'));
+      final width = tester.getSize(actions).width;
+      await tester.tap(find.bySemanticsLabel('$place 확인'));
+      await tester.pump();
+      expect(find.bySemanticsLabel('$place 요청 처리 중'), findsOneWidget);
+      expect(
+        find.byType(CircularProgressIndicator),
+        reduced ? findsNothing : findsOneWidget,
+      );
+      expect(
+        find.byIcon(Icons.hourglass_empty),
+        reduced ? findsOneWidget : findsNothing,
+      );
+      expect(tester.getSize(actions).width, width);
+      source.completeDecision();
+      await tester.pump();
+      await tester.pumpAndSettle();
+      const message = '$place에서 함께 해보세요:)';
+      expectFullText(tester, find.text(message));
+      expect(tester.getSize(actions).width, width);
+      expect(find.bySemanticsLabel(message), findsOneWidget);
+      container.read(userDataSessionProvider.notifier).start();
+      await tester.pump();
+      expect(find.text(message), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.bySemanticsLabel('$place 확인'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('장소 친구 요청 기본 화면을 Figma 항목과 버튼으로 표시한다', (
     WidgetTester tester,
   ) async {
@@ -94,6 +163,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('스윗홈_욕실 삭제'));
     await tester.pump();
 
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.text('요청 삭제됨'), findsOneWidget);
     expect(find.text('스윗홈_욕실'), findsNothing);
     expect(find.text('확인'), findsNWidgets(2));
@@ -243,13 +313,20 @@ void main() {
       expect(source.acceptedFriendId, code == 'P101' ? 41 : null);
       expect(source.deletedFriendId, code == 'U101' ? 41 : null);
       expect(badge.read().requireValue, 0);
-      expect(find.text('받은 장소 요청이 없어요'), findsOneWidget);
+      await _expectResultAndRemoval(tester, accepted: code == 'P101');
     });
   }
 
   for (final accept in [true, false]) {
     final action = accept ? '확인' : '삭제';
     testWidgets('계정 교체 직후 이전 초대의 $action 콜백을 무시하고 새 요청만 처리한다', (tester) async {
+      if (!accept) {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+      }
       final source = _InvitationDataSource();
       await _pumpPage(
         tester,
@@ -286,7 +363,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(source.acceptedFriendId, accept ? 42 : null);
       expect(source.deletedFriendId, accept ? null : 42);
-      expect(find.text('받은 장소 요청이 없어요'), findsOneWidget);
+      await _expectResultAndRemoval(tester, accepted: accept);
     });
   }
 
@@ -335,7 +412,7 @@ void main() {
     expect(dataSource.acceptedFriendId, 41);
     expect(find.byIcon(Icons.arrow_back_ios_new), findsOneWidget);
     expect(find.text('거실 정원'), findsNothing);
-    expect(find.text('받은 장소 요청이 없어요'), findsOneWidget);
+    await _expectResultAndRemoval(tester, accepted: true);
   });
 
   testWidgets('마지막 요청이 이미 사라졌으면 목록을 비우고 이유를 표시한다', (tester) async {
@@ -385,6 +462,24 @@ void main() {
     expect(find.text('거실 정원'), findsOneWidget);
     expect(find.bySemanticsLabel('거실 정원 삭제'), findsOneWidget);
   });
+}
+
+Future<void> _expectResultAndRemoval(
+  WidgetTester tester, {
+  required bool accepted,
+}) async {
+  final result = accepted ? '거실 정원에서 함께 해보세요:)' : '요청 삭제됨';
+  expect(find.text(result), findsOneWidget);
+  expect(
+    find.bySemanticsLabel(accepted ? result : '거실 정원 요청 삭제됨'),
+    findsOneWidget,
+  );
+  expect(find.bySemanticsLabel('거실 정원 확인'), findsNothing);
+  expect(find.bySemanticsLabel('거실 정원 요청 처리 중'), findsNothing);
+  await tester.pump(const Duration(milliseconds: 1500));
+  await tester.pumpAndSettle();
+  expect(find.text(result), findsNothing);
+  expect(find.text('받은 장소 요청이 없어요'), findsOneWidget);
 }
 
 Future<void> _pumpPage(
