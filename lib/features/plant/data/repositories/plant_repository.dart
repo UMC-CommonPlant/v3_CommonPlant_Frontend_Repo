@@ -25,6 +25,7 @@ class PlantRepositoryImpl implements PlantRepository {
 
   @override
   Future<void> createPlant({
+    String? idempotencyKey,
     required String placeCode,
     required String nickname,
     String? scientificNameKo,
@@ -42,7 +43,11 @@ class PlantRepositoryImpl implements PlantRepository {
       description: description,
     );
 
-    return _remoteDataSource.createPlant(request, image: image);
+    return _remoteDataSource.createPlant(
+      request,
+      image: image,
+      idempotencyKey: idempotencyKey,
+    );
   }
 
   @override

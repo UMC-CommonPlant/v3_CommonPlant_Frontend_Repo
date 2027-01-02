@@ -24,8 +24,14 @@ class FriendRepository {
     return friendInvitationsFromResponse(data);
   }
 
-  Future<void> sendRequest(SendFriendRequest request) {
-    return _remoteDataSource.sendRequest(request);
+  Future<void> sendRequest(
+    SendFriendRequest request, {
+    String? idempotencyKey,
+  }) {
+    return _remoteDataSource.sendRequest(
+      request,
+      idempotencyKey: idempotencyKey,
+    );
   }
 
   Future<void> acceptRequest(FriendDecisionRequest request) {

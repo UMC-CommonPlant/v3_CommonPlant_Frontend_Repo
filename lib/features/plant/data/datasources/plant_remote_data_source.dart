@@ -1,13 +1,18 @@
 import 'dart:convert';
 
 import 'package:commonplant_frontend/core/network/api_response.dart';
+import 'package:commonplant_frontend/core/network/idempotency.dart';
 import 'package:commonplant_frontend/features/plant/data/dtos/plant_requests.dart';
 import 'package:dio/dio.dart';
 
 abstract interface class PlantRemoteDataSource {
   Future<Object?> getPlants({int page = 0, int size = 20});
 
-  Future<void> createPlant(CreatePlantRequest request, {MultipartFile? image});
+  Future<void> createPlant(
+    CreatePlantRequest request, {
+    String? idempotencyKey,
+    MultipartFile? image,
+  });
 
   Future<Object?> getPlant({required String plantId});
 
@@ -39,10 +44,12 @@ class DioPlantRemoteDataSource implements PlantRemoteDataSource {
   @override
   Future<void> createPlant(
     CreatePlantRequest request, {
+    String? idempotencyKey,
     MultipartFile? image,
   }) => apiResponse(
     _dio.post<Object?>(
       '/plants',
+      options: Options(headers: idempotencyHeaders(idempotencyKey)),
       data: FormData.fromMap({
         'plant': MultipartFile.fromString(
           jsonEncode(request.toJson()),

@@ -553,7 +553,10 @@ class _RecordingFriendRepository extends FriendRepository {
   SendFriendRequest? latestRequest;
 
   @override
-  Future<void> sendRequest(SendFriendRequest request) async {
+  Future<void> sendRequest(
+    SendFriendRequest request, {
+    String? idempotencyKey,
+  }) async {
     latestRequest = request;
     sendCalls++;
     if (sendCalls == 1 && firstSend != null) await firstSend;

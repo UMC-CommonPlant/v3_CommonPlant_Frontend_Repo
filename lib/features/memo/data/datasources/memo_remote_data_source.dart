@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/network/api_response.dart';
+import 'package:commonplant_frontend/core/network/idempotency.dart';
 import 'package:dio/dio.dart';
 
 class MemoRemoteDataSource {
@@ -21,10 +22,14 @@ class MemoRemoteDataSource {
     String path, {
     Map<String, Object>? query,
     FormData? body,
+    String? idempotencyKey,
   }) => apiResponse(
     _dio.request<Object?>(
       path,
-      options: Options(method: method),
+      options: Options(
+        method: method,
+        headers: idempotencyHeaders(idempotencyKey),
+      ),
       queryParameters: query,
       data: body,
     ),
@@ -35,6 +40,7 @@ class MemoRemoteDataSource {
   Future<Object?> detail(String plantId, String memoId) =>
       _request('GET', _path(plantId, memoId));
   Future<void> save({
+    String? idempotencyKey,
     required String plantId,
     String? memoId,
     required String content,
@@ -49,6 +55,7 @@ class MemoRemoteDataSource {
     await _request(
       memoId == null ? 'POST' : 'PUT',
       _path(plantId, memoId),
+      idempotencyKey: memoId == null ? idempotencyKey : null,
       body: FormData.fromMap({
         'memo': MultipartFile.fromString(
           jsonEncode(json),

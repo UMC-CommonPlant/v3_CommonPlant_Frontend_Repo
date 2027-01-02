@@ -19,6 +19,7 @@ abstract interface class PlaceRepository {
   });
 
   Future<String> createPlace({
+    String? idempotencyKey,
     MultipartFile? image,
     required String name,
     required String address,

@@ -273,6 +273,7 @@ class _ImagePlantRemoteDataSource extends Fake
   @override
   Future<void> createPlant(
     CreatePlantRequest request, {
+    String? idempotencyKey,
     MultipartFile? image,
   }) async {
     latestCreateRequest = request;

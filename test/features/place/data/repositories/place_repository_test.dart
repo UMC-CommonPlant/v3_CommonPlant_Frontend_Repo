@@ -340,6 +340,7 @@ class _ImagePlaceRemoteDataSource extends Fake
   @override
   Future<Object?> createPlace(
     CreatePlaceRequest request, {
+    String? idempotencyKey,
     MultipartFile? image,
   }) async {
     latestCreateRequest = request;

@@ -445,6 +445,7 @@ class _DelayedSaveRepository extends Fake
 
   @override
   Future<void> createPlant({
+    String? idempotencyKey,
     MultipartFile? image,
     required String placeCode,
     required String nickname,
@@ -497,6 +498,7 @@ class _DelayedSaveRepository extends Fake
 
   @override
   Future<String> createPlace({
+    String? idempotencyKey,
     MultipartFile? image,
     required String name,
     required String address,

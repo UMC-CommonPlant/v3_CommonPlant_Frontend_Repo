@@ -695,6 +695,7 @@ class _AddressPlaceDataSource extends Fake implements PlaceRemoteDataSource {
   @override
   Future<Object?> createPlace(
     CreatePlaceRequest request, {
+    String? idempotencyKey,
     MultipartFile? image,
   }) async {
     requests.add((code: null, payload: request.toJson()));

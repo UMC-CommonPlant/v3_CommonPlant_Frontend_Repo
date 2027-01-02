@@ -98,6 +98,7 @@ class _RecordingMemoRepository extends Fake implements MemoRepository {
 
   @override
   Future<void> saveMemo({
+    String? idempotencyKey,
     required String plantId,
     String? memoId,
     required String content,

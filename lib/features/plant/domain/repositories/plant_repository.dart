@@ -7,6 +7,7 @@ abstract interface class PlantRepository {
   Future<List<PlantSummary>> fetchPlants({int page = 0, int size = 20});
 
   Future<void> createPlant({
+    String? idempotencyKey,
     MultipartFile? image,
     required String placeCode,
     required String nickname,

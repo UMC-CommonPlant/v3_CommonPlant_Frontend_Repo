@@ -15,6 +15,7 @@ import 'package:commonplant_frontend/features/plant/presentation/providers/plant
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_list_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_registration_place_provider.dart';
 import 'package:commonplant_frontend/shared/forms/form_submit_state.dart';
+import 'package:commonplant_frontend/shared/forms/pending_creation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 const String plantFormImagePreservationMessage =
@@ -78,8 +79,11 @@ class PlantFormController extends Notifier<PlantFormState> {
     );
   }
 
+  final _creation = PendingCreation();
+
   @override
   PlantFormState build() {
+    _creation.clear();
     _imageGeneration++;
     _unconfirmedPhoto = false;
     _willClose = null;
@@ -399,15 +403,23 @@ class PlantFormController extends Notifier<PlantFormState> {
       // 장소 확인 중 폼을 닫으면 등록하지 않는다. 전송을 시작한 뒤에만 갱신까지 유지한다.
       final pending = requestRef.keepAlive();
       try {
+        final image = draft.selectedImage;
         await ref
             .read(plantRepositoryProvider)
             .createPlant(
               placeCode: selectedPlace.id,
               nickname: plantName,
               lastWateredDate: draft.currentLastWateredDate,
-              image: draft.selectedImage?.toMultipartFile(),
+              image: image?.toMultipartFile(),
+              idempotencyKey: _creation.keyFor([
+                selectedPlace.id,
+                plantName,
+                draft.currentLastWateredDate,
+                image?.contentType,
+              ], imageBytes: image?.bytes),
             );
         if (!isCurrentUserDataSession(requestRef, session)) return null;
+        _creation.clear();
         ref.invalidate(remotePlantListProvider);
         ref.invalidate(placeDetailProvider(selectedPlace.id));
       } finally {

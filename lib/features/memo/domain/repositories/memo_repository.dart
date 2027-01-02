@@ -6,6 +6,7 @@ abstract interface class MemoRepository {
   Future<List<PlantMemo>> fetchMemos(String plantId);
   Future<PlantMemo> fetchMemo(String plantId, String memoId);
   Future<void> saveMemo({
+    String? idempotencyKey,
     required String plantId,
     String? memoId,
     required String content,

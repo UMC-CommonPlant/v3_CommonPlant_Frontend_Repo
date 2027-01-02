@@ -5,6 +5,7 @@ import 'package:commonplant_frontend/features/image/data/gateways/image_selectio
 import 'package:commonplant_frontend/features/memo/memo_repository_provider.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_list_provider.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_write_state.dart';
+import 'package:commonplant_frontend/shared/forms/pending_creation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 const String memoWriteSubmitFailureMessage = '메모 저장에 실패했어요';
@@ -20,8 +21,11 @@ class MemoWriteController extends Notifier<MemoWriteState> {
   final MemoTarget target;
   String get plantId => target.plantId;
 
+  final _creation = PendingCreation();
+
   @override
   MemoWriteState build() {
+    _creation.clear();
     if (ref.watch(useRemoteApiProvider)) ref.watch(userDataSessionProvider);
     if (target.memoId == null) return MemoWriteState.initial(plantId);
     final edit = ref.watch(memoEditProvider(target)).unwrapPrevious();
@@ -124,6 +128,7 @@ class MemoWriteController extends Notifier<MemoWriteState> {
     );
     try {
       if (remote) {
+        final image = state.selectedImage;
         await ref
             .read(memoRepositoryProvider)
             .saveMemo(
@@ -132,9 +137,17 @@ class MemoWriteController extends Notifier<MemoWriteState> {
               content: content,
               // PUT에서 키와 파일을 모두 생략하면 기존 사진이 삭제된다.
               imageKey: state.keepsOriginal ? state.imageKey : null,
-              image: state.selectedImage?.toMultipartFile(),
+              image: image?.toMultipartFile(),
+              idempotencyKey: id == null
+                  ? _creation.keyFor([
+                      plantId,
+                      content,
+                      image?.contentType,
+                    ], imageBytes: image?.bytes)
+                  : null,
             );
         if (!isCurrentUserDataSession(requestRef, session)) return false;
+        if (id == null) _creation.clear();
         invalidateMemos(ref, plantId);
       } else if (id == null) {
         ref

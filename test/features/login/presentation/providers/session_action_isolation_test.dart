@@ -351,6 +351,7 @@ class _PendingRepositories extends Fake
 
   @override
   Future<String> createPlace({
+    String? idempotencyKey,
     MultipartFile? image,
     required String name,
     required String address,
@@ -358,6 +359,7 @@ class _PendingRepositories extends Fake
 
   @override
   Future<void> createPlant({
+    String? idempotencyKey,
     MultipartFile? image,
     required String placeCode,
     required String nickname,
@@ -390,8 +392,10 @@ class _PendingRepositories extends Fake
       friendDecision.future;
 
   @override
-  Future<void> sendRequest(SendFriendRequest request) =>
-      sendFriendResult.future;
+  Future<void> sendRequest(
+    SendFriendRequest request, {
+    String? idempotencyKey,
+  }) => sendFriendResult.future;
 }
 
 class _MemoryTokenStore implements AuthTokenStore {

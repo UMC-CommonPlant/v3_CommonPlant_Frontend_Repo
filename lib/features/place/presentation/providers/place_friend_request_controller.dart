@@ -5,6 +5,7 @@ import 'package:commonplant_frontend/features/friend/data/dtos/friend_requests.d
 import 'package:commonplant_frontend/features/friend/data/repositories/friend_repository.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_friend_profile.dart';
 import 'package:commonplant_frontend/shared/forms/form_submit_state.dart';
+import 'package:commonplant_frontend/shared/forms/pending_creation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final placeFriendRequestControllerProvider =
@@ -13,8 +14,11 @@ final placeFriendRequestControllerProvider =
     );
 
 class PlaceFriendRequestController extends Notifier<FormSubmitState> {
+  final _creation = PendingCreation();
+
   @override
   FormSubmitState build() {
+    _creation.clear();
     if (ref.watch(useRemoteApiProvider)) ref.watch(userDataSessionProvider);
     return const FormSubmitState.idle();
   }
@@ -50,6 +54,8 @@ class PlaceFriendRequestController extends Notifier<FormSubmitState> {
     state = const FormSubmitState.submitting();
 
     try {
+      // 표시 이름과 선택 순서는 초대 대상을 바꾸지 않는다.
+      final sortedIds = receiverNanoIds.toList()..sort();
       await ref
           .read(friendRepositoryProvider)
           .sendRequest(
@@ -57,11 +63,16 @@ class PlaceFriendRequestController extends Notifier<FormSubmitState> {
               receiverNanoIds: receiverNanoIds.toList(growable: false),
               placeCode: normalizedPlaceCode,
             ),
+            idempotencyKey: _creation.keyFor([
+              normalizedPlaceCode,
+              ...sortedIds,
+            ]),
           );
       if (!isCurrentUserDataSession(requestRef, session)) {
         return false;
       }
 
+      _creation.clear();
       state = const FormSubmitState.idle();
       return true;
     } catch (error) {

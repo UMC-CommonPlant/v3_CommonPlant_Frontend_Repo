@@ -480,6 +480,7 @@ class _Repository implements MemoRepository {
       items.singleWhere((item) => item.id == memoId);
   @override
   Future<void> saveMemo({
+    String? idempotencyKey,
     required String plantId,
     String? memoId,
     required String content,
