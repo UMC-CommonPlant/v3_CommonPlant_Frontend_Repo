@@ -14,6 +14,7 @@ class HomeSectionHeader extends StatelessWidget {
     required this.addSemanticsLabel,
     this.action,
     this.onAddPressed,
+    this.reserveAdd = false,
     super.key,
   });
 
@@ -21,6 +22,7 @@ class HomeSectionHeader extends StatelessWidget {
   final String addSemanticsLabel;
   final Widget? action;
   final VoidCallback? onAddPressed;
+  final bool reserveAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +42,7 @@ class HomeSectionHeader extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          if (action != null || onAddPressed != null)
+          if (action != null || onAddPressed != null || reserveAdd)
             Row(
               mainAxisSize: MainAxisSize.min,
               spacing: AppSpacing.x12,
@@ -51,7 +53,9 @@ class HomeSectionHeader extends StatelessWidget {
                     label: addSemanticsLabel,
                     button: true,
                     child: _HomeSectionAddButton(onPressed: onAddPressed!),
-                  ),
+                  )
+                else if (reserveAdd)
+                  const SizedBox.square(dimension: AppSizes.iconMedium),
               ],
             ),
         ],

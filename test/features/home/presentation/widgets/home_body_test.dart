@@ -23,6 +23,108 @@ import '../../../../helpers/text_layout.dart';
 import '../../../../helpers/user_data_session.dart';
 
 void main() {
+  for (final viewport in [
+    TestViewports.compactWidth,
+    TestViewports.reference,
+    TestViewports.wide,
+  ]) {
+    final plantFirst = viewport == TestViewports.reference;
+    testWidgets('홈 첫 로딩에서 준비된 카드만 제자리에 나타난다 ($viewport)', (tester) async {
+      await configureTextLayout(
+        tester,
+        scale: viewport == TestViewports.compactWidth ? 2 : 1,
+        viewport: viewport,
+      );
+      final places = Completer<List<PlaceSummary>>();
+      final plants = Completer<List<PlantSummary>>();
+      await tester.pumpWidget(
+        _buildRemoteHomeBody(
+          () async => [],
+          fetchPlaces: () => places.future,
+          fetchPlants: () => plants.future,
+        ),
+      );
+      await tester.pump();
+      final place = find.byKey(const ValueKey('home-place-skeleton-0'));
+      final plant = find.byKey(const ValueKey('home-plant-skeleton-0'));
+      final placeRect = tester.getRect(place);
+      final plantRect = tester.getRect(plant);
+      expect(placeRect.size, const Size(250, 156));
+      expect(
+        plantRect.size,
+        Size(164, CommonPlantCard.heightWithTitle(tester.element(plant))),
+      );
+      expect(
+        tester
+            .getTopLeft(find.byKey(const ValueKey('home-plant-skeleton-1')))
+            .dx,
+        plantRect.right + 12,
+      );
+      expect(find.bySemanticsLabel('장소 목록 불러오는 중'), findsOneWidget);
+      expect(find.bySemanticsLabel('식물 목록 불러오는 중'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await tester.tapAt(plantRect.center);
+      await tester.pump(const Duration(milliseconds: 300));
+
+      void showPlaces() => places.complete(const [_place]);
+      void showPlants() => plants.complete(const [_plant]);
+      plantFirst ? showPlants() : showPlaces();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 70));
+      final ready = plantFirst
+          ? find.byType(CommonPlantCard)
+          : find.byType(CommonPlaceCard);
+      expect(tester.getRect(ready), plantFirst ? plantRect : placeRect);
+      expect(ready.hitTestable(), findsOneWidget);
+      expect(plantFirst ? plant : place, findsOneWidget);
+      expect(
+        find.bySemanticsLabel(plantFirst ? '식물 목록 불러오는 중' : '장소 목록 불러오는 중'),
+        findsNothing,
+      );
+      expect(
+        find.bySemanticsLabel(plantFirst ? '장소 목록 불러오는 중' : '식물 목록 불러오는 중'),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(milliseconds: 180));
+      expect(plantFirst ? plant : place, findsNothing);
+
+      plantFirst ? showPlaces() : showPlants();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byType(CommonPlaceCard)), placeRect);
+      expect(tester.getRect(find.byType(CommonPlantCard)), plantRect);
+      expect(find.bySemanticsLabel(_plant.name), findsOneWidget);
+      expect(plant, findsNothing);
+      expect(place, findsNothing);
+    });
+  }
+
+  testWidgets('모션 축소에서 정적인 첫 로딩을 빈 목록과 오류로 바로 교체한다', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final places = Completer<List<PlaceSummary>>();
+    final plants = Completer<List<PlantSummary>>();
+    await tester.pumpWidget(
+      _buildRemoteHomeBody(
+        () async => [],
+        fetchPlaces: () => places.future,
+        fetchPlants: () => plants.future,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(find.bySemanticsLabel('식물 목록 불러오는 중'), findsOneWidget);
+    places.completeError(StateError('조회 실패'));
+    plants.complete(const []);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('식물 추가하기'), findsOneWidget);
+    expect(find.text('장소 목록을 불러오지 못했어요.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-plant-skeleton-0')), findsNothing);
+    expect(find.byKey(const ValueKey('home-place-skeleton-0')), findsNothing);
+  });
+
   testWidgets('장소와 식물 각 500개 중 첫 화면과 캐시 영역의 카드만 읽는다', (tester) async {
     configureTestViewport(tester, TestViewports.reference);
     final places = _CountingList(List.generate(500, _placeAt));
