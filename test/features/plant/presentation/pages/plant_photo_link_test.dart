@@ -226,8 +226,37 @@ void main() {
     expect(find.byType(PlantPhotoPreview), findsOneWidget);
     container.read(userDataSessionProvider.notifier).start();
     await tester.pump();
+    expect(container.read(plantSummariesProvider).isLoading, isTrue);
     expect(find.byType(PlantPhotoPreview), findsNothing);
     expect(_paintedPhotos(tester), 0);
+    await tester.pump(const Duration(milliseconds: 480));
+    await tester.pump();
+    expect(_paintedPhotos(tester), 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('같은 식물과 사진을 공유하는 새 계정에서도 이전 사진의 전환을 중단한다', (tester) async {
+    final page = _Page();
+    await page.open(tester, shared: true);
+    final container = ProviderScope.containerOf(tester.element(page.card));
+    await tester.tap(page.card);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+    // 홈 카드 밖에서 보이는 사진만 집계해 새 계정의 썸네일과 구분한다.
+    final photo = find.byWidgetPredicate(
+      (w) => w is RawImage && w.image?.width == 73,
+    );
+    final thumbnail = find.descendant(of: page.card, matching: photo);
+    int outsideCard() => photo.evaluate().length - thumbnail.evaluate().length;
+    expect(outsideCard(), 1);
+    container.read(userDataSessionProvider.notifier).start();
+    await tester.pump();
+    expect(
+      container.read(plantSummariesProvider).requireValue.single.imageUrl,
+      _photo.url,
+    );
+    expect(find.byType(PlantPhotoPreview), findsNothing);
+    expect(outsideCard(), 0);
     await tester.pump(const Duration(milliseconds: 480));
     await tester.pump();
     expect(_paintedPhotos(tester), 0);
@@ -296,6 +325,7 @@ class _Page {
     bool direct = false,
     String? url = 'https://example.invalid/link.png',
     bool duplicate = false,
+    bool shared = false,
     TargetPlatform platform = TargetPlatform.android,
   }) async {
     configureTestViewport(tester, TestViewports.reference);
@@ -319,13 +349,20 @@ class _Page {
       reads++;
       return response.future;
     });
+    UserDataSession? owner;
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           authenticatedUserDataSession,
           useRemoteApiProvider.overrideWithValue(false),
-          plantSummariesProvider.overrideWith(
-            (ref) => removed
+          plantSummariesProvider.overrideWith((ref) {
+            // 원격 목록은 계정이 바뀌면 이전 값을 폐기하고 다시 조회한다.
+            final session = ref.watch(userDataSessionProvider);
+            owner ??= session;
+            if (!shared && !identical(owner, session)) {
+              return const AsyncLoading();
+            }
+            return removed
                 ? const AsyncData([])
                 : AsyncData([
                     for (var i = 0; i < (duplicate ? 4 : 1); i++)
@@ -335,8 +372,8 @@ class _Page {
                         placeId: 'garden',
                         imageUrl: url,
                       ),
-                  ]),
-          ),
+                  ]);
+          }),
           placeDetailViewProvider((
             placeId: 'garden',
             role: null,
