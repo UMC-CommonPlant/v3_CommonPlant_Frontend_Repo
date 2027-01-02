@@ -3,6 +3,7 @@ import 'package:commonplant_frontend/core/theme/app_radius.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
+import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_photo_link.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ class PlantHero extends StatelessWidget {
     required this.species,
     this.imageUrl,
     this.imageAsset,
+    this.photoLink,
   });
 
   final String placeName;
@@ -22,6 +24,7 @@ class PlantHero extends StatelessWidget {
   final String species;
   final String? imageUrl;
   final String? imageAsset;
+  final PlantPhotoLink? photoLink;
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +42,7 @@ class PlantHero extends StatelessWidget {
             name: name,
             imageUrl: imageUrl,
             imageAsset: imageAsset,
+            photoLink: photoLink,
           ),
           const SizedBox(height: AppSpacing.x8),
           Text(
@@ -72,12 +76,14 @@ class _PlantHeroImage extends StatefulWidget {
     required this.name,
     required this.imageUrl,
     required this.imageAsset,
+    required this.photoLink,
   });
 
   final String placeName;
   final String name;
   final String? imageUrl;
   final String? imageAsset;
+  final PlantPhotoLink? photoLink;
 
   @override
   State<_PlantHeroImage> createState() => _PlantHeroImageState();
@@ -114,33 +120,19 @@ class _PlantHeroImageState extends State<_PlantHeroImage> {
   @override
   Widget build(BuildContext context) {
     final photo = _photo;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth < 335 ? constraints.maxWidth : 335.0;
-        final scale = width / 335;
-        final height = 208 * scale;
-
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.medium),
-          child: SizedBox(
-            width: width,
-            height: height,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                const ColoredBox(color: AppColors.surfaceMuted),
-                _buildImage(scale, photo),
-                Positioned(
-                  top: AppSpacing.x8 * scale,
-                  left: 0,
-                  right: 0,
-                  child: Center(child: _PlaceBadge(label: widget.placeName)),
-                ),
-              ],
-            ),
+    return _PhotoFrame(
+      builder: (scale) => Stack(
+        fit: StackFit.expand,
+        children: [
+          _buildImage(scale, photo),
+          Positioned(
+            top: AppSpacing.x8 * scale,
+            left: 0,
+            right: 0,
+            child: Center(child: _PlaceBadge(label: widget.placeName)),
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 
@@ -166,6 +158,8 @@ class _PlantHeroImageState extends State<_PlantHeroImage> {
               height: 369 * scale,
               child: child,
             )
+          else if (frame != null && widget.photoLink?.image == photo)
+            widget.photoLink!.destination(context, child)
           else
             child,
           Positioned(
@@ -192,6 +186,56 @@ class _PlantHeroImageState extends State<_PlantHeroImage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class PlantPhotoPreview extends StatelessWidget {
+  const PlantPhotoPreview({super.key, required this.link});
+
+  final PlantPhotoLink link;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x20),
+      child: _PhotoFrame(
+        builder: (_) => Image(
+          image: link.image,
+          fit: BoxFit.cover,
+          excludeFromSemantics: true,
+          frameBuilder: (context, child, frame, _) =>
+              frame == null ? child : link.destination(context, child),
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        ),
+      ),
+    );
+  }
+}
+
+class _PhotoFrame extends StatelessWidget {
+  const _PhotoFrame({required this.builder});
+
+  final Widget Function(double scale) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth < 335 ? constraints.maxWidth : 335.0;
+        final scale = width / 335;
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.medium),
+          child: SizedBox(
+            width: width,
+            height: 208 * scale,
+            child: ColoredBox(
+              color: AppColors.surfaceMuted,
+              child: builder(scale),
+            ),
+          ),
+        );
+      },
     );
   }
 }

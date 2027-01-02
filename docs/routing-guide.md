@@ -71,6 +71,8 @@ Place 상세/수정/친구 관리는 `placeId`를 path에 포함합니다. Plant
 
 Plant 상세·수정의 optional query `placeId`는 장소 상세에서 전달받은 실제 장소 code입니다. route 이름은 유지하며, 원격 수정 Controller는 공백을 제거한 code를 필수로 확인해 API의 `placeCode` query로 전송합니다. #252에서 null·빈 값·공백은 기존 상태 화면과 홈→장소→식물 재진입 안내로 처리합니다. 현재 Plant 조회 응답에는 code가 없어 장소명이나 fixture로 복원하지 않습니다. API 비사용 모드의 code 없는 로컬 수정은 유지합니다([검증·제한](archive/work-history/plant-edit-place-code-252.md)).
 
+홈 My plant와 장소 상세에서 식물 상세로 이동할 때 선택한 카드에 네트워크 사진이 이미 그려졌다면 `PlantPhotoLink`를 `extra`로 전달합니다. `plantId`, `placeId`, 사용자 데이터 세션과 카드의 일치 여부를 확인한 뒤 사진만 `Hero`로 연결합니다. 이 값은 현재 이동에서만 유효하며 URL과 복원 데이터에 남지 않습니다. 딥링크·화면 복원·모션 축소 설정에서는 기존 경로만으로 상세를 엽니다. 사진을 위해 별도 상세 요청을 보내지 않습니다.
+
 장소 생성 성공 시 등록 폼을 친구 추가 화면으로 교체합니다. 취소해도 제출한 폼으로 돌아가지 않습니다. 이동에는
 `/places/new/friends?placeCode={생성된 code}`를 사용합니다. `placeCode`는 route
 path를 늘리지 않고 생성 직후의 후속 요청 문맥을 보존하는 optional query이며,

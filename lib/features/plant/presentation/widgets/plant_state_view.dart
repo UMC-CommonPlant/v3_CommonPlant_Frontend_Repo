@@ -15,6 +15,7 @@ class PlantStateScaffold extends StatelessWidget {
     required this.statusTitle,
     required this.message,
     this.isLoading = false,
+    this.preview,
     this.actionLabel,
     this.onAction,
     this.showNavigationBar = true,
@@ -25,6 +26,7 @@ class PlantStateScaffold extends StatelessWidget {
   final String statusTitle;
   final String message;
   final bool isLoading;
+  final Widget? preview;
   final String? actionLabel;
   final VoidCallback? onAction;
   final bool showNavigationBar;
@@ -46,15 +48,20 @@ class PlantStateScaffold extends StatelessWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: AppSizes.mobileWidth),
-            child: SizedBox(
-              height: AppSizes.mobileWidth,
-              child: _PlantStateContent(
-                title: statusTitle,
-                message: message,
-                isLoading: isLoading,
-                actionLabel: actionLabel,
-                onAction: onAction,
-              ),
+            child: Column(
+              children: [
+                if (preview != null) preview!,
+                SizedBox(
+                  height: AppSizes.mobileWidth,
+                  child: _PlantStateContent(
+                    title: statusTitle,
+                    message: message,
+                    isLoading: isLoading,
+                    actionLabel: actionLabel,
+                    onAction: onAction,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

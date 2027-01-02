@@ -5,9 +5,11 @@ class CommonCardImage extends StatelessWidget {
     super.key,
     required this.image,
     required this.placeholder,
+    this.loadedImageBuilder,
   });
   final ImageProvider<Object>? image;
   final Widget placeholder;
+  final Widget Function(Widget)? loadedImageBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -16,6 +18,10 @@ class CommonCardImage extends StatelessWidget {
     return Image(
       image: source,
       fit: BoxFit.cover,
+      frameBuilder: loadedImageBuilder == null
+          ? null
+          : (_, child, frame, _) =>
+                frame == null ? child : loadedImageBuilder!(child),
       errorBuilder: (_, _, _) => placeholder,
     );
   }

@@ -20,6 +20,7 @@ import 'package:commonplant_frontend/features/place/presentation/pages/place_inv
 import 'package:commonplant_frontend/features/plant/presentation/pages/plant_detail_page.dart';
 import 'package:commonplant_frontend/features/plant/presentation/pages/plant_form_page.dart';
 import 'package:commonplant_frontend/features/plant/presentation/pages/plant_search_page.dart';
+import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_photo_link.dart';
 import 'package:commonplant_frontend/features/terms/presentation/pages/terms_page.dart';
 import 'package:commonplant_frontend/features/user/presentation/pages/user_account_withdrawal_page.dart';
 import 'package:commonplant_frontend/features/user/presentation/pages/user_profile_edit_page.dart';
@@ -277,6 +278,10 @@ Widget _buildRoutePage(AppRouteSpec route, GoRouterState state) {
       parameterName: 'plantId',
       builder: (plantId) => PlantDetailPage(
         plantId: plantId,
+        photoLink: switch (state.extra) {
+          final PlantPhotoLink link => link,
+          _ => null,
+        },
         placeId: _queryParameter(state, 'placeId'),
       ),
     ),

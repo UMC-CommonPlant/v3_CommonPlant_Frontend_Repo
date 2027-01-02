@@ -237,6 +237,8 @@ CommonAddressOrPlaceField(
 
 ### CommonPlantCard
 
+`CommonPlantCard`와 `CommonPlacePlantCard`의 `loadedImageBuilder`는 사진의 첫 프레임이 준비된 후에만 호출합니다. 이미지가 없거나 불러오는 중이거나 실패한 경우에는 적용하지 않습니다. 이동과 사진 연결 여부는 카드를 사용하는 화면에서 결정합니다.
+
 식물 카드입니다.
 
 - 사진 크기: 164×108. 가로 목록에 애칭이 있으면 `CommonPlantCard.heightWithTitle(context)`로 사진 아래 간격 4와 글자 배율을 반영한 한 줄 높이를 추가합니다.
