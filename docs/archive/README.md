@@ -53,6 +53,7 @@
 
 ## 식물
 
+- [장소 상세 물주기 버튼 누름과 저장 대기 표시 #430](work-history/watering-button-430.md)
 - [Plant 등록·수정 API 폼 상태 작업 이력](work-history/plant-form-api-state-229.md)
 - [식물 상세 API 표시 모델 작업 이력 (#231)](work-history/plant-detail-api-view-231.md)
 - [식물 상세 사진 확대 보기 #329](work-history/plant-photo-viewer-329.md)
