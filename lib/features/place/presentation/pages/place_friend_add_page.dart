@@ -120,11 +120,12 @@ class PlaceFriendAddPage extends ConsumerWidget {
                         : () => _finish(context),
                   ),
                 ),
-                if (selectionState.selectedFriends.isNotEmpty)
-                  PlaceSelectedFriendMarkStrip(
-                    friends: selectionState.selectedFriends,
-                    onRemove: editable(controller.remove),
-                  ),
+                PlaceSelectedFriendMarkStrip(
+                  key: ValueKey(callbacks.session),
+                  friends: selectionState.selectedFriends,
+                  onRemove: editable(controller.remove),
+                  animateSelection: true,
+                ),
                 CommonSearchTextField(
                   key: ObjectKey(callbacks.session),
                   hintText: '닉네임 검색',
