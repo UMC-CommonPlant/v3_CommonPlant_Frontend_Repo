@@ -1,10 +1,12 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/assets/app_icon_assets.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
 import 'package:commonplant_frontend/features/home/presentation/providers/home_plant_search.dart';
+import 'package:commonplant_frontend/features/home/presentation/widgets/home_card_loading.dart';
 import 'package:commonplant_frontend/features/home/presentation/widgets/home_sections.dart';
 import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_invitation_controller.dart';
@@ -28,6 +30,7 @@ class HomeBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(userDataSessionProvider);
     final placesAsync = ref.watch(placeSummariesProvider);
     final plantsAsync = ref.watch(plantSummariesProvider);
     final invitationCountAsync = ref.watch(placeInvitationRequestCountProvider);
@@ -48,6 +51,7 @@ class HomeBody extends ConsumerWidget {
           ),
           child: HomeSectionHeader(
             title: 'My place',
+            reserveAdd: placesAsync.isLoading,
             addSemanticsLabel: '장소 추가',
             action: invitationCountAsync.when(
               skipLoadingOnRefresh: false,
@@ -69,20 +73,26 @@ class HomeBody extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: _homeSectionContentGap),
-        placesAsync.when(
-          loading: () => const _HomeListStatus(
-            height: AppSizes.placeAddTileHeight,
-            child: CircularProgressIndicator(
-              color: AppColors.brandPrimary,
-              semanticsLabel: '장소 목록 불러오는 중',
+        HomeCardLoading(
+          key: ValueKey(session),
+          isPlant: false,
+          loading: placesAsync.isLoading,
+          hasCards: hasPlaces,
+          child: placesAsync.when(
+            loading: () => const _HomeListStatus(
+              height: AppSizes.placeAddTileHeight,
+              child: CircularProgressIndicator(
+                color: AppColors.brandPrimary,
+                semanticsLabel: '장소 목록 불러오는 중',
+              ),
             ),
+            error: (_, _) => _HomeListError(
+              height: AppSizes.placeAddTileHeight,
+              message: '장소 목록을 불러오지 못했어요.',
+              onRetry: () => ref.invalidate(userPlaceSummariesProvider),
+            ),
+            data: (places) => _buildPlaces(context, places),
           ),
-          error: (_, _) => _HomeListError(
-            height: AppSizes.placeAddTileHeight,
-            message: '장소 목록을 불러오지 못했어요.',
-            onRetry: () => ref.invalidate(userPlaceSummariesProvider),
-          ),
-          data: (places) => _buildPlaces(context, places),
         ),
         const SizedBox(height: AppSpacing.x32),
       ],
@@ -114,12 +124,18 @@ class HomeBody extends ConsumerWidget {
               ] else ...[
                 HomeSectionHeader(
                   title: 'My plant',
+                  reserveAdd: plantsAsync.isLoading,
                   addSemanticsLabel: '식물 추가',
                   action: hasPlants
                       ? HomePlantSearchButton(
                           onPressed: ref
                               .read(homePlantQueryProvider.notifier)
                               .open,
+                        )
+                      : plantsAsync.isLoading
+                      ? const SizedBox(
+                          width: AppSpacing.x40,
+                          height: AppSpacing.x32,
                         )
                       : null,
                   onAddPressed: hasPlants
@@ -128,21 +144,27 @@ class HomeBody extends ConsumerWidget {
                 ),
                 const SizedBox(height: _homeSectionContentGap),
               ],
-              plantsAsync.when(
-                loading: () => const _HomeListStatus(
-                  height: AppSizes.plantCardHeight,
-                  child: CircularProgressIndicator(
-                    color: AppColors.brandPrimary,
-                    semanticsLabel: '식물 목록 불러오는 중',
+              HomeCardLoading(
+                key: ValueKey(session),
+                isPlant: true,
+                loading: plantsAsync.isLoading,
+                hasCards: hasPlants,
+                child: plantsAsync.when(
+                  loading: () => const _HomeListStatus(
+                    height: AppSizes.plantCardHeight,
+                    child: CircularProgressIndicator(
+                      color: AppColors.brandPrimary,
+                      semanticsLabel: '식물 목록 불러오는 중',
+                    ),
                   ),
+                  error: (_, _) => _HomeListError(
+                    height: AppSizes.plantCardHeight,
+                    message: '식물 목록을 불러오지 못했어요.',
+                    onRetry: () => ref.invalidate(remotePlantListProvider),
+                  ),
+                  data: (plants) =>
+                      _buildPlants(context, plants, hasPlaces, query ?? ''),
                 ),
-                error: (_, _) => _HomeListError(
-                  height: AppSizes.plantCardHeight,
-                  message: '식물 목록을 불러오지 못했어요.',
-                  onRetry: () => ref.invalidate(remotePlantListProvider),
-                ),
-                data: (plants) =>
-                    _buildPlants(context, plants, hasPlaces, query ?? ''),
               ),
             ],
           ),
