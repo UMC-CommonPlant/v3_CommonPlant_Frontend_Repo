@@ -267,6 +267,22 @@ void main() {
     expect(server.otherMethods, ['DELETE']);
     expect(server.otherKeys, [isNull]);
   });
+
+  test('초대 수신자의 표시 이름이 바뀌어도 같은 ID로 재시도하면 키를 유지한다', () async {
+    final form = placeFriendRequestControllerProvider;
+    container.listen(form, (_, _) {});
+    Future<bool> invite(String name) => container
+        .read(form.notifier)
+        .submit(
+          placeCode: 'P1',
+          friends: [PlaceFriendProfile(id: 'u1', name: name)],
+        );
+
+    expect(await invite('가'), isFalse);
+    server.loseResponse = false;
+    expect(await invite('새 이름'), isTrue);
+    server.expectKeys('/friends/request', [0, 0]);
+  });
 }
 
 class _Adapter implements HttpClientAdapter {

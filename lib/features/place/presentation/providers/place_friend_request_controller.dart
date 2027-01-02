@@ -54,8 +54,8 @@ class PlaceFriendRequestController extends Notifier<FormSubmitState> {
     state = const FormSubmitState.submitting();
 
     try {
-      // 같은 수신자를 다른 순서로 선택해도 같은 제출이다.
-      final recipients = [...friends]..sort((a, b) => a.id.compareTo(b.id));
+      // 표시 이름과 선택 순서는 초대 대상을 바꾸지 않는다.
+      final sortedIds = receiverNanoIds.toList()..sort();
       await ref
           .read(friendRepositoryProvider)
           .sendRequest(
@@ -65,10 +65,7 @@ class PlaceFriendRequestController extends Notifier<FormSubmitState> {
             ),
             idempotencyKey: _creation.keyFor([
               normalizedPlaceCode,
-              for (final friend in recipients) ...[
-                friend.id.trim(),
-                friend.name.trim(),
-              ],
+              ...sortedIds,
             ]),
           );
       if (!isCurrentUserDataSession(requestRef, session)) {
