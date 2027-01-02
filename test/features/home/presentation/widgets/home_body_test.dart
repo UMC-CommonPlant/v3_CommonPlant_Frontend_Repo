@@ -3,6 +3,7 @@ import 'dart:collection';
 
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/home/presentation/widgets/home_body.dart';
 import 'package:commonplant_frontend/features/home/presentation/widgets/home_sections.dart';
 import 'package:commonplant_frontend/features/place/place_feature_provider.dart';
@@ -467,9 +468,118 @@ void main() {
       await tester.pump();
     }
     pending.complete(const [_invitation]);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(buttonScale(tester), inExclusiveRange(.9, 1));
     await tester.pumpAndSettle();
     expect([calls, places, plants], [2, 1, 1]);
     expect(find.text('요청 1건'), findsOneWidget);
+  });
+
+  testWidgets('복귀 뒤 오류·재시도 때 마지막 성공 건수를 보존하고 같은 값에는 전환하지 않는다', (tester) async {
+    var reads = 0;
+    final retry = Completer<List<PlaceInvitation>>();
+    await tester.pumpWidget(
+      _buildRemoteHomeBody(() async {
+        switch (++reads) {
+          case 1:
+            return [_invitation];
+          case 2:
+            throw StateError('조회 실패');
+          case 3:
+            return retry.future;
+          default:
+            return [_invitation, _invitation];
+        }
+      }),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('요청 1건'), findsOneWidget);
+
+    await resumeFromBackground(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('장소 요청 조회 실패, 다시 시도'));
+    await tester.pump();
+    expect(find.bySemanticsLabel('장소 요청 불러오는 중'), findsOneWidget);
+    retry.complete([_invitation, _invitation]);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(buttonScale(tester), 1);
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    await tester.pumpAndSettle();
+
+    await resumeFromBackground(tester);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text('요청 2건'), findsOneWidget);
+    expect(buttonScale(tester), 1);
+    expect(reads, 4);
+  });
+
+  testWidgets('계정이 달라지면 이전 0건과 양수 모두 이어서 표시하지 않는다', (tester) async {
+    for (final count in [0, 5]) {
+      await tester.pumpWidget(_buildHomeBody(AsyncData(count)));
+      final ref = ProviderScope.containerOf(
+        tester.element(find.byType(HomeBody)),
+        listen: false,
+      );
+      ref.read(userDataSessionProvider.notifier).start();
+      await tester.pumpWidget(_buildHomeBody(const AsyncLoading()));
+      await tester.pumpWidget(_buildHomeBody(const AsyncData(2)));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(buttonScale(tester), 1);
+      expect(find.text('요청 2건'), findsOneWidget);
+      expect(find.text('5'), findsNothing);
+    }
+  });
+
+  testWidgets('좁은 화면과 확대 글자에서도 전환 중인 요청과 장소 추가를 따로 누른다', (tester) async {
+    await configureTextLayout(tester, scale: 2);
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: AppRoutePaths.home,
+          builder: (_, _) => const Scaffold(body: HomeBody()),
+        ),
+        for (final path in [
+          AppRoutePaths.placeInvitations,
+          AppRoutePaths.placeCreate,
+        ])
+          GoRoute(
+            path: path,
+            builder: (_, _) => Scaffold(body: Text(path)),
+          ),
+      ],
+    );
+    addTearDown(router.dispose);
+    Future<void> show(int value) => tester.pumpWidget(
+      _buildHomeBody(AsyncData(value), places: const [_place], router: router),
+    );
+    await show(0);
+    await tester.pumpAndSettle();
+    await show(10);
+    await tester.pump(const Duration(milliseconds: 55));
+    final add = find.bySemanticsLabel('장소 추가');
+    final button = tester.getRect(requests);
+    expect(button.overlaps(tester.getRect(add)), isFalse);
+    expect(button.overlaps(tester.getRect(find.text('My place'))), isFalse);
+    expectFullText(tester, find.text('요청 10건'));
+    expect(buttonScale(tester), lessThan(1));
+    await tester.tap(requests);
+    await tester.pumpAndSettle();
+    expect(find.text(AppRoutePaths.placeInvitations), findsOneWidget);
+    router.pop();
+    await tester.pumpAndSettle();
+    await show(9);
+    await tester.pump(const Duration(milliseconds: 55));
+    expect(find.bySemanticsLabel('장소 요청 9건'), findsOneWidget);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.text(AppRoutePaths.placeCreate), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('다른 화면 뒤에 있는 홈은 앱 복귀로 다시 조회하지 않는다', (tester) async {
