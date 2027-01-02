@@ -59,6 +59,63 @@ void main() {
     expect(mark, findsNothing);
   });
 
+  testWidgets('동명이인 중 새로 선택한 ID의 체크만 그리며 완료 전에는 발송하지 않는다', (tester) async {
+    final repository = _RecordingFriendRepository();
+    final harness = _friendAddRemoteRouterApp(
+      userRepository: _StaticUserRepository(const [
+        UserProfile(id: 'first', name: '초록'),
+        UserProfile(id: 'second', name: '초록'),
+      ]),
+      friendRepository: repository,
+      placeCode: 'garden',
+    );
+    addTearDown(harness.router.dispose);
+    await tester.pumpWidget(harness.app);
+    final field = find.byType(TextField);
+    await tester.enterText(field, '초록');
+    await tester.pumpAndSettle();
+    final first = find.byKey(const ValueKey('first'));
+    final second = find.byKey(const ValueKey('second'));
+    expect(find.bySemanticsLabel('초록 선택 안됨'), findsNWidgets(2));
+    await tester.tap(second);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(
+      find.descendant(
+        of: first,
+        matching: find.byIcon(Icons.radio_button_unchecked),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: second, matching: find.byIcon(Icons.check_rounded)),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('초록 선택됨'), findsOneWidget);
+    expect(find.bySemanticsLabel('초록 선택 안됨'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('selected-friend-second')),
+      findsOneWidget,
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(field, '초');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: second, matching: find.byIcon(Icons.check_circle)),
+      findsOneWidget,
+    );
+    await tester.tap(first);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('초록 선택됨'), findsNWidgets(2));
+    expect(repository.sendCalls, 0);
+    await tester.tap(second);
+    // 중간 빌드 전에도 제출은 최종 선택 ID만 읽어야 한다.
+    await tester.tap(find.widgetWithText(FilledButton, '완료'));
+    await tester.pumpAndSettle();
+    expect(repository.sendCalls, 1);
+    expect(repository.latestRequest?.receiverNanoIds, ['first']);
+  });
+
   testWidgets('친구 추가 기본 화면은 검색 전 결과 없이 액션을 표시한다', (WidgetTester tester) async {
     await tester.pumpWidget(_friendAddApp());
 
@@ -94,6 +151,158 @@ void main() {
     expect(find.text('커먼맘'), findsNWidgets(2));
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
     expect(find.byIcon(Icons.radio_button_unchecked), findsNWidgets(4));
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final reduced in [false, true]) {
+    testWidgets('첫 선택과 중간·마지막 해제 시 높이와 간격만 바뀌고 검색 포커스를 유지한다 (모션 축소 $reduced)', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: reduced);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pumpWidget(_friendAddApp());
+      final field = find.byType(TextField);
+      await tester.enterText(field, '커먼');
+      await tester.pumpAndSettle();
+      final focus = tester.widget<TextField>(field).focusNode!;
+      expect(focus.hasFocus, isTrue);
+      double top() => tester.getTopLeft(field).dy;
+      final initial = top();
+      Finder row(int id) => find.byKey(ValueKey('friend-$id'));
+      Finder selected(int id) =>
+          find.byKey(ValueKey('selected-friend-friend-$id'));
+      Finder remove(int id) =>
+          find.byKey(ValueKey('selected-friend-remove-friend-$id'));
+      await tester.tap(row(1));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 55));
+      final midway = top();
+      await tester.pumpAndSettle();
+      final expanded = top();
+      expect(expanded, greaterThan(initial));
+      expect(
+        midway,
+        reduced ? equals(expanded) : inExclusiveRange(initial, expanded),
+      );
+      expect(focus.hasFocus, isTrue);
+      for (final id in [2, 3]) {
+        await tester.tap(row(id));
+        await tester.pumpAndSettle();
+      }
+      final formerX = tester.getTopLeft(selected(2)).dx;
+      final start = tester.getTopLeft(selected(3)).dx;
+      await tester.tap(remove(2));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(remove(2), findsNothing);
+      expect(find.bySemanticsLabel('커먼인척 선택 안됨'), findsOneWidget);
+      expect(
+        tester.getTopLeft(selected(3)).dx,
+        reduced ? equals(formerX) : inExclusiveRange(formerX, start),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(selected(3)).dx, formerX);
+      expect(top(), expanded);
+      await tester.tap(row(3));
+      await tester.pumpAndSettle();
+      await tester.tap(remove(1));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(
+        top(),
+        reduced ? equals(initial) : inExclusiveRange(initial, expanded),
+      );
+      await tester.pumpAndSettle();
+      expect(top(), initial);
+      expect(focus.hasFocus, isTrue);
+      expect(tester.widget<TextField>(field).controller!.text, '커먼');
+      expect(find.byIcon(Icons.check_circle), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('중간·마지막 친구의 연속 해제와 재선택도 중복 없이 마지막 순서를 보낸다', (tester) async {
+    final repository = _RecordingFriendRepository();
+    final harness = _friendAddRemoteRouterApp(
+      userRepository: _StaticUserRepository([
+        for (final id in ['a', 'b', 'c']) UserProfile(id: id, name: '친구 $id'),
+      ]),
+      friendRepository: repository,
+      placeCode: 'place',
+    );
+    addTearDown(harness.router.dispose);
+    await tester.pumpWidget(harness.app);
+    await tester.enterText(find.byType(TextField), '친구');
+    await tester.pumpAndSettle();
+    final selected = <String>{};
+    for (final id in ['a', 'b', 'c', 'b', 'c', 'b', 'a', 'a']) {
+      if (!selected.add(id)) selected.remove(id);
+      await tester.tap(find.byKey(ValueKey(id)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 35));
+      expect(
+        find.byKey(ValueKey('selected-friend-$id')),
+        selected.contains(id) ? findsOneWidget : findsNothing,
+      );
+    }
+    await tester.pumpAndSettle();
+    final b = find.byKey(const ValueKey('selected-friend-b'));
+    final a = find.byKey(const ValueKey('selected-friend-a'));
+    expect(tester.getTopLeft(b).dx, lessThan(tester.getTopLeft(a).dx));
+    expect(find.byKey(const ValueKey('selected-friend-c')), findsNothing);
+    expect(repository.sendCalls, 0);
+    await tester.tap(find.text('완료'));
+    await tester.pumpAndSettle();
+    expect(repository.latestRequest?.receiverNanoIds, ['b', 'a']);
+    expect(repository.sendCalls, 1);
+  });
+
+  testWidgets('작은 화면의 긴 이름과 사진 오류에서도 가로 스크롤한 친구를 해제할 수 있다', (tester) async {
+    await configureTextLayout(tester, scale: 2);
+    final peers = [
+      for (var i = 0; i < 5; i++)
+        UserProfile(
+          id: 'u$i',
+          name: '매우긴닉네임의친구$i',
+          imgUrl: 'https://example.invalid/user-$i.png',
+        ),
+    ];
+    await tester.pumpWidget(_friendAddRemoteApp(_StaticUserRepository(peers)));
+    final field = find.byType(TextField);
+    await tester.enterText(field, '친구');
+    await tester.pumpAndSettle();
+    for (final peer in peers) {
+      final candidate = find.byKey(ValueKey(peer.id));
+      await tester.ensureVisible(candidate);
+      await tester.pumpAndSettle();
+      await tester.tap(candidate);
+      await tester.pumpAndSettle();
+    }
+    final list = find.byType(AnimatedList);
+    await tester.drag(list, const Offset(-380, 0));
+    await tester.pumpAndSettle();
+    final last = find.byKey(const ValueKey('selected-friend-remove-u4'));
+    expect(last.hitTestable(), findsOneWidget);
+    final scroll = Scrollable.of(tester.element(last)).position;
+    expect(scroll.pixels, greaterThan(0));
+    final offset = scroll.pixels;
+    await tester.enterText(field, '친구4');
+    await tester.pumpAndSettle();
+    expect(scroll.pixels, offset);
+    expect(
+      tester
+          .getRect(list)
+          .contains(tester.getTopRight(last) - const Offset(1, -1)),
+      isTrue,
+    );
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(last, findsNothing);
+    expect(scroll.pixels, greaterThan(0));
+    expect(tester.widget<TextField>(field).controller!.text, '친구4');
     expect(tester.takeException(), isNull);
   });
 
@@ -367,13 +576,31 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('커먼맘'));
     await tester.pumpAndSettle();
+    final candidate = tester.widget<PlaceFriendCandidateList>(
+      find.byType(PlaceFriendCandidateList),
+    );
+    final remove = tester
+        .widget<IconButton>(
+          find.byKey(const ValueKey('selected-friend-remove-user-1')),
+        )
+        .onPressed!;
     await tester.tap(find.text('완료'));
     await tester.pump(Duration.zero);
+    candidate.onToggle!(candidate.friends.single);
+    remove();
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+    expect(
+      find.byKey(const ValueKey('selected-friend-user-1')),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
     expect(requests, 1);
     expect(find.byIcon(Icons.arrow_back_ios_new), findsNothing);
     expect(await tester.binding.handlePopRoute(), isTrue);
     await tester.tap(find.text('취소'));
-    await tester.tap(find.text('건너뛰기'));
+    expect(find.text('건너뛰기').hitTestable(), findsNothing);
+    await tester.tapAt(tester.getCenter(find.text('건너뛰기')));
     await tester.pump();
     expect(harness.router.state.uri.path, '/friends');
     pending.complete();

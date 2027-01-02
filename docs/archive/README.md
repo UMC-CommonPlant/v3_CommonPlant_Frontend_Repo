@@ -44,6 +44,7 @@
 - [장소 친구 요청 API 연결 이력](work-history/friend-invitations-api-241.md)
 - [장소 생성·수정 응답 후속 흐름 연결 이력](work-history/place-form-result-flow-243.md)
 - [친구 관리 멤버 목록 API 연결 이력](work-history/place-members-api-245.md)
+- [친구 선택과 프로필 목록 전환 #437](work-history/friend-selection-motion-437.md)
 - [장소 주소 선택 결과 연결 이력](work-history/place-address-result-253.md)
 - [장소 멤버 고유 ID·역할 조회 계약 반영 #277](work-history/place-members-contract-277.md)
 - [장소 팀짱 위임 API 연결 #277](work-history/place-owner-api-277.md)

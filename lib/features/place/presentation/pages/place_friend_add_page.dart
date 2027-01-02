@@ -80,53 +80,69 @@ class PlaceFriendAddPage extends ConsumerWidget {
       placeFriendSelectionControllerProvider.notifier,
     );
 
+    ValueChanged<T> editable<T>(ValueChanged<T> change) =>
+        callbacks.change((value) {
+          if (!ref.read(placeFriendRequestControllerProvider).isSubmitting) {
+            change(value);
+          }
+        });
+
     final page = Scaffold(
       backgroundColor: AppColors.white,
       bottomNavigationBar: PlaceFriendBottomActions(
         onCancel: () => _cancel(context),
         onComplete: callbacks.action(
-          () => _complete(context, ref, selectionState.selectedFriends),
+          () => _complete(
+            context,
+            ref,
+            ref.read(placeFriendSelectionControllerProvider).selectedFriends,
+          ),
         ),
         isSubmitting: requestState.isSubmitting,
       ),
       body: SafeArea(
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-          child: Column(
-            children: [
-              CommonNavigationBar(
-                title: '친구 추가',
-                titleStyle: AppTextStyles.size18Medium.copyWith(
-                  color: AppColors.textStrong,
-                  fontWeight: FontWeight.w700,
+        child: AbsorbPointer(
+          absorbing: requestState.isSubmitting,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+            child: Column(
+              children: [
+                CommonNavigationBar(
+                  title: '친구 추가',
+                  titleStyle: AppTextStyles.size18Medium.copyWith(
+                    color: AppColors.textStrong,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  trailing: _FriendAddSkipButton(
+                    onPressed: requestState.isSubmitting
+                        ? null
+                        : () => _finish(context),
+                  ),
                 ),
-                trailing: _FriendAddSkipButton(
-                  onPressed: requestState.isSubmitting
-                      ? null
-                      : () => _finish(context),
-                ),
-              ),
-              if (selectionState.selectedFriends.isNotEmpty)
                 PlaceSelectedFriendMarkStrip(
+                  key: ValueKey(callbacks.session),
                   friends: selectionState.selectedFriends,
-                  onRemove: callbacks.change(controller.remove),
+                  onRemove: editable(controller.remove),
+                  animateSelection: true,
                 ),
-              CommonSearchTextField(
-                key: ObjectKey(callbacks.session),
-                hintText: '닉네임 검색',
-                horizontalPadding: AppSpacing.x16,
-                onChanged: callbacks.change(controller.updateQuery),
-              ),
-              Expanded(
-                child: _FriendCandidateResults(
-                  searchState: searchState,
-                  selectedIds: selectionState.selectedIds,
-                  onToggle: callbacks.change(controller.toggle),
-                  onRetry: callbacks.action(controller.retrySearch),
+                CommonSearchTextField(
+                  key: ObjectKey(callbacks.session),
+                  hintText: '닉네임 검색',
+                  horizontalPadding: AppSpacing.x16,
+                  enabled: !requestState.isSubmitting,
+                  onChanged: editable(controller.updateQuery),
                 ),
-              ),
-            ],
+                Expanded(
+                  child: _FriendCandidateResults(
+                    searchState: searchState,
+                    selectedIds: selectionState.selectedIds,
+                    onToggle: editable(controller.toggle),
+                    onRetry: callbacks.action(controller.retrySearch),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -167,6 +183,7 @@ class _FriendCandidateResults extends StatelessWidget {
         }
 
         return PlaceFriendCandidateList(
+          animateSelection: true,
           friends: friends,
           selectedIds: selectedIds,
           onToggle: onToggle,
