@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
+import 'package:commonplant_frontend/core/theme/app_motion.dart';
 import 'package:commonplant_frontend/core/theme/app_radius.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
@@ -27,6 +28,14 @@ class PlaceInvitationListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final duration = AppMotion.durationOf(context, AppMotion.fast);
+    final actions = _InvitationActions(
+      invitation: invitation,
+      result: result,
+      isSubmitting: isSubmitting,
+      onAccept: onAccept,
+      onDelete: onDelete,
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -36,34 +45,23 @@ class PlaceInvitationListItem extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _InvitationDescription(invitation: invitation, result: result),
-              const SizedBox(height: _invitationButtonGap),
-              if (isSubmitting)
-                SizedBox(
-                  height: AppSizes.placeInvitationActionButtonHeight,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Semantics(
-                      label: '${invitation.placeName} 요청 처리 중',
-                      child: const SizedBox.square(
-                        dimension: AppSizes.iconSmall,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppColors.brandPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-                )
-              else if (result == null)
-                _InvitationActions(
-                  invitation: invitation,
-                  onAccept: onAccept,
-                  onDelete: onDelete,
-                )
+              Text(
+                invitation.inviterName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.size16Bold.copyWith(
+                  color: AppColors.textHeadline,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.x4),
+              if (duration == Duration.zero)
+                actions
               else
-                const SizedBox(
-                  height: AppSizes.placeInvitationActionButtonHeight,
+                AnimatedSize(
+                  alignment: Alignment.topLeft,
+                  duration: duration,
+                  curve: AppMotion.standardCurve,
+                  child: actions,
                 ),
             ],
           ),
@@ -108,38 +106,6 @@ class _InvitationAvatar extends StatelessWidget {
       height: AppSizes.placeInvitationAvatarSize,
       fit: BoxFit.cover,
       alignment: invitation.avatarAlignment,
-    );
-  }
-}
-
-class _InvitationDescription extends StatelessWidget {
-  const _InvitationDescription({
-    required this.invitation,
-    required this.result,
-  });
-
-  final PlaceInvitation invitation;
-  final PlaceInvitationResult? result;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          invitation.inviterName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyles.size16Bold.copyWith(
-            color: AppColors.textHeadline,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.x4),
-        if (result == null)
-          _InvitationPlaceLine(invitation: invitation)
-        else
-          _InvitationResultText(invitation: invitation, result: result!),
-      ],
     );
   }
 }
@@ -189,9 +155,22 @@ class _InvitationResultText extends StatelessWidget {
       PlaceInvitationResult.deleted => AppColors.textStrong,
     };
 
-    return Text(
-      message,
-      style: AppTextStyles.size14Medium.copyWith(color: color),
+    return Semantics(
+      liveRegion: true,
+      label: result == PlaceInvitationResult.deleted
+          ? '${invitation.placeName} $message'
+          : message,
+      excludeSemantics: true,
+      child: TweenAnimationBuilder<double>(
+        duration: AppMotion.durationOf(context, AppMotion.fast),
+        curve: AppMotion.standardCurve,
+        tween: Tween(begin: 0, end: 1),
+        builder: (_, opacity, child) => Opacity(opacity: opacity, child: child),
+        child: Text(
+          message,
+          style: AppTextStyles.size14Medium.copyWith(color: color),
+        ),
+      ),
     );
   }
 }
@@ -199,11 +178,15 @@ class _InvitationResultText extends StatelessWidget {
 class _InvitationActions extends StatelessWidget {
   const _InvitationActions({
     required this.invitation,
+    required this.result,
+    required this.isSubmitting,
     required this.onAccept,
     required this.onDelete,
   });
 
   final PlaceInvitation invitation;
+  final PlaceInvitationResult? result;
+  final bool isSubmitting;
   final VoidCallback onAccept;
   final VoidCallback onDelete;
 
@@ -211,41 +194,113 @@ class _InvitationActions extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final availableButtonWidth =
-            (constraints.maxWidth - _invitationButtonGap) / 2;
-        final buttonWidth = availableButtonWidth
+        final buttonWidth = ((constraints.maxWidth - _invitationButtonGap) / 2)
             .clamp(
               AppSizes.placeInvitationActionButtonMinWidth,
               AppSizes.placeInvitationActionButtonMaxWidth,
             )
             .toDouble();
+        final width = buttonWidth * 2 + _invitationButtonGap;
+        final resolved = result;
 
-        final acceptButton = _InvitationActionButton(
-          label: '확인',
-          semanticsLabel: '${invitation.placeName} 확인',
-          backgroundColor: AppColors.brandPrimary,
-          foregroundColor: AppColors.white,
-          onPressed: onAccept,
-          width: buttonWidth,
-        );
-        final deleteButton = _InvitationActionButton(
-          label: '삭제',
-          semanticsLabel: '${invitation.placeName} 삭제',
-          backgroundColor: AppColors.borderDefault,
-          foregroundColor: AppColors.textStrong,
-          onPressed: onDelete,
-          width: buttonWidth,
-        );
-
-        return Row(
-          mainAxisSize: MainAxisSize.min,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            acceptButton,
-            const SizedBox(width: _invitationButtonGap),
-            deleteButton,
+            if (resolved == null) ...[
+              _InvitationPlaceLine(invitation: invitation),
+              const SizedBox(height: _invitationButtonGap),
+            ],
+            SizedBox(
+              key: ValueKey('invitation-actions-${invitation.id}'),
+              width: width,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: AppSizes.placeInvitationActionButtonHeight,
+                ),
+                child: resolved != null
+                    ? _InvitationResultText(
+                        invitation: invitation,
+                        result: resolved,
+                      )
+                    : isSubmitting
+                    ? _InvitationProgress(invitation: invitation)
+                    : Row(
+                        children: [
+                          _InvitationActionButton(
+                            label: '확인',
+                            semanticsLabel: '${invitation.placeName} 확인',
+                            backgroundColor: AppColors.brandPrimary,
+                            foregroundColor: AppColors.white,
+                            onPressed: onAccept,
+                            width: buttonWidth,
+                          ),
+                          const SizedBox(width: _invitationButtonGap),
+                          _InvitationActionButton(
+                            label: '삭제',
+                            semanticsLabel: '${invitation.placeName} 삭제',
+                            backgroundColor: AppColors.borderDefault,
+                            foregroundColor: AppColors.textStrong,
+                            onPressed: onDelete,
+                            width: buttonWidth,
+                          ),
+                        ],
+                      ),
+              ),
+            ),
           ],
         );
       },
+    );
+  }
+}
+
+class _InvitationProgress extends StatelessWidget {
+  const _InvitationProgress({required this.invitation});
+
+  final PlaceInvitation invitation;
+
+  @override
+  Widget build(BuildContext context) {
+    const height = AppSizes.placeInvitationActionButtonHeight;
+    final duration = AppMotion.durationOf(context, AppMotion.fast);
+    return Semantics(
+      label: '${invitation.placeName} 요청 처리 중',
+      liveRegion: true,
+      excludeSemantics: true,
+      child: LayoutBuilder(
+        builder: (context, constraints) => Center(
+          child: TweenAnimationBuilder<double>(
+            duration: duration,
+            curve: AppMotion.standardCurve,
+            tween: Tween(begin: 0, end: 1),
+            builder: (context, progress, child) => Container(
+              width: height + (constraints.maxWidth - height) * (1 - progress),
+              height: height,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.brandPrimary,
+                borderRadius: BorderRadius.circular(
+                  AppRadius.small + (height / 2 - AppRadius.small) * progress,
+                ),
+              ),
+              child: Opacity(opacity: progress, child: child),
+            ),
+            child: SizedBox.square(
+              dimension: AppSizes.iconSmall,
+              child: duration == Duration.zero
+                  ? const Icon(
+                      Icons.hourglass_empty,
+                      color: AppColors.white,
+                      size: AppSizes.iconSmall,
+                    )
+                  : const CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.white,
+                    ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
