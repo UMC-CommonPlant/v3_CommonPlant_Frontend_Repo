@@ -180,30 +180,42 @@ feature 내부에 남기는 경우:
 
 ```text
 lib/core/network/
+  api_calendar_date.dart
   api_client.dart
   api_exception.dart
+  api_response.dart
   api_response_parser.dart
   auth_interceptor.dart
+  auth_session_expiration.dart
   auth_token_store.dart
   auth_token_writer.dart
   confirmed_response.dart
+  paged_list.dart
   user_data_session.dart
+  weather_api_client.dart
 ```
 
 | 파일 | 역할 |
 | --- | --- |
+| `api_calendar_date.dart` | 시차가 있어도 응답에 적힌 연·월·일을 보존하고 존재하지 않는 날짜 거부 |
 | `api_client.dart` | base URL, timeout, 데이터 세션별 Dio 구성·이전 client 종료 |
 | `api_exception.dart` | 서버 오류, 네트워크 오류, 인증 오류를 앱 공통 타입으로 변환 |
+| `api_response.dart` | 일반 응답의 오류 표시와 HTML 본문 확인, Dio 예외 변환 |
 | `api_response_parser.dart` | 확인된 wrapper·필드 추출과 응답 형식 검증 |
 | `auth_interceptor.dart` | 활성 세션의 access token만 주입하고 세션이 바뀐 요청·응답은 취소 처리. 자동 refresh나 서버 logout은 미구현 |
+| `auth_session_expiration.dart` | 세션 만료 시 앱이 처리할 콜백의 주입 지점 |
 | `auth_token_store.dart` | `flutter_secure_storage` 기반 access/refresh token 읽기·저장·제거 |
 | `auth_token_writer.dart` | 인증 시도 유효성 검사와 token 저장·삭제 직렬화. 세션이 바뀌어도 같은 큐 유지 |
 | `confirmed_response.dart` | 회원탈퇴에서 다음 단계로 넘어가기 전에 HTTP 상태와 성공 JSON을 검증 |
+| `paged_list.dart` | 식물·메모 페이지 검증, 중복 ID 병합과 반복 페이지 차단 |
+| `weather_api_client.dart` | 공공데이터 전용 Dio 구성 |
 | `user_data_session.dart` | 토큰을 담지 않는 세대·활성 상태, 사용자 조회의 세션 의존성과 늦은 후처리 검사 |
 
 feature의 datasource는 공통 Dio client를 주입받아 사용하고, 화면이나 Controller에서 직접 Dio를 생성하지 않습니다.
 
-[회원탈퇴 #401](work-history/account-withdrawal-retry.md)에서는 전체 장소 나가기와 계정 삭제에 HTTP 200, 명시적인 성공 플래그(`success` 또는 `isSuccess`)와 `result: null`을 요구합니다. 실패 플래그나 오류 코드가 섞이거나 본문이 비면 성공으로 처리하지 않습니다. 계정 삭제 결과가 불명확할 때만 쓰는 현재 사용자 조회는 성공 응답의 `result.id`와 `result.name`이 모두 공백이 아닌 문자열이어야 합니다. 일반 프로필 조회와 다른 API의 응답 파싱은 그대로 유지합니다.
+일반 응답에서는 `status` 정수가 400 이상이거나 포함된 `success`·`isSuccess` 값이 true가 아니면 HTTP 200이라도 실패로 처리합니다. 성공 표시가 없는 구형 응답과 빈 성공 본문은 각 API의 필수 필드를 별도로 검증합니다. 예외 상태에는 요청 본문·헤더와 Dio 예외 원본을 보관하지 않습니다. 같은 세션에서 겹친 access token 읽기만 공유하고 완료된 값을 캐시하지 않습니다.
+
+[회원탈퇴 #401](work-history/account-withdrawal-retry.md)에서는 전체 장소 나가기와 계정 삭제에 HTTP 200, 명시적인 성공 플래그(`success` 또는 `isSuccess`)와 `result: null`을 요구합니다. 실패 플래그나 오류 코드가 섞이거나 본문이 비면 성공으로 처리하지 않습니다. 계정 삭제 결과가 불명확할 때만 쓰는 현재 사용자 조회는 성공 응답의 `result.id`와 `result.name`이 모두 공백이 아닌 문자열이어야 합니다. 이 확인 기준은 일반 조회와 구분합니다.
 
 #304의 공공데이터 날씨 조회는 외부 서비스이므로 `core/network/weather_api_client.dart`의 전용 Dio를 주입합니다. CommonPlant 인증 interceptor·쿠키·토큰을 공유하지 않습니다. Place 내부의 날씨 datasource·mapper·repository를 사용하며 임시 장소 좌표를 기상청 격자로 간주하지 않습니다. [구현 기록](archive/work-history/place-weather-api-304.md)을 참고합니다. 장소 주소에 대응하는 확인된 격자가 없으면 요청하지 않고 조회 불가를 안내하며 고정 지역으로 대체하지 않습니다. [현행 조회 정책과 백엔드 변경 지점](work-history/place-weather-unavailable-309.md)을 따릅니다.
 

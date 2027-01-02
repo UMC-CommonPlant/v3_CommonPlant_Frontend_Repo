@@ -154,25 +154,15 @@ class HomeBody extends ConsumerWidget {
   Widget _buildPlaces(BuildContext context, List<PlaceSummary> places) {
     return SizedBox(
       height: AppSizes.placeAddTileHeight,
-      child: ListView(
+      child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        children: [
-          if (places.isNotEmpty)
-            for (final place in places) ...[
-              CommonPlaceCard(
-                title: place.name,
-                imageProvider: place.localImageBytes != null
-                    ? MemoryImage(place.localImageBytes!)
-                    : place.imageUrl == null
-                    ? null
-                    : NetworkImage(place.imageUrl!),
-                onTap: () =>
-                    context.push(AppRoutePaths.placeDetailLocation(place.id)),
-              ),
-              const SizedBox(width: AppSpacing.x12),
-            ]
-          else
-            HomeAddTile(
+        itemCount: places.isEmpty ? 1 : places.length,
+        itemExtent: places.isEmpty
+            ? AppSizes.placeAddTileWidth
+            : AppSizes.placeCardWidth + AppSpacing.x12,
+        itemBuilder: (_, index) {
+          if (places.isEmpty) {
+            return HomeAddTile(
               label: '장소 추가하기',
               width: AppSizes.placeAddTileWidth,
               height: AppSizes.placeAddTileHeight,
@@ -180,8 +170,24 @@ class HomeBody extends ConsumerWidget {
               foregroundColor: AppColors.brandPrimary,
               iconAsset: AppIconAssets.plusGreen,
               onTap: () => context.push(AppRoutePaths.placeCreate),
+            );
+          }
+
+          final place = places[index];
+          return Padding(
+            padding: const EdgeInsetsDirectional.only(end: AppSpacing.x12),
+            child: CommonPlaceCard(
+              title: place.name,
+              imageProvider: place.localImageBytes != null
+                  ? MemoryImage(place.localImageBytes!)
+                  : place.imageUrl == null
+                  ? null
+                  : NetworkImage(place.imageUrl!),
+              onTap: () =>
+                  context.push(AppRoutePaths.placeDetailLocation(place.id)),
             ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -228,11 +234,15 @@ class HomeBody extends ConsumerWidget {
 
     return SizedBox(
       height: CommonPlantCard.heightWithTitle(context),
-      child: ListView(
+      child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        children: [
-          for (final plant in matches) ...[
-            Semantics(
+        itemCount: matches.length,
+        itemExtent: AppSizes.plantCardWidth + AppSpacing.x12,
+        itemBuilder: (_, index) {
+          final plant = matches[index];
+          return Padding(
+            padding: const EdgeInsetsDirectional.only(end: AppSpacing.x12),
+            child: Semantics(
               button: true,
               child: CommonPlantCard(
                 key: ValueKey(plant.id),
@@ -251,9 +261,8 @@ class HomeBody extends ConsumerWidget {
                 },
               ),
             ),
-            const SizedBox(width: AppSpacing.x12),
-          ],
-        ],
+          );
+        },
       ),
     );
   }

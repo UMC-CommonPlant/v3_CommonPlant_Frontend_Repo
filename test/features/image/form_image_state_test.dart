@@ -54,6 +54,10 @@ void main() {
     pending.complete(null);
     await selection;
     expect(container.read(provider).isPickingImage, isFalse);
+    action = () async => throw StateError('내부 파일 경로');
+    expect(await controller.selectImage(), imageSelectionFailureMessage);
+    expect(container.read(provider).selectedImage, same(second));
+    expect(container.read(provider).isPickingImage, isFalse);
     controller.clearSelectedImage();
     expect(container.read(provider).selectedImage, isNull);
   });

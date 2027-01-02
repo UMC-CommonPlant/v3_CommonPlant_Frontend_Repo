@@ -15,6 +15,31 @@ final plantDeleteControllerProvider =
       PlantDeleteController.new,
     );
 
+// 알림으로 열린 다른 상세가 남아 있으면 원래 화면이 닫히기까지 시간이 걸린다.
+// 그동안 같은 식물의 캐시가 다시 표시되거나 편집되지 않도록 한다.
+final closingDeletedPlantIdsProvider =
+    NotifierProvider<_ClosingDeletedPlants, Set<String>>(
+      _ClosingDeletedPlants.new,
+    );
+
+class _ClosingDeletedPlants extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    ref.watch(userDataSessionProvider);
+    return const {};
+  }
+
+  Future<void> hideUntilClosed(String plantId, Future<void> closed) async {
+    final requestRef = ref;
+    final session = ref.read(userDataSessionProvider);
+    state = {...state, plantId};
+    await closed;
+    if (!isCurrentUserDataSession(requestRef, session)) return;
+    requestRef.invalidate(remotePlantDetailProvider(plantId));
+    state = state.difference({plantId});
+  }
+}
+
 class PlantDeleteController extends Notifier<FormSubmitState> {
   @override
   FormSubmitState build() {
@@ -58,14 +83,15 @@ class PlantDeleteController extends Notifier<FormSubmitState> {
       ref.invalidate(remotePlantEditInfoProvider(plantId));
 
       // 홈 전환 중에 무효화하면 아직 구독 중인 상세 화면이 삭제된 식물을 다시 조회한다.
-      Future<void> clearDetail() async {
-        if (detailClosed != null) await detailClosed;
-        if (isCurrentUserDataSession(requestRef, session)) {
-          requestRef.invalidate(remotePlantDetailProvider(plantId));
-        }
+      if (detailClosed == null) {
+        ref.invalidate(remotePlantDetailProvider(plantId));
+      } else {
+        unawaited(
+          ref
+              .read(closingDeletedPlantIdsProvider.notifier)
+              .hideUntilClosed(plantId, detailClosed),
+        );
       }
-
-      unawaited(clearDetail());
       state = const FormSubmitState.idle();
 
       return true;

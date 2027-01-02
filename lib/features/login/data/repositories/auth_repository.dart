@@ -18,6 +18,11 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   );
 });
 
+/// 갱신을 거절당한 뒤 기기에 남은 인증 정보까지 정리하지 못한 경우.
+class RefreshCleanupException implements Exception {
+  const RefreshCleanupException();
+}
+
 class AuthRepository {
   const AuthRepository(this._remoteDataSource, this._tokenWriter);
 
@@ -53,7 +58,11 @@ class AuthRepository {
     } catch (_) {
       // 새 로그인·로그아웃이 시작됐다면 그 시도의 토큰을 지우지 않는다.
       _tokenWriter.checkCurrentAttempt(attempt);
-      await _tokenWriter.clear();
+      try {
+        await _tokenWriter.clear();
+      } catch (_) {
+        throw const RefreshCleanupException();
+      }
       rethrow;
     }
   }

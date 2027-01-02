@@ -99,6 +99,7 @@ class _PlacePlantTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final plant = row.plant;
+    final session = ref.watch(userDataSessionProvider);
     final provider = placePlantWateringControllerProvider((
       placeId: placeId,
       plantId: plant.id,
@@ -120,7 +121,7 @@ class _PlacePlantTile extends ConsumerWidget {
                 onPressed: watering.isSaving
                     ? null
                     : () async {
-                        final session = ref.read(userDataSessionProvider);
+                        if (!ref.isCurrentSession(session)) return;
                         final message = await ref
                             .read(provider.notifier)
                             .recordWatering(
@@ -130,10 +131,7 @@ class _PlacePlantTile extends ConsumerWidget {
                         if (message != null &&
                             context.mounted &&
                             ModalRoute.isCurrentOf(context) != false &&
-                            identical(
-                              session,
-                              ref.read(userDataSessionProvider),
-                            )) {
+                            ref.isCurrentSession(session)) {
                           showCommonSnackBar(context, message);
                         }
                       },
@@ -146,7 +144,9 @@ class _PlacePlantTile extends ConsumerWidget {
       ),
       onTap: () {
         // 비활성화된 물주기 버튼을 다시 누르면 부모 카드가 탭을 받는다.
-        if (watering?.isSaving == true) return;
+        if (watering?.isSaving == true || !ref.isCurrentSession(session)) {
+          return;
+        }
         // 물주기 안내가 다음 화면의 하단 버튼을 가리지 않도록 닫는다.
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
         context.push(

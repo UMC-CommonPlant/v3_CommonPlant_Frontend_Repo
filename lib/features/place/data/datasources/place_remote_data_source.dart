@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/core/network/api_response.dart';
 import 'package:commonplant_frontend/core/network/confirmed_response.dart';
 import 'package:commonplant_frontend/features/place/data/dtos/place_requests.dart';
 import 'package:dio/dio.dart';
@@ -43,129 +43,76 @@ class DioPlaceRemoteDataSource implements PlaceRemoteDataSource {
   final Dio _dio;
 
   @override
-  Future<Object?> getMyGarden() async {
-    try {
-      final response = await _dio.get<Object?>('/place/myGarden');
-
-      return response.data;
-    } on DioException catch (error) {
-      throw ApiException.fromDio(error);
-    }
-  }
+  Future<Object?> getMyGarden() =>
+      apiResponse(_dio.get<Object?>('/place/myGarden'));
 
   @override
-  Future<Object?> getUserPlaces() async {
-    try {
-      final response = await _dio.get<Object?>('/place/user');
-
-      return response.data;
-    } on DioException catch (error) {
-      throw ApiException.fromDio(error);
-    }
-  }
+  Future<Object?> getUserPlaces() =>
+      apiResponse(_dio.get<Object?>('/place/user'));
 
   @override
-  Future<Object?> getPlace(String code) async {
-    try {
-      final response = await _dio.get<Object?>('/place/$code');
-
-      return response.data;
-    } on DioException catch (error) {
-      throw ApiException.fromDio(error);
-    }
-  }
+  Future<Object?> getPlace(String code) =>
+      apiResponse(_dio.get<Object?>('/place/${Uri.encodeComponent(code)}'));
 
   @override
-  Future<Object?> getPlaceMembers(String code) async {
-    try {
-      final response = await _dio.get<Object?>(
-        '/place/${Uri.encodeComponent(code)}/members',
-      );
-
-      return response.data;
-    } on DioException catch (error) {
-      throw ApiException.fromDio(error);
-    }
-  }
+  Future<Object?> getPlaceMembers(String code) => apiResponse(
+    _dio.get<Object?>('/place/${Uri.encodeComponent(code)}/members'),
+  );
 
   @override
   Future<void> changePlaceOwner({
     required String code,
     required String targetNanoId,
-  }) async {
-    try {
-      await _dio.put<Object?>(
-        '/place/${Uri.encodeComponent(code)}/owner/${Uri.encodeComponent(targetNanoId)}',
-      );
-    } on DioException catch (error) {
-      throw ApiException.fromDio(error);
-    }
-  }
+  }) => apiResponse(
+    _dio.put<Object?>(
+      '/place/${Uri.encodeComponent(code)}/owner/${Uri.encodeComponent(targetNanoId)}',
+    ),
+  );
 
   @override
   Future<Object?> createPlace(
     CreatePlaceRequest request, {
     MultipartFile? image,
-  }) async {
-    try {
-      final response = await _dio.post<Object?>(
-        '/place/create',
-        data: FormData.fromMap({
-          'place': MultipartFile.fromString(
-            jsonEncode(request.toJson()),
-            contentType: DioMediaType('application', 'json'),
-          ),
-          if (image != null) 'image': image,
-        }),
-      );
-
-      return response.data;
-    } on DioException catch (error) {
-      throw ApiException.fromDio(error);
-    }
-  }
+  }) => apiResponse(
+    _dio.post<Object?>(
+      '/place/create',
+      data: FormData.fromMap({
+        'place': MultipartFile.fromString(
+          jsonEncode(request.toJson()),
+          contentType: DioMediaType('application', 'json'),
+        ),
+        if (image != null) 'image': image,
+      }),
+    ),
+  );
 
   @override
   Future<Object?> updatePlace({
     required String code,
     required UpdatePlaceRequest request,
     MultipartFile? image,
-  }) async {
-    try {
-      final response = await _dio.put<Object?>(
-        '/place/update/$code',
-        data: FormData.fromMap({
-          'place': MultipartFile.fromString(
-            jsonEncode(request.toJson()),
-            contentType: DioMediaType('application', 'json'),
-          ),
-          if (image != null) 'image': image,
-        }),
-      );
-
-      return response.data;
-    } on DioException catch (error) {
-      throw ApiException.fromDio(error);
-    }
-  }
+  }) => apiResponse(
+    _dio.put<Object?>(
+      '/place/update/${Uri.encodeComponent(code)}',
+      data: FormData.fromMap({
+        'place': MultipartFile.fromString(
+          jsonEncode(request.toJson()),
+          contentType: DioMediaType('application', 'json'),
+        ),
+        if (image != null) 'image': image,
+      }),
+    ),
+  );
 
   @override
-  Future<void> deletePlace(String code) async {
-    try {
-      await _dio.delete<Object?>('/place/delete/$code');
-    } on DioException catch (error) {
-      throw ApiException.fromDio(error);
-    }
-  }
+  Future<void> deletePlace(String code) => apiResponse(
+    _dio.delete<Object?>('/place/delete/${Uri.encodeComponent(code)}'),
+  );
 
   @override
-  Future<void> leavePlace(String code) async {
-    try {
-      await _dio.delete<Object?>('/place/leave/${Uri.encodeComponent(code)}');
-    } on DioException catch (error) {
-      throw ApiException.fromDio(error);
-    }
-  }
+  Future<void> leavePlace(String code) => apiResponse(
+    _dio.delete<Object?>('/place/leave/${Uri.encodeComponent(code)}'),
+  );
 
   @override
   Future<void> leaveAllPlaces() =>

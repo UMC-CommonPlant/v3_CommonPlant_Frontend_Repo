@@ -1,3 +1,4 @@
+import 'package:commonplant_frontend/core/network/api_calendar_date.dart';
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
 import 'package:commonplant_frontend/features/plant/presentation/models/plant_detail_view_data.dart';
 
@@ -11,7 +12,7 @@ PlantDetailViewData? mapPlantDetailToViewData({
     return null;
   }
 
-  final registeredDate = _parseApiCalendarDate(detail.registeredAt);
+  final registeredDate = parseApiCalendarDate(detail.registeredAt);
   final today = DateTime.utc(now.year, now.month, now.day);
   final daysTogether = registeredDate == null || registeredDate.isAfter(today)
       ? null
@@ -43,31 +44,8 @@ String? _nonBlank(String? value) {
 }
 
 String? _formatApiDate(String? value) {
-  final date = _parseApiCalendarDate(value);
+  final date = parseApiCalendarDate(value);
   return date == null ? null : _formatDate(date);
-}
-
-DateTime? _parseApiCalendarDate(String? value) {
-  final normalized = _nonBlank(value);
-  if (normalized == null) {
-    return null;
-  }
-
-  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(normalized);
-  if (match == null) {
-    return null;
-  }
-
-  final year = int.parse(match.group(1)!);
-  final month = int.parse(match.group(2)!);
-  final day = int.parse(match.group(3)!);
-  final date = DateTime.utc(year, month, day);
-
-  if (date.year != year || date.month != month || date.day != day) {
-    return null;
-  }
-
-  return date;
 }
 
 String _formatDate(DateTime date) {

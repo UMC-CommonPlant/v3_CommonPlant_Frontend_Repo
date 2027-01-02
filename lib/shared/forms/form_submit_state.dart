@@ -20,11 +20,19 @@ class FormSubmitState {
   factory FormSubmitState.failureFrom(
     Object error, {
     required String fallbackMessage,
+    Set<String> changedFields = const {},
   }) {
     if (error is ApiException) {
+      final messages = error.fieldErrorMessages;
       return FormSubmitState.failure(
         error.userMessage(fallback: fallbackMessage),
-        fieldErrors: error.fieldErrorMessages,
+        fieldErrors: changedFields.isEmpty
+            ? messages
+            : Map.unmodifiable({
+                for (final entry in messages.entries)
+                  if (!changedFields.contains(entry.key))
+                    entry.key: entry.value,
+              }),
       );
     }
 

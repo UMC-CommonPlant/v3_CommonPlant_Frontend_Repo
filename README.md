@@ -94,7 +94,6 @@ fvm flutter run \
 
 | 이름 | 버전 | 목적 |
 | --- | --- | --- |
-| `cupertino_icons` | `^1.0.8` | iOS 스타일 아이콘 지원 |
 | `go_router` | `^17.2.0` | 앱 라우팅 및 라우트 구조 관리 |
 | `flutter_riverpod` | `^3.3.1` | 상태관리 및 의존성 주입 |
 | `flutter_svg` | `^2.2.0` | SVG 아이콘 렌더링 |
@@ -102,6 +101,9 @@ fvm flutter run \
 | `dio` | `^5.9.2` | 공통 HTTP client와 multipart API 요청 |
 | `flutter_secure_storage` | `^10.2.0` | 인증 access/refresh token 보관 |
 | `shared_preferences` | `^2.5.5` | 온보딩 완료 여부 등 비보안 로컬 값 보관 |
+| `kakao_flutter_sdk_user` | `^1.10.0` | 카카오 로그인 |
+| `google_sign_in` | `^7.2.0` | Google 로그인 |
+| `sign_in_with_apple` | `^7.0.1` | 기존 iOS 전용 Apple 로그인 경로 |
 
 ### Development
 

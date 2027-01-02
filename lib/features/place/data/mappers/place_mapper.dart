@@ -51,16 +51,16 @@ PlaceSummary placeSummaryFromResponse(
   return placeSummaryFromJson(object, fallbackId: fallbackId);
 }
 
+String? _placeCodeFromJson(JsonMap json) =>
+    readConsistentId(json, const ['code', 'placeCode']);
+
 PlaceSummary placeSummaryFromJson(JsonMap json, {String? fallbackId}) {
   return PlaceSummary(
+    // 장소 경로에는 code를 쓴다. 목록에 코드가 없을 때만 내부 ID로 대체한다.
     id:
-        readOptionalString(json, const [
-          'id',
-          'placeId',
-          'code',
-          'placeCode',
-        ]) ??
+        _placeCodeFromJson(json) ??
         fallbackId ??
+        readOptionalString(json, const ['id', 'placeId']) ??
         readRequiredString(json, const ['nanoId'], '장소 ID'),
     name: readRequiredString(json, const ['name', 'placeName'], '장소 이름'),
     address: readOptionalString(json, const ['address', 'placeAddress']),
@@ -79,7 +79,7 @@ PlaceDetail placeDetailFromResponse(
   final plants = _readObjectList(json, key: 'plantList', context: '장소 식물 목록');
 
   return PlaceDetail(
-    code: readOptionalString(json, const ['code', 'placeCode']) ?? fallbackCode,
+    code: _placeCodeFromJson(json) ?? fallbackCode,
     name: readRequiredString(json, const ['name', 'placeName'], '장소 이름'),
     address: readOptionalString(json, const ['address', 'placeAddress']) ?? '',
     imageUrl: readOptionalString(json, const ['imgUrl', 'imageUrl', 'image']),

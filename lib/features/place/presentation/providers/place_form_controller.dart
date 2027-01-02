@@ -41,17 +41,42 @@ class PlaceFormController extends Notifier<PlaceFormState> {
   final String? placeId;
 
   int _imageGeneration = 0;
+  bool Function()? _willClose;
+  _NextPlaceDraft? _next;
+
+  // 전송한 사진과 주소는 버리고, 다시 연 화면에서 입력한 항목만 넘긴다.
+  _NextPlaceDraft? get _newInput {
+    if (!state.isSubmitting || _willClose?.call() != false) return null;
+    return _next ??= _NextPlaceDraft(ref.read(userDataSessionProvider));
+  }
+
+  PlaceFormState _restoreInput(PlaceFormState fresh) {
+    final draft = _next;
+    _next = null;
+    if (draft == null) return fresh;
+    return fresh.copyWith(
+      currentName: draft.name,
+      currentAddress: draft.addressChanged
+          ? draft.address
+          : fresh.currentAddress,
+    );
+  }
 
   @override
   PlaceFormState build() {
     _imageGeneration++;
+    _willClose = null;
+    if (_next case final draft?
+        when !isCurrentUserDataSession(ref, draft.session)) {
+      _next = null;
+    }
     if (ref.watch(useRemoteApiProvider)) {
       ref.watch(userDataSessionProvider);
     }
     final placeId = this.placeId;
 
     if (placeId == null) {
-      return const PlaceFormState.create();
+      return _restoreInput(const PlaceFormState.create());
     }
 
     return ref
@@ -62,12 +87,14 @@ class PlaceFormController extends Notifier<PlaceFormState> {
               return PlaceFormState.notFound(placeId);
             }
 
-            return PlaceFormState.edit(
-              placeId: placeId,
-              name: info.name,
-              address: info.address,
-              imageUrl: info.imageUrl,
-              localImageBytes: info.localImageBytes,
+            return _restoreInput(
+              PlaceFormState.edit(
+                placeId: placeId,
+                name: info.name,
+                address: info.address,
+                imageUrl: info.imageUrl,
+                localImageBytes: info.localImageBytes,
+              ),
             );
           },
           error: (error, stackTrace) =>
@@ -81,6 +108,7 @@ class PlaceFormController extends Notifier<PlaceFormState> {
       return;
     }
 
+    _newInput?.name = name;
     state = state.copyWith(
       currentName: name,
       submitState: state.isSubmitting
@@ -94,6 +122,9 @@ class PlaceFormController extends Notifier<PlaceFormState> {
       return;
     }
 
+    _newInput
+      ?..addressChanged = true
+      ..address = address;
     state = state.copyWith(
       currentAddress: address,
       submitState: state.isSubmitting
@@ -124,9 +155,7 @@ class PlaceFormController extends Notifier<PlaceFormState> {
       }
     } catch (error) {
       if (!isCurrent()) return null;
-      final message = error is ImageSelectionException
-          ? error.message
-          : imageSelectionFailureMessage;
+      final message = imageSelectionUserMessage(error);
       state = state.copyWith(submitState: FormSubmitState.failure(message));
       return message;
     } finally {
@@ -175,7 +204,7 @@ class PlaceFormController extends Notifier<PlaceFormState> {
     ref.invalidate(placeSummaryProvider(placeId));
   }
 
-  Future<PlaceFormSubmitResult?> submit() async {
+  Future<PlaceFormSubmitResult?> submit({bool Function()? willClose}) async {
     if (!state.canSubmit) {
       return null;
     }
@@ -185,6 +214,11 @@ class PlaceFormController extends Notifier<PlaceFormState> {
     final isRemote = ref.read(useRemoteApiProvider);
     if (isRemote && !session.isActive) return null;
     final isEdit = state.isEdit;
+    final submitted = state;
+    _next = null;
+    _willClose = isRemote ? willClose : null;
+    // 알림 화면에서 홈으로 돌아간 뒤에도 전송한 저장의 결과는 목록에 반영한다.
+    final pending = isRemote ? requestRef.keepAlive() : null;
     state = state.copyWith(submitState: const FormSubmitState.submitting());
 
     try {
@@ -192,17 +226,25 @@ class PlaceFormController extends Notifier<PlaceFormState> {
       if (!isCurrentUserDataSession(requestRef, session)) return null;
       state = state.copyWith(submitState: const FormSubmitState.idle());
       if (isRemote) {
+        final closing = _willClose?.call();
+        if (closing != false) _next = null;
         ref.invalidate(remotePlaceListProvider);
         ref.invalidate(userPlaceSummariesProvider);
         if (isEdit) {
           ref.invalidate(placeDetailProvider(placeId!));
-          ref.invalidate(placeSummaryProvider(placeId!));
+          if (closing != true) {
+            ref.invalidate(placeSummaryProvider(placeId!));
+          }
+        } else if (closing == false) {
+          // 원래 폼이 폐기된 동안 다시 연 등록 화면에서 완료된 내용을 재전송하지 않는다.
+          ref.invalidateSelf();
         }
       }
 
       return result;
     } on _PlaceFormValidationException catch (error) {
       if (!isCurrentUserDataSession(requestRef, session)) return null;
+      _next = null;
       state = state.copyWith(
         submitState: FormSubmitState.failure(error.message),
       );
@@ -210,14 +252,25 @@ class PlaceFormController extends Notifier<PlaceFormState> {
       return null;
     } catch (error) {
       if (!isCurrentUserDataSession(requestRef, session)) return null;
+      _next = null;
       state = state.copyWith(
         submitState: FormSubmitState.failureFrom(
           error,
           fallbackMessage: isEdit ? '장소 수정에 실패했어요' : '장소 생성에 실패했어요',
+          changedFields: {
+            if (submitted.currentName.trim() != state.currentName.trim())
+              'name',
+            if (_normalizeAddress(submitted.currentAddress) !=
+                _normalizeAddress(state.currentAddress))
+              'address',
+          },
         ),
       );
 
       return null;
+    } finally {
+      if (requestRef.mounted) _willClose = null;
+      pending?.close();
     }
   }
 
@@ -313,4 +366,12 @@ class _PlaceFormValidationException implements Exception {
   const _PlaceFormValidationException(this.message);
 
   final String message;
+}
+
+class _NextPlaceDraft {
+  _NextPlaceDraft(this.session);
+  final UserDataSession session;
+  String? name;
+  bool addressChanged = false;
+  String? address;
 }

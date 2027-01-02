@@ -10,6 +10,22 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('PlaceRemoteDataSource', () {
+    test('장소의 조회·수정·삭제가 같은 코드 한 구간을 사용한다', () async {
+      final adapter = _CapturingAdapter();
+      final source = DioPlaceRemoteDataSource(_dioWith(adapter));
+      const code = 'A+B /가';
+      const encoded = 'A%2BB%20%2F%EA%B0%80';
+      await source.getPlace(code);
+      expect(adapter.latestOptions.path, '/place/$encoded');
+      await source.updatePlace(
+        code: code,
+        request: const UpdatePlaceRequest(name: '정원', address: '서울'),
+      );
+      expect(adapter.latestOptions.path, '/place/update/$encoded');
+      await source.deletePlace(code);
+      expect(adapter.latestOptions.path, '/place/delete/$encoded');
+    });
+
     for (final key in ['success', 'isSuccess']) {
       test('전체 장소 나가기는 200과 명시적 $key 성공을 확인한다', () async {
         final adapter = _CapturingAdapter(

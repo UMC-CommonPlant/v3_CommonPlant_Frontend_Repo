@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
 import 'package:commonplant_frontend/core/theme/app_theme_tokens.dart';
+import 'package:commonplant_frontend/features/image/data/gateways/image_selection_gateway.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_summary.dart';
 import 'package:commonplant_frontend/features/place/domain/repositories/place_repository.dart';
 import 'package:commonplant_frontend/features/place/place_repository_provider.dart';
@@ -14,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../helpers/image_selection.dart';
 import '../../../../helpers/test_viewport.dart';
 import '../../../../helpers/user_data_session.dart';
 
@@ -122,6 +124,7 @@ void main() {
       )..updateResponse = response;
       await tester.pumpWidget(_remotePlaceEditApp(repository));
       await tester.pumpAndSettle();
+      final initialFetches = repository.fetchCalls;
 
       await tester.enterText(find.byType(TextField), '첫 제출');
       await tester.pump();
@@ -150,6 +153,26 @@ void main() {
       expect(repository.updateCalls, 1);
       expect(find.text('홈'), findsOneWidget);
       expect(find.byType(PlaceFormPage), findsNothing);
+      expect(tester.takeException(), isNull);
+      final fetchesAfterSave = repository.fetchCalls;
+
+      repository.summary = const PlaceSummary(
+        id: 'place-1',
+        name: '최신 정원',
+        address: '서울시 성북구',
+      );
+      GoRouter.of(tester.element(find.text('홈'))).go('/places/place-1/edit');
+      await tester.pumpAndSettle();
+
+      expect(
+        [initialFetches, fetchesAfterSave, repository.fetchCalls],
+        [1, 1, 2],
+        reason: '수정 화면을 닫을 때는 재조회하지 않고 다시 열 때 최신 값을 한 번 조회한다.',
+      );
+      expect(repository.updateCalls, 1);
+      expect(find.text('최신 정원'), findsOneWidget);
+      expect(find.text('다음 제출'), findsNothing);
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
       expect(tester.takeException(), isNull);
     });
   }
@@ -269,6 +292,154 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('장소 수정 중 연 알림 상세를 유지하고 복귀할 때만 저장을 마친다', (tester) async {
+    final saved = Completer<PlaceSummary>();
+    final repository = _EditablePlaceRepository(
+      const PlaceSummary(id: 'place-1', name: '루프탑', address: '서울시 성북구'),
+    )..updateResponse = saved;
+    await tester.pumpWidget(_remotePlaceEditApp(repository));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '새 정원');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '완료'));
+    await tester.pump();
+    expect(repository.updateCalls, 1);
+    final router = GoRouter.of(tester.element(find.byType(PlaceFormPage)));
+    unawaited(router.push<void>('/plants/7'));
+    await tester.pumpAndSettle();
+    saved.complete(
+      const PlaceSummary(id: 'place-1', name: '새 정원', address: '서울시 성북구'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('알림 상세'), findsOneWidget);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('홈'), findsOneWidget);
+    expect(repository.updateCalls, 1);
+    expect(repository.fetchCalls, 1);
+  });
+
+  for (final (replaced, editDuringSave) in [
+    (false, false),
+    (true, false),
+    (true, true),
+  ]) {
+    testWidgets(
+      editDuringSave
+          ? '사진 저장 중 다시 연 장소의 다음 이름을 보존하고 사진 키 없는 추가 수정을 차단한다'
+          : replaced
+          ? '장소 수정 중 폼을 교체하고 다시 열면 늦게 저장된 대표 사진을 보호한다'
+          : '가려진 장소 편집의 저장 후 같은 장소 편집을 열면 최신 대표 사진을 보호한다',
+      (tester) async {
+        if (replaced) configureTestViewport(tester, TestViewports.reference);
+        const photo = NetworkImage('https://example.invalid/new.png');
+        final image = (await tester.runAsync(
+          () => createTestImage(cache: false),
+        ))!;
+        imageCache.putIfAbsent(
+          photo,
+          () => OneFrameImageStreamCompleter(
+            Future.value(ImageInfo(image: image)),
+          ),
+        );
+        addTearDown(() => imageCache.evict(photo));
+        final saved = Completer<PlaceSummary>();
+        final repository = _EditablePlaceRepository(
+          const PlaceSummary(id: 'place-1', name: '거실', address: '서울시 성북구'),
+        )..updateResponse = saved;
+        final gateway = FakeImageSelectionGateway(
+          () async => testSelectedImage(),
+        );
+        await tester.pumpWidget(
+          _remotePlaceEditApp(repository, gateway: gateway),
+        );
+        await tester.pumpAndSettle();
+        final router = GoRouter.of(tester.element(find.byType(PlaceFormPage)));
+        final submit = find.widgetWithText(FilledButton, '완료');
+        if (replaced) {
+          await tester.tap(find.bySemanticsLabel('사진 선택'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('앨범에서 사진 선택'));
+          await tester.pumpAndSettle();
+        }
+        await tester.enterText(find.byType(TextField), '우리 집');
+        await tester.pump();
+        await tester.tap(submit);
+        await tester.pump();
+        expect(repository.latestUpdateName, '우리 집');
+        expect(repository.latestUpdateAddress, '서울시 성북구');
+        if (replaced) {
+          expect(
+            repository.latestImage?.length,
+            testSelectedImage().bytes.length,
+          );
+          router.go('/plants/7');
+        } else {
+          unawaited(router.push<void>('/plants/7'));
+        }
+        await tester.pumpAndSettle();
+        if (replaced) {
+          expect(find.byType(PlaceFormPage, skipOffstage: false), findsNothing);
+          unawaited(router.push<void>('/places/place-1/edit'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(router.state.uri.path, '/places/place-1/edit');
+          expect(repository.updateCalls, 1);
+          if (editDuringSave) {
+            await tester.enterText(find.byType(TextField), '이름만 변경');
+            FocusManager.instance.primaryFocus?.unfocus();
+            await tester.pump();
+            expect(find.text('이름만 변경'), findsOneWidget);
+            expect(repository.fetchCalls, 1);
+            expect(repository.latestUpdateName, '우리 집');
+            expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+          }
+        }
+        repository.summary = const PlaceSummary(
+          id: 'place-1',
+          name: '서버의 이름',
+          address: '서울시 성북구',
+          imageUrl: 'https://example.invalid/new.png',
+        );
+        saved.complete(repository.summary);
+        await tester.pumpAndSettle();
+        if (!replaced) {
+          unawaited(router.push<void>('/places/place-1/edit'));
+          await tester.pumpAndSettle();
+        }
+        expect(repository.fetchCalls, 2);
+        expect(find.image(photo), findsOneWidget);
+        if (editDuringSave) {
+          expect(find.text('이름만 변경'), findsOneWidget);
+          expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+        } else {
+          expect(find.text('서버의 이름'), findsOneWidget);
+          expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+          await tester.enterText(find.byType(TextField), '이름만 변경');
+          await tester.pump();
+        }
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+        expect(find.text(placeFormImagePreservationMessage), findsOneWidget);
+        expect(find.text('이름만 변경'), findsOneWidget);
+        expect(repository.latestUpdateName, '우리 집');
+        expect(repository.updateCalls, 1);
+        expect(repository.fetchCalls, 2);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('알림 상세'), findsOneWidget);
+        unawaited(router.push<void>('/places/place-1/edit'));
+        await tester.pumpAndSettle();
+        expect(find.text('이름만 변경'), findsNothing);
+        expect(find.text('서버의 이름'), findsOneWidget);
+        expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+        expect(repository.updateCalls, 1);
+        expect(repository.fetchCalls, 3);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('remote 장소 검증 오류를 폼 필드에 표시하고 원격 상세 메시지는 숨긴다', (tester) async {
     final repository =
         _EditablePlaceRepository(
@@ -305,11 +476,15 @@ void main() {
   });
 }
 
-Widget _remotePlaceEditApp(PlaceRepository repository) {
+Widget _remotePlaceEditApp(
+  PlaceRepository repository, {
+  FakeImageSelectionGateway? gateway,
+}) {
   final router = GoRouter(
     initialLocation: '/places/place-1/edit',
     routes: [
       GoRoute(path: '/', builder: (context, state) => const Text('홈')),
+      GoRoute(path: '/plants/7', builder: (_, _) => const Text('알림 상세')),
       GoRoute(
         path: '/places/:placeId/edit',
         builder: (context, state) =>
@@ -324,6 +499,8 @@ Widget _remotePlaceEditApp(PlaceRepository repository) {
       authenticatedUserDataSession,
       useRemoteApiProvider.overrideWithValue(true),
       placeRepositoryProvider.overrideWithValue(repository),
+      if (gateway != null)
+        imageSelectionGatewayProvider.overrideWithValue(gateway),
     ],
     child: MaterialApp.router(routerConfig: router),
   );
@@ -347,16 +524,19 @@ class _PendingPlaceRepository extends Fake implements PlaceRepository {
 class _EditablePlaceRepository extends Fake implements PlaceRepository {
   _EditablePlaceRepository(this.summary);
 
-  final PlaceSummary summary;
+  PlaceSummary summary;
   Completer<PlaceSummary>? updateResponse;
   Object? updateError;
+  int fetchCalls = 0;
   int updateCalls = 0;
+  MultipartFile? latestImage;
   String? latestUpdateCode;
   String? latestUpdateName;
   String? latestUpdateAddress;
 
   @override
   Future<PlaceSummary> fetchPlace(String code) async {
+    fetchCalls++;
     return summary;
   }
 
@@ -369,6 +549,7 @@ class _EditablePlaceRepository extends Fake implements PlaceRepository {
     String? imageKey,
   }) async {
     updateCalls++;
+    latestImage = image;
     latestUpdateCode = code;
     latestUpdateName = name;
     latestUpdateAddress = address;

@@ -200,7 +200,10 @@ Uint8List _stripWebp(Uint8List bytes) {
     }
     offset = next;
   }
-  if (offset != end) throw const FormatException('Invalid WebP chunks');
+  // 헤더만 남으면 takeBytes()가 원본 RIFF 뷰를 그대로 반환할 수 있다.
+  if (offset != end || output.length == 12) {
+    throw const FormatException('Invalid WebP chunks');
+  }
   final result = output.takeBytes();
   ByteData.sublistView(result).setUint32(4, result.length - 8, Endian.little);
   if (extendedFlags != null) {

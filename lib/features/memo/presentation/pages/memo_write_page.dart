@@ -1,7 +1,9 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/app/router/submission_route.dart';
 import 'package:commonplant_frontend/core/assets/app_image_assets.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/config/image_upload_limits.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_radius.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
@@ -11,6 +13,7 @@ import 'package:commonplant_frontend/features/memo/presentation/providers/memo_l
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_write_controller.dart';
 import 'package:commonplant_frontend/features/memo/presentation/providers/memo_write_state.dart';
 import 'package:commonplant_frontend/features/memo/presentation/widgets/memo_content_field.dart';
+import 'package:commonplant_frontend/shared/forms/session_callbacks.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_dialog.dart';
 import 'package:commonplant_frontend/shared/widgets/common_form_bottom_bar.dart';
@@ -21,27 +24,45 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-class MemoWritePage extends ConsumerWidget {
+class MemoWritePage extends ConsumerStatefulWidget {
   const MemoWritePage({super.key, required this.plantId, this.memoId});
 
   final String plantId;
   final String? memoId;
-  MemoTarget get _target => (plantId: plantId, memoId: memoId);
 
-  Future<void> _submit(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<MemoWritePage> createState() => _MemoWritePageState();
+}
+
+class _MemoWritePageState extends ConsumerState<MemoWritePage> {
+  MemoTarget get _target => (plantId: widget.plantId, memoId: widget.memoId);
+
+  @override
+  void initState() {
+    super.initState();
+    // 제출한 페이지가 교체되어도 저장 이후 새로 열린 폼은 이전 완료와 분리한다.
+    final provider = memoWriteControllerProvider(_target);
+    final initial = ref.read(provider);
+    if (initial.submitStatus != MemoWriteSubmitStatus.success) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(initial, ref.read(provider))) {
+        ref.read(provider.notifier).reopenAfterSave();
+      }
+    });
+  }
+
+  Future<void> _submit() async {
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
     final provider = memoWriteControllerProvider(_target);
+    final submission = SubmissionRoute(ref);
     final didSubmit = await ref.read(provider.notifier).submit();
-    if (!context.mounted) return;
-
-    if (didSubmit) {
+    if (!didSubmit) return;
+    final returned = await submission.canPresent();
+    // 새 초안이 기존 성공 상태를 대체해도 저장을 마친 원래 폼은 닫는다.
+    if (returned &&
+        mounted &&
+        ref.read(provider).submitStatus != MemoWriteSubmitStatus.success) {
       _leave(context);
-      return;
-    }
-
-    final errorMessage = ref.read(provider).errorMessage;
-    if (errorMessage != null) {
-      showCommonSnackBar(context, errorMessage);
     }
   }
 
@@ -49,11 +70,11 @@ class MemoWritePage extends ConsumerWidget {
     if (context.canPop()) {
       context.pop();
     } else {
-      context.go(AppRoutePaths.memoListLocation(plantId));
+      context.go(AppRoutePaths.memoListLocation(widget.plantId));
     }
   }
 
-  Future<void> _requestExit(BuildContext context, WidgetRef ref) async {
+  Future<void> _requestExit() async {
     if (ModalRoute.isCurrentOf(context) == false) return;
     final state = ref.read(memoWriteControllerProvider(_target));
     if (state.isSubmitting || state.isPicking) return;
@@ -61,6 +82,7 @@ class MemoWritePage extends ConsumerWidget {
       _leave(context);
       return;
     }
+    final session = ref.read(userDataSessionProvider);
     FocusScope.of(context).unfocus();
     final discard = await showCommonDialog<bool>(
       context: context,
@@ -82,19 +104,42 @@ class MemoWritePage extends ConsumerWidget {
       ),
     );
     if (discard == true &&
-        context.mounted &&
+        mounted &&
+        identical(session, ref.read(userDataSessionProvider)) &&
         ModalRoute.isCurrentOf(context) == true) {
+      // 아래에 같은 대상의 완료된 폼이 남아 있어도 폐기한 글과 첨부를 지운다.
+      ref.invalidate(memoWriteControllerProvider(_target));
       _leave(context);
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final provider = memoWriteControllerProvider(_target);
+    final callbacks = SessionCallbacks(ref);
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
 
-    final title = memoId == null ? '메모 작성' : '메모 수정';
+    // 제출한 화면이 교체되어도 같은 초안을 보여 주는 현재 폼에서 결과를 처리한다.
+    final errorMessage = state.errorMessage;
+    if ((state.submitStatus == MemoWriteSubmitStatus.success ||
+            errorMessage != null) &&
+        ModalRoute.isCurrentOf(context) == true) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted &&
+            ModalRoute.isCurrentOf(context) == true &&
+            identical(state, ref.read(provider))) {
+          if (errorMessage == null) {
+            _leave(context);
+          } else {
+            controller.acknowledgeSubmitError();
+            showCommonSnackBar(context, errorMessage);
+          }
+        }
+      });
+    }
+
+    final title = widget.memoId == null ? '메모 작성' : '메모 수정';
     if (state.isLoading) {
       return CommonScaffold(
         title: title,
@@ -107,7 +152,10 @@ class MemoWritePage extends ConsumerWidget {
         child: Column(
           children: [
             const Text('수정할 메모를 불러올 수 없어요. 본인이 작성한 메모인지 확인해 주세요.'),
-            TextButton(onPressed: controller.retry, child: const Text('다시 시도')),
+            TextButton(
+              onPressed: callbacks.action(controller.retry),
+              child: const Text('다시 시도'),
+            ),
           ],
         ),
       );
@@ -117,7 +165,7 @@ class MemoWritePage extends ConsumerWidget {
       canPop:
           !state.isSubmitting && !state.isPicking && !state.hasUnsavedChanges,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _requestExit(context, ref);
+        if (!didPop && callbacks.isCurrent) _requestExit();
       },
       child: Scaffold(
         backgroundColor: AppColors.white,
@@ -125,7 +173,7 @@ class MemoWritePage extends ConsumerWidget {
           child: CommonButton(
             label: '완료',
             isLoading: state.isSubmitting,
-            onPressed: state.canSubmit ? () => _submit(context, ref) : null,
+            onPressed: state.canSubmit ? callbacks.action(_submit) : null,
           ),
         ),
         body: SafeArea(
@@ -137,7 +185,7 @@ class MemoWritePage extends ConsumerWidget {
                 CommonNavigationBar(
                   title: title,
                   showBackButton: !state.isSubmitting,
-                  onBackPressed: () => _requestExit(context, ref),
+                  onBackPressed: callbacks.action(_requestExit),
                   titleStyle: AppTextStyles.size18Medium.copyWith(
                     color: AppColors.textStrong,
                     fontWeight: FontWeight.w700,
@@ -158,14 +206,20 @@ class MemoWritePage extends ConsumerWidget {
                         _MemoPhotoSection(
                           state: state,
                           remote: remote,
-                          onAddPhoto: () async {
+                          onAddPhoto: callbacks.action(() async {
                             final error = await controller.selectPhoto();
-                            if (error != null && context.mounted) {
+                            if (error != null &&
+                                context.mounted &&
+                                callbacks.isCurrent) {
                               showCommonSnackBar(context, error);
                             }
-                          },
-                          onRemovePhoto: controller.removePhoto,
-                          onRestorePhoto: controller.restorePhoto,
+                          }),
+                          onRemovePhoto: callbacks.action(
+                            controller.removePhoto,
+                          ),
+                          onRestorePhoto: callbacks.action(
+                            controller.restorePhoto,
+                          ),
                         ),
                         const SizedBox(height: AppSpacing.x32),
                         if (state.content.trim().length >
@@ -175,7 +229,7 @@ class MemoWritePage extends ConsumerWidget {
                           content: state.content,
                           enabled: !state.isSubmitting,
                           maxLength: memoWriteMaxContentLength,
-                          onChanged: controller.updateContent,
+                          onChanged: callbacks.change(controller.updateContent),
                         ),
                       ],
                     ),

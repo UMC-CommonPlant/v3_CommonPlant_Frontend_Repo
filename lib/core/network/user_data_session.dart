@@ -41,3 +41,9 @@ UserDataSession requireUserDataSession(Ref ref) {
 bool isCurrentUserDataSession(Ref ref, UserDataSession session) {
   return ref.mounted && identical(ref.read(userDataSessionProvider), session);
 }
+
+extension UserDataSessionWidgetRef on WidgetRef {
+  /// 계정 변경과 다음 프레임 사이에도 이전 화면의 콜백이 호출될 수 있다.
+  bool isCurrentSession(UserDataSession expected) =>
+      context.mounted && identical(read(userDataSessionProvider), expected);
+}

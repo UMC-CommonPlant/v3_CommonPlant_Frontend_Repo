@@ -31,7 +31,12 @@ final placeFriendSearchProvider = Provider.autoDispose<PlaceFriendSearchState>((
   }
 
   final result = ref
-      .watch(userSearchProvider(query))
+      .watch(
+        userSearchProvider((
+          keyword: query,
+          session: ref.watch(userDataSessionProvider),
+        )),
+      )
       .unwrapPrevious()
       .whenData(
         (users) => List<PlaceFriendProfile>.unmodifiable(
@@ -156,6 +161,11 @@ class PlaceFriendSelectionController
       return;
     }
 
-    ref.invalidate(userSearchProvider(state.query));
+    ref.invalidate(
+      userSearchProvider((
+        keyword: state.query,
+        session: ref.read(userDataSessionProvider),
+      )),
+    );
   }
 }

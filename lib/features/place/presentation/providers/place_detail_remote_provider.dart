@@ -12,10 +12,9 @@ final placeDetailProvider = FutureProvider.family<PlaceDetail, String>((
   return ref.watch(placeRepositoryProvider).fetchPlaceDetail(code);
 }, retry: (retryCount, error) => null);
 
-final placeSummaryProvider = FutureProvider.family<PlaceSummary, String>((
-  ref,
-  code,
-) {
-  requireUserDataSession(ref);
-  return ref.watch(placeRepositoryProvider).fetchPlace(code);
-}, retry: (retryCount, error) => null);
+// 편집을 다시 열면 공동 관리자가 변경한 대표 사진을 다시 확인한다.
+final placeSummaryProvider = FutureProvider.autoDispose
+    .family<PlaceSummary, String>((ref, code) {
+      requireUserDataSession(ref);
+      return ref.watch(placeRepositoryProvider).fetchPlace(code);
+    }, retry: (retryCount, error) => null);

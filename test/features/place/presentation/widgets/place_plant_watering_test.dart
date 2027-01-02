@@ -2,9 +2,9 @@ import 'package:commonplant_frontend/app/router/app_router.dart';
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/user_data_session.dart';
+import 'package:commonplant_frontend/core/time/local_day_provider.dart';
 import 'package:commonplant_frontend/features/place/domain/entities/place_detail.dart';
 import 'package:commonplant_frontend/features/place/presentation/mappers/place_detail_view_mapper.dart';
-import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_plant_list.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
@@ -347,7 +347,7 @@ Widget _list(DateTime Function() now, List<PlacePlant> plants) {
   return ProviderScope(
     overrides: [
       useRemoteApiProvider.overrideWithValue(false),
-      wateringNowProvider.overrideWithValue(now),
+      localNowProvider.overrideWithValue(now),
     ],
     child: MaterialApp(
       home: Scaffold(

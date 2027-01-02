@@ -35,6 +35,7 @@ class MemoDeleteController extends Notifier<FormSubmitState> {
     final session = ref.read(userDataSessionProvider);
     final remote = ref.read(useRemoteApiProvider);
     if (remote && !session.isActive) return;
+    final pending = remote ? requestRef.keepAlive() : null;
     state = const FormSubmitState.submitting();
     try {
       if (remote) {
@@ -53,6 +54,8 @@ class MemoDeleteController extends Notifier<FormSubmitState> {
         error,
         fallbackMessage: '메모를 삭제하지 못했어요.',
       );
+    } finally {
+      pending?.close();
     }
   }
 }

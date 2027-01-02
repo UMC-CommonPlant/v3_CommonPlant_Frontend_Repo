@@ -24,7 +24,17 @@ class CurrentUserController extends AsyncNotifier<UserProfile> {
     }
 
     requireUserDataSession(ref);
-    return ref.watch(userRepositoryProvider).fetchMe();
+    final requestRef = ref;
+    // 조회 중 수정이 완료되면 replace가 저장한 값이 이전 GET의 성공·실패보다 최신이다.
+    UserProfile? savedWhileLoading() =>
+        requestRef.mounted ? state.unwrapPrevious().asData?.value : null;
+    try {
+      final user = await ref.watch(userRepositoryProvider).fetchMe();
+      return savedWhileLoading() ?? user;
+    } catch (_) {
+      if (savedWhileLoading() case final updated?) return updated;
+      rethrow;
+    }
   }
 
   void replace(UserProfile user) {

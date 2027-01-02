@@ -1,8 +1,11 @@
 import 'package:commonplant_frontend/app/router/route_paths.dart';
+import 'package:commonplant_frontend/app/router/submission_route.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_form_controller.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_form_state.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_form_scaffold.dart';
 import 'package:commonplant_frontend/features/plant/presentation/widgets/plant_state_view.dart';
+import 'package:commonplant_frontend/shared/forms/session_callbacks.dart';
 import 'package:commonplant_frontend/shared/widgets/common_form_image_field.dart';
 import 'package:commonplant_frontend/shared/widgets/common_snack_bar.dart';
 import 'package:commonplant_frontend/shared/widgets/common_submission_guard.dart';
@@ -90,29 +93,38 @@ class PlantFormPage extends ConsumerWidget {
   ) {
     final controller = ref.read(plantFormControllerProvider(_args).notifier);
 
+    final callbacks = SessionCallbacks(ref);
+    final imageField = CommonFormImageField(
+      isCircular: false,
+      imageProvider: formState.selectedImage != null
+          ? MemoryImage(formState.selectedImage!.bytes)
+          : (formState.initialImageUrl?.trim().isNotEmpty ?? false)
+          ? NetworkImage(formState.initialImageUrl!)
+          : null,
+      isPicking: formState.isPickingImage,
+      onPick: formState.isSubmitting || formState.isPickingImage
+          ? null
+          : callbacks.action(() => _pickImage(context, ref)),
+      onReset:
+          formState.selectedImage != null &&
+              !formState.isSubmitting &&
+              !formState.isPickingImage
+          ? callbacks.action(controller.clearSelectedImage)
+          : null,
+    );
+    final onWateringDateTap = callbacks.action(
+      () => _selectLastWateredDate(
+        context,
+        ref,
+        formState.currentLastWateredDate,
+      ),
+    );
     if (!formState.isEdit) {
       return PlantCreateScaffold(
         name: formState.currentName,
         nameErrorMessage: formState.nameErrorMessage,
-        onNameChanged: controller.updateName,
-        imageField: CommonFormImageField(
-          isCircular: false,
-          imageProvider: formState.selectedImage != null
-              ? MemoryImage(formState.selectedImage!.bytes)
-              : (formState.initialImageUrl?.trim().isNotEmpty ?? false)
-              ? NetworkImage(formState.initialImageUrl!)
-              : null,
-          isPicking: formState.isPickingImage,
-          onPick: formState.isSubmitting || formState.isPickingImage
-              ? null
-              : () => _pickImage(context, ref),
-          onReset:
-              formState.selectedImage != null &&
-                  !formState.isSubmitting &&
-                  !formState.isPickingImage
-              ? controller.clearSelectedImage
-              : null,
-        ),
+        onNameChanged: callbacks.change(controller.updateName),
+        imageField: imageField,
         places: formState.places,
         selectedPlaceId: formState.selectedPlaceId,
         wateringCycle: formState.wateringCycleInput,
@@ -122,40 +134,23 @@ class PlantFormPage extends ConsumerWidget {
             ? '물주는 간격을 일 단위로 입력해 주세요 (필수)'
             : '물주기 주기 저장 기능을 준비 중이에요',
         wateringCycleErrorText: formState.wateringCycleErrorText,
-        onWateringCycleChanged: controller.updateWateringCycle,
+        onWateringCycleChanged: callbacks.change(
+          controller.updateWateringCycle,
+        ),
         lastWateredDate: formState.currentLastWateredDate,
         lastWateredDateErrorMessage: formState.lastWateredDateErrorMessage,
         isSubmitting: formState.isSubmitting,
-        onPlaceSelected: controller.selectPlace,
-        onWateringDateTap: () => _selectLastWateredDate(
-          context,
-          ref,
-          formState.currentLastWateredDate,
-        ),
-        onCancel: () => _cancelCreate(context, ref),
-        onSubmit: formState.canSubmit ? () => _submit(context, ref) : null,
+        onPlaceSelected: callbacks.change(controller.selectPlace),
+        onWateringDateTap: onWateringDateTap,
+        onCancel: callbacks.action(() => _cancelCreate(context, ref)),
+        onSubmit: formState.canSubmit
+            ? callbacks.action(() => _submit(context, ref))
+            : null,
       );
     }
 
     return PlantEditScaffold(
-      imageField: CommonFormImageField(
-        isCircular: false,
-        imageProvider: formState.selectedImage != null
-            ? MemoryImage(formState.selectedImage!.bytes)
-            : (formState.initialImageUrl?.trim().isNotEmpty ?? false)
-            ? NetworkImage(formState.initialImageUrl!)
-            : null,
-        isPicking: formState.isPickingImage,
-        onPick: formState.isSubmitting || formState.isPickingImage
-            ? null
-            : () => _pickImage(context, ref),
-        onReset:
-            formState.selectedImage != null &&
-                !formState.isSubmitting &&
-                !formState.isPickingImage
-            ? controller.clearSelectedImage
-            : null,
-      ),
+      imageField: imageField,
       name: formState.currentName,
       wateringCycle: formState.wateringCycleInput,
       wateringCycleEnabled:
@@ -164,19 +159,15 @@ class PlantFormPage extends ConsumerWidget {
           ? '물주는 간격을 일 단위로 입력해 주세요 (필수)'
           : '물주기 주기 저장 기능을 준비 중이에요',
       wateringCycleErrorText: formState.wateringCycleErrorText,
-      onWateringCycleChanged: controller.updateWateringCycle,
+      onWateringCycleChanged: callbacks.change(controller.updateWateringCycle),
       lastWateredDate: formState.currentLastWateredDate,
       nameErrorMessage: formState.nameErrorMessage,
       lastWateredDateErrorMessage: formState.lastWateredDateErrorMessage,
       canSubmit: formState.canSubmit,
       isSubmitting: formState.isSubmitting,
-      onChanged: controller.updateName,
-      onWateringDateTap: () => _selectLastWateredDate(
-        context,
-        ref,
-        formState.currentLastWateredDate,
-      ),
-      onSubmit: () => _submit(context, ref),
+      onChanged: callbacks.change(controller.updateName),
+      onWateringDateTap: onWateringDateTap,
+      onSubmit: callbacks.action(() => _submit(context, ref)),
     );
   }
 
@@ -185,6 +176,7 @@ class PlantFormPage extends ConsumerWidget {
     WidgetRef ref,
     String? currentDate,
   ) async {
+    final session = ref.read(userDataSessionProvider);
     final today = DateUtils.dateOnly(DateTime.now());
     final firstDate = DateTime(1900);
     final selectedDate = await showDatePicker(
@@ -198,7 +190,9 @@ class PlantFormPage extends ConsumerWidget {
       lastDate: today,
     );
 
-    if (selectedDate == null || !context.mounted) {
+    if (selectedDate == null ||
+        !context.mounted ||
+        !identical(session, ref.read(userDataSessionProvider))) {
       return;
     }
 
@@ -229,10 +223,17 @@ class PlantFormPage extends ConsumerWidget {
 
   Future<void> _submit(BuildContext context, WidgetRef ref) async {
     ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    final submission = SubmissionRoute(ref);
     final provider = plantFormControllerProvider(_args);
-    final result = await ref.read(provider.notifier).submit();
+    final controller = ref.read(provider.notifier);
+    final result = await controller.submit(
+      willClose: () => submission.willCloseForm,
+    );
 
-    if (!context.mounted) {
+    final canPresent = await submission.canPresent(
+      onReopen: result?.plantId == null ? null : controller.retryLoad,
+    );
+    if (!canPresent || !context.mounted) {
       return;
     }
 

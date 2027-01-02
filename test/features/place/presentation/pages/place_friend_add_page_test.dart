@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/features/friend/data/datasources/friend_remote_data_source.dart';
 import 'package:commonplant_frontend/features/friend/data/dtos/friend_requests.dart';
 import 'package:commonplant_frontend/features/friend/data/repositories/friend_repository.dart';
 import 'package:commonplant_frontend/features/place/presentation/pages/place_friend_add_page.dart';
+import 'package:commonplant_frontend/features/place/presentation/widgets/place_friend_candidate_list.dart';
 import 'package:commonplant_frontend/features/user/data/datasources/user_remote_data_source.dart';
 import 'package:commonplant_frontend/features/user/data/repositories/user_repository.dart';
 import 'package:commonplant_frontend/features/user/domain/entities/user_profile.dart';
@@ -184,6 +187,89 @@ void main() {
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
   });
 
+  testWidgets('계정이 바뀌면 친구 검색 입력과 선택을 지우고 새 검색어만 조회한다', (tester) async {
+    final repository = _KeywordUserRepository();
+    await tester.pumpWidget(_friendAddRemoteApp(repository));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PlaceFriendAddPage)),
+      listen: false,
+    );
+    final field = find.byType(TextField);
+    await tester.enterText(field, '민지');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('민지의 정원'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    expect(repository.queries, ['민지']);
+
+    container.read(userDataSessionProvider.notifier).start();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    expect(find.text('민지의 정원'), findsNothing);
+    expect(find.byIcon(Icons.check_circle), findsNothing);
+
+    await tester.enterText(field, '지수');
+    await tester.pumpAndSettle();
+    expect(repository.queries, ['민지', '지수']);
+    expect(find.text('지수의 정원'), findsOneWidget);
+    expect(find.text('민지의 정원'), findsNothing);
+  });
+
+  for (final action in ['완료', '후보 선택', '검색']) {
+    testWidgets('계정 교체 직후 이전 친구 추가 화면의 $action 콜백을 무시한다', (tester) async {
+      final users = _KeywordUserRepository();
+      final invitations = _RecordingFriendRepository();
+      final harness = _friendAddRemoteRouterApp(
+        userRepository: users,
+        friendRepository: invitations,
+        placeCode: 'old-place',
+      );
+      addTearDown(harness.router.dispose);
+      await tester.pumpWidget(harness.app);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PlaceFriendAddPage)),
+        listen: false,
+      );
+      final field = find.byType(TextField);
+      await tester.enterText(field, '민지');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('민지의 정원'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field, '서윤');
+      await tester.pumpAndSettle();
+      expect(find.text('민지의 정원'), findsOneWidget);
+      expect(find.text('서윤의 정원'), findsOneWidget);
+      final complete = tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, '완료'))
+          .onPressed!;
+      final candidates = tester.widget<PlaceFriendCandidateList>(
+        find.byType(PlaceFriendCandidateList),
+      );
+      final search = tester.widget<TextField>(field).onChanged!;
+
+      // 계정 교체 직후 아직 이전 프레임의 버튼과 입력 콜백이 남아 있다.
+      container.read(userDataSessionProvider.notifier).start();
+      switch (action) {
+        case '완료':
+          complete();
+        case '후보 선택':
+          candidates.onToggle!(candidates.friends.single);
+        case '검색':
+          search('서윤이');
+      }
+      await tester.pumpAndSettle();
+
+      expect(invitations.sendCalls, 0);
+      expect(users.queries, ['민지', '서윤']);
+      expect(find.byType(PlaceFriendAddPage), findsOneWidget);
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      expect(find.text('민지의 정원'), findsNothing);
+      expect(find.text('서윤의 정원'), findsNothing);
+      expect(find.byType(PlaceFriendCandidateList), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+  }
+
   for (final failFirst in [false, true]) {
     testWidgets(
       failFirst
@@ -295,6 +381,65 @@ void main() {
     expect(requests, 1);
     expect(find.text('홈 완료'), findsOneWidget);
   });
+
+  for (final failFirst in [false, true]) {
+    testWidgets(
+      failFirst
+          ? '초대 실패 안내를 알림으로 연 상세에 띄우지 않고 복귀 후 같은 친구에게 재시도할 수 있다'
+          : '초대 성공 시 알림으로 연 상세를 유지하고 복귀하면 중복 전송 없이 홈으로 이동한다',
+      (tester) async {
+        final pending = Completer<void>();
+        final repository = _RecordingFriendRepository()
+          ..firstSend = pending.future
+          ..failFirst = failFirst;
+        final harness = _friendAddRemoteRouterApp(
+          userRepository: _StaticUserRepository(const [
+            UserProfile(id: 'user-1', name: '커먼맘'),
+          ]),
+          friendRepository: repository,
+          placeCode: 'place-code',
+        );
+        addTearDown(harness.router.dispose);
+        await tester.pumpWidget(harness.app);
+        await tester.enterText(find.byType(TextField), '커먼');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('커먼맘'));
+        await tester.pumpAndSettle();
+        final button = find.widgetWithText(FilledButton, '완료');
+        await tester.tap(button);
+        await tester.pump();
+        expect(repository.sendCalls, 1);
+        expect(repository.latestRequest?.receiverNanoIds, ['user-1']);
+
+        unawaited(
+          harness.router.push<void>(AppRoutePaths.plantDetailLocation('7')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('식물 상세'), findsOneWidget);
+        pending.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('식물 상세'), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+        expect(repository.sendCalls, 1);
+        if (failFirst) {
+          expect(
+            find.byKey(const ValueKey('selected-friend-user-1')),
+            findsOneWidget,
+          );
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+          expect(repository.sendCalls, 2);
+          expect(repository.latestRequest?.receiverNanoIds, ['user-1']);
+          expect(repository.latestRequest?.placeCode, 'place-code');
+        }
+        expect(find.text('홈 완료'), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+      },
+    );
+  }
 }
 
 Widget _friendAddApp() {
@@ -328,6 +473,10 @@ Widget _friendAddRemoteApp(UserRepository repository) {
         path: '/friends',
         builder: (context, state) => PlaceFriendAddPage(placeCode: placeCode),
       ),
+      GoRoute(
+        path: AppRoutePaths.plantDetail,
+        builder: (context, state) => const Scaffold(body: Text('식물 상세')),
+      ),
     ],
   );
 
@@ -343,6 +492,16 @@ Widget _friendAddRemoteApp(UserRepository repository) {
       child: MaterialApp.router(routerConfig: router),
     ),
   );
+}
+
+class _KeywordUserRepository extends Fake implements UserRepository {
+  final queries = <String>[];
+
+  @override
+  Future<List<UserProfile>> searchUsers(String keyword) async {
+    queries.add(keyword);
+    return [UserProfile(id: 'user-$keyword', name: '$keyword의 정원')];
+  }
 }
 
 class _PendingUserRepository extends UserRepository {
@@ -388,6 +547,7 @@ class _RetryUserRepository extends UserRepository {
 class _RecordingFriendRepository extends FriendRepository {
   _RecordingFriendRepository() : super(FriendRemoteDataSource(Dio()));
 
+  Future<void>? firstSend;
   bool failFirst = false;
   int sendCalls = 0;
   SendFriendRequest? latestRequest;
@@ -396,6 +556,7 @@ class _RecordingFriendRepository extends FriendRepository {
   Future<void> sendRequest(SendFriendRequest request) async {
     latestRequest = request;
     sendCalls++;
+    if (sendCalls == 1 && firstSend != null) await firstSend;
     if (failFirst && sendCalls == 1) throw StateError('친구 요청 실패');
   }
 }

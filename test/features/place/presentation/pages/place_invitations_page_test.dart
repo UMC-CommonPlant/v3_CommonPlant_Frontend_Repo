@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:commonplant_frontend/core/assets/app_image_assets.dart';
 import 'package:commonplant_frontend/core/config/app_environment.dart';
 import 'package:commonplant_frontend/core/network/api_exception.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/features/friend/data/datasources/friend_remote_data_source.dart';
 import 'package:commonplant_frontend/features/friend/data/dtos/friend_requests.dart';
@@ -10,6 +11,7 @@ import 'package:commonplant_frontend/features/friend/data/repositories/friend_re
 import 'package:commonplant_frontend/features/place/presentation/models/place_invitation.dart';
 import 'package:commonplant_frontend/features/place/presentation/pages/place_invitations_page.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_invitation_controller.dart';
+import 'package:commonplant_frontend/features/place/presentation/widgets/place_invitation_list_item.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -245,6 +247,49 @@ void main() {
     });
   }
 
+  for (final accept in [true, false]) {
+    final action = accept ? '확인' : '삭제';
+    testWidgets('계정 교체 직후 이전 초대의 $action 콜백을 무시하고 새 요청만 처리한다', (tester) async {
+      final source = _InvitationDataSource();
+      await _pumpPage(
+        tester,
+        scopeBuilder: (child) => ProviderScope(
+          overrides: [
+            authenticatedUserDataSession,
+            useRemoteApiProvider.overrideWithValue(true),
+            friendRemoteDataSourceProvider.overrideWithValue(source),
+          ],
+          child: child,
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(PlaceInvitationsPage)),
+        listen: false,
+      );
+      final item = find.byType(PlaceInvitationListItem);
+      final old = tester.widget<PlaceInvitationListItem>(item);
+      expect(old.invitation.friendId, 41);
+      final callback = accept ? old.onAccept : old.onDelete;
+
+      source.friendId = 42;
+      container.read(userDataSessionProvider.notifier).start();
+      callback();
+      await tester.pumpAndSettle();
+      expect(source.acceptedFriendId, isNull);
+      expect(source.deletedFriendId, isNull);
+      expect(
+        tester.widget<PlaceInvitationListItem>(item).invitation.friendId,
+        42,
+      );
+
+      await tester.tap(find.bySemanticsLabel('거실 정원 $action'));
+      await tester.pumpAndSettle();
+      expect(source.acceptedFriendId, accept ? 42 : null);
+      expect(source.deletedFriendId, accept ? null : 42);
+      expect(find.text('받은 장소 요청이 없어요'), findsOneWidget);
+    });
+  }
+
   testWidgets('원격 요청을 수락하는 동안 중복 action을 막고 성공 후 제거한다', (
     WidgetTester tester,
   ) async {
@@ -371,6 +416,7 @@ class _InvitationDataSource extends FriendRemoteDataSource {
   final bool waitForDecision;
   final bool shouldFailDecision;
   final Completer<void> _decisionCompleter = Completer<void>();
+  int friendId = 41;
   int? acceptedFriendId;
   int? deletedFriendId;
   bool _resolved = false;
@@ -383,7 +429,7 @@ class _InvitationDataSource extends FriendRemoteDataSource {
             ? <Object?>[]
             : <Object?>[
                 {
-                  'friendId': 41,
+                  'friendId': friendId,
                   'senderName': '커먼맘',
                   'senderImgUrl': senderImageUrl,
                   'placeCode': 'place-code',

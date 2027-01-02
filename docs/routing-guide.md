@@ -9,6 +9,7 @@
 | `lib/app/common_plant_app.dart` | `MaterialApp.router` 구성 |
 | `lib/app/router/app_router.dart` | 앱 전역 `GoRouter` Provider 정의 |
 | `lib/app/router/app_routes.dart` | Figma 기준 route tree와 route metadata 정의 |
+| `lib/app/router/submission_route.dart` | 저장·삭제 후 이동과 안내를 요청한 페이지에서만 처리 |
 | `lib/app/router/main_tab_shell.dart` | 정원·마이 공통 하단 탭과 탭 선택 동작 |
 | `lib/app/router/route_paths.dart` | route name, path, location helper 상수 |
 | `lib/app/router/route_placeholder_page.dart` | 새 route 추가 시 임시 진입 화면으로 사용할 fallback |
@@ -220,7 +221,7 @@ refresh token이 생략/null이면 기존 refresh를 유지합니다. 자동 401
 서버 TTL 문서·설정이 충돌하므로 라우터에서 만료·회전 시점을 추정하지 않습니다.
 계약과 검증 경계는 [TOKEN-01](backend-api-open-questions.md#token-01-refresh-token-재발급-api)을 따릅니다.
 
-#249부터 로그아웃·탈퇴 성공 시 저장소 삭제 완료를 기다리기 전에 인증 상태와 사용자 데이터 세션을 닫습니다. 기존 redirect 규칙은 그대로 사용하며, 느린 token 삭제 완료나 이전 계정의 요청 결과가 새 인증 상태를 변경하지 않도록 Controller에서 검사합니다. 데이터 수명은 [상태관리의 세션 격리 기준](state-management-guide.md#사용자-데이터-세션-격리)을 따릅니다.
+로그아웃·탈퇴 성공 시 사용자 데이터 세션을 먼저 닫고 저장소와 소셜 세션을 정리하는 동안 인증 확인 상태를 유지합니다. 정리 후 로그인으로 이동합니다. 기존 redirect 규칙은 그대로 사용하며, 느린 token 삭제 완료나 이전 계정의 요청 결과가 새 인증 상태를 변경하지 않도록 Controller에서 검사합니다. 데이터 수명은 [상태관리의 세션 격리 기준](state-management-guide.md#사용자-데이터-세션-격리)을 따릅니다.
 
 ## 메인 하단 탭 기준
 
@@ -260,6 +261,14 @@ flowchart LR
 | 저장 완료 후 이전 화면 갱신이 필요함 | `context.pop(result)` 또는 상태 Provider invalidate |
 | API 로그인 완료 | 인증 세션 변경으로 router redirect, 보존 target 또는 Home |
 | API 비사용 로그인 흐름 | 화면에서 `context.go(...)` |
+
+### 제출 후 화면 전환
+
+`SubmissionRoute`는 요청 시점의 세션, 페이지 키와 URI를 확인합니다. 다른 화면이 덮으면 데이터는 갱신하고 이동과 안내는 해당 페이지가 다시 보일 때까지 미룹니다. 페이지가 제거되거나 세션이 바뀌면 이동과 안내를 버립니다. 같은 URI를 다시 열어도 별개 페이지일 수 있습니다.
+
+장소 등록 중 다시 연 주소 검색은 완료 시 함께 정리합니다. 식물 삭제가 끝나면 원래 상세가 돌아올 때까지 같은 식물의 캐시와 편집 동작을 숨깁니다. 다른 식물의 메모 작성 화면 위에서 삭제했다면 삭제된 식물의 연속된 화면만 닫습니다. 원래 상세 위에 열린 다른 식물이나 메모 초안을 홈 이동으로 닫지 않습니다.
+
+장소·식물 편집에서는 저장 후 같은 경로를 처음 다시 열 때 원본을 갱신합니다. 작성 중인 두 번째 폼이 있다면 추가로 연 폼이 그 초안을 초기화하지 않습니다. 메모는 새 폼이 열릴 때 이미 완료된 저장만 초기화합니다. 저장 중이거나 실패한 글과 첨부는 유지하고 현재 보이는 같은 대상의 폼에서만 실패를 한 번 알립니다.
 
 ### 주소 선택 반환 계약
 

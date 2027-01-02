@@ -68,6 +68,8 @@ void refreshPlaceOnResume(WidgetRef ref, String placeId) {
       ref.read(placeExitControllerProvider).isSubmitting) {
     return;
   }
+  // 상세 요청 중에도 다음 편집에서는 대표 사진을 다시 확인한다.
+  ref.invalidate(placeSummaryProvider(placeId));
   final detail = placeDetailProvider(placeId);
   final current = ref.read(detail);
   if (current.isLoading) return;

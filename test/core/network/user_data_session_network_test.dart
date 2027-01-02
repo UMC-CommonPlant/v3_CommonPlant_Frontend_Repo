@@ -12,6 +12,68 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  for (final fails in [false, true]) {
+    test('동시 요청은 진행 중인 읽기만 공유하고 다음 요청은 토큰을 다시 읽는다 (실패 $fails)', () async {
+      final store = _TokenStore()..delayRead = true;
+      final container = _container(store);
+      container.read(userDataSessionProvider.notifier).start();
+      final adapter = _RecordingAdapter();
+      final dio = container.read(dioProvider)..httpClientAdapter = adapter;
+      final requests = [
+        for (final path in ['/users', '/places', '/plants', '/friends'])
+          dio.get<Object?>(path),
+      ];
+      final finished = Future.wait([
+        for (final request in requests)
+          expectLater(
+            request,
+            fails ? throwsA(isA<DioException>()) : completes,
+          ),
+      ]);
+      await store.readStarted.future;
+      await Future<void>.delayed(Duration.zero);
+      expect(adapter.requests, isEmpty);
+      if (fails) {
+        store.delayedToken.completeError(StateError('읽기 실패'));
+      } else {
+        store.delayedToken.complete('token-A');
+      }
+      await finished;
+      expect(store.readCalls, 1);
+      expect(adapter.requests.length, fails ? 0 : 4);
+      for (final request in adapter.requests) {
+        expect(request.headers['Authorization'], 'Bearer token-A');
+      }
+
+      store
+        ..accessToken = 'new-token'
+        ..delayRead = false;
+      await dio.get<Object?>('/users');
+      expect(store.readCalls, 2);
+      expect(
+        adapter.requests.last.headers['Authorization'],
+        'Bearer new-token',
+      );
+    });
+  }
+
+  test('세션 종료 후 늦게 실패한 토큰 읽기는 취소로 처리한다', () async {
+    final store = _TokenStore()..delayRead = true;
+    final container = _container(store);
+    final sessions = container.read(userDataSessionProvider.notifier)..start();
+    final adapter = _RecordingAdapter();
+    final dio = container.read(dioProvider)..httpClientAdapter = adapter;
+    final cancelled = expectLater(
+      dio.get<Object?>('/users'),
+      throwsA(_cancelled),
+    );
+    await store.readStarted.future;
+    sessions.end();
+    store.delayedToken.completeError(StateError('이전 읽기 실패'));
+    await cancelled;
+    expect(adapter.requests, isEmpty);
+  });
+
   test('활성 세션의 갱신 요청은 기존 Authorization과 token 읽기를 제외한다', () async {
     final store = _TokenStore()..readError = StateError('token read forbidden');
     final container = _container(store);

@@ -68,6 +68,38 @@ void main() {
       );
     });
 
+    test('서로 다른 삭제 상세는 각 화면이 닫힐 때까지 독립적으로 숨긴다', () async {
+      final container = ProviderContainer.test(
+        overrides: [
+          authenticatedUserDataSession,
+          useRemoteApiProvider.overrideWithValue(true),
+          plantRepositoryProvider.overrideWithValue(
+            _RecordingPlantRepository(),
+          ),
+        ],
+      );
+      final controller = container.read(plantDeleteControllerProvider.notifier);
+      final first = Completer<void>();
+      final second = Completer<void>();
+      for (final (id, closed) in [('1', first), ('2', second)]) {
+        expect(
+          await controller.delete(
+            plantId: id,
+            placeCode: 'room',
+            detailClosed: closed.future,
+          ),
+          isTrue,
+        );
+      }
+      expect(container.read(closingDeletedPlantIdsProvider), {'1', '2'});
+      second.complete();
+      await container.pump();
+      expect(container.read(closingDeletedPlantIdsProvider), {'1'});
+      first.complete();
+      await container.pump();
+      expect(container.read(closingDeletedPlantIdsProvider), isEmpty);
+    });
+
     test('홈으로 이동 중 계정이 바뀌면 새 계정의 상세 캐시를 유지한다', () async {
       final closed = Completer<void>();
       final detail = remotePlantDetailProvider('plant-1');
@@ -95,7 +127,9 @@ void main() {
             detailClosed: closed.future,
           );
       expect(deleted, isTrue);
+      expect(container.read(closingDeletedPlantIdsProvider), {'plant-1'});
       container.read(userDataSessionProvider.notifier).start();
+      expect(container.read(closingDeletedPlantIdsProvider), isEmpty);
       await container.read(detail.future);
       closed.complete();
       await container.pump();

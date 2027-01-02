@@ -3,22 +3,52 @@ import 'dart:io';
 import 'package:commonplant_frontend/app/common_plant_app.dart';
 import 'package:commonplant_frontend/core/assets/app_icon_assets.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
+import 'package:commonplant_frontend/core/time/local_day_provider.dart';
 import 'package:commonplant_frontend/features/home/presentation/home_screen.dart';
 import 'package:commonplant_frontend/features/onboarding/presentation/providers/onboarding_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_invitation_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/providers/place_list_provider.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_watering_controller.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_list_provider.dart';
 import 'package:commonplant_frontend/shared/widgets/common_svg_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'helpers/app_lifecycle.dart';
 import 'helpers/golden_test_helper.dart';
 import 'helpers/test_app.dart';
 
 void main() {
   // 요청 버튼의 기본 크기는 실제 앱의 Pretendard 글자 폭을 기준으로 검증한다.
   setUpAll(loadGoldenTestFonts);
+
+  testWidgets('백그라운드에서 현지 날짜가 바뀌면 자정 타이머가 울리기 전에도 물주기 기준을 갱신한다', (
+    tester,
+  ) async {
+    var now = DateTime(2026, 12, 31, 21);
+    await tester.pumpWidget(_buildCompletedOnboardingApp(clock: () => now));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(CommonPlantApp)),
+      listen: false,
+    );
+    final day = container.listen(wateringTodayProvider, (_, _) {});
+    expect(day.read(), '2026-12-31');
+
+    // 시간대 변경을 흉내 내고 실제 기기 시계와 타이머 경과 시간은 그대로 둔다.
+    now = DateTime(2027, 1, 1, 4);
+    await resumeFromBackground(tester);
+    expect(day.read(), '2027-01-01');
+    now = DateTime(2026, 12, 31, 23, 59, 59);
+    await resumeFromBackground(tester);
+    expect(day.read(), '2026-12-31');
+    now = DateTime(2027);
+    await tester.pump(const Duration(seconds: 1));
+    expect(day.read(), '2027-01-01');
+    day.close();
+    await tester.pump(Duration.zero);
+  });
 
   testWidgets('앱이 초기 홈 화면을 표시한다', (WidgetTester tester) async {
     await tester.pumpWidget(_buildCompletedOnboardingApp());
@@ -133,9 +163,10 @@ void main() {
   });
 }
 
-Widget _buildCompletedOnboardingApp() {
+Widget _buildCompletedOnboardingApp({DateTime Function()? clock}) {
   return ProviderScope(
     overrides: [
+      if (clock != null) localNowProvider.overrideWithValue(clock),
       onboardingLocalStoreProvider.overrideWithValue(
         TestOnboardingLocalStore(completed: true),
       ),

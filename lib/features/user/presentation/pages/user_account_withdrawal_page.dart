@@ -3,10 +3,12 @@ import 'dart:math' as math;
 import 'package:commonplant_frontend/app/router/route_paths.dart';
 import 'package:commonplant_frontend/core/assets/app_icon_assets.dart';
 import 'package:commonplant_frontend/core/assets/app_image_assets.dart';
+import 'package:commonplant_frontend/core/network/user_data_session.dart';
 import 'package:commonplant_frontend/core/theme/app_colors.dart';
 import 'package:commonplant_frontend/core/theme/app_sizes.dart';
 import 'package:commonplant_frontend/core/theme/app_spacing.dart';
 import 'package:commonplant_frontend/core/theme/app_text_styles.dart';
+import 'package:commonplant_frontend/features/login/presentation/providers/auth_session_controller.dart';
 import 'package:commonplant_frontend/features/user/presentation/providers/user_account_controller.dart';
 import 'package:commonplant_frontend/shared/widgets/common_button.dart';
 import 'package:commonplant_frontend/shared/widgets/common_scaffold.dart';
@@ -27,11 +29,13 @@ class UserAccountWithdrawalPage extends ConsumerStatefulWidget {
 
 class _UserAccountWithdrawalPageState
     extends ConsumerState<UserAccountWithdrawalPage> {
-  bool _acknowledged = false;
-  bool _hasSubmitted = false;
+  UserDataSession? _acknowledgedFor;
+  UserDataSession? _submittedFor;
 
   @override
   Widget build(BuildContext context) {
+    final session = ref.watch(userDataSessionProvider);
+    final acknowledged = identical(_acknowledgedFor, session);
     final submission = ref.watch(userAccountControllerProvider);
     final isSubmitting = submission.isSubmitting;
 
@@ -91,15 +95,13 @@ class _UserAccountWithdrawalPageState
                             child: ColoredBox(
                               color: AppColors.surfaceBase,
                               child: _WithdrawalActions(
-                                acknowledged: _acknowledged,
+                                acknowledged: acknowledged,
                                 isSubmitting: isSubmitting,
-                                errorMessage: _hasSubmitted
+                                errorMessage: identical(_submittedFor, session)
                                     ? submission.errorMessage
                                     : null,
-                                onToggle: () => setState(
-                                  () => _acknowledged = !_acknowledged,
-                                ),
-                                onDelete: _deleteAccount,
+                                onToggle: () => _toggleAcknowledgement(session),
+                                onDelete: () => _deleteAccount(session),
                               ),
                             ),
                           ),
@@ -116,13 +118,37 @@ class _UserAccountWithdrawalPageState
     );
   }
 
-  Future<void> _deleteAccount() async {
-    final isRetry = _hasSubmitted;
-    setState(() => _hasSubmitted = true);
+  void _toggleAcknowledgement(UserDataSession session) {
+    if (!mounted || !identical(ref.read(userDataSessionProvider), session)) {
+      return;
+    }
+    setState(() {
+      _acknowledgedFor = identical(_acknowledgedFor, session) ? null : session;
+    });
+  }
+
+  Future<void> _deleteAccount(UserDataSession session) async {
+    if (!mounted ||
+        !identical(ref.read(userDataSessionProvider), session) ||
+        !identical(_acknowledgedFor, session)) {
+      return;
+    }
+    final isRetry = identical(_submittedFor, session);
+    final page = ModalRoute.of(context);
+    // 알림 push 직후 첫 프레임에는 ModalRoute가 아직 탈퇴 화면을 가리킨다.
+    final router = GoRouter.maybeOf(context);
+    final pageKey = router == null ? null : GoRouterState.of(context).pageKey;
+    bool isPageCurrent() =>
+        mounted && page?.isCurrent != false && router?.state.pageKey == pageKey;
+    if (!isPageCurrent()) return;
+    setState(() => _submittedFor = session);
     final succeeded = await ref
         .read(userAccountControllerProvider.notifier)
-        .deleteAccount(isRetry: isRetry);
-    if (succeeded && mounted) context.go(AppRoutePaths.login);
+        .deleteAccount(isRetry: isRetry, isPageCurrent: isPageCurrent);
+    if (!succeeded || !mounted) return;
+    // 탈퇴 성공 시에도 세션이 바뀐다. 그사이 시작된 다른 로그인은 유지한다.
+    final auth = ref.read(authSessionControllerProvider).asData?.value;
+    if (auth?.isUnauthenticated == true) context.go(AppRoutePaths.login);
   }
 }
 
