@@ -4,6 +4,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('라벨 전환 중에도 최종 문구만 읽고 기본 버튼의 스타일과 동작을 유지한다', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CommonButton(
+            label: '요청 2건',
+            foregroundColor: Colors.white,
+            labelBuilder: (style) => Text('전환 중', style: style),
+            onPressed: () => taps++,
+          ),
+        ),
+      ),
+    );
+    expect(tester.widget<Text>(find.text('전환 중')).style?.color, Colors.white);
+    expect(find.bySemanticsLabel('전환 중'), findsNothing);
+    expect(find.bySemanticsLabel('요청 2건'), findsOneWidget);
+    await tester.tap(find.text('전환 중'));
+    expect(taps, 1);
+  });
+
   for (final variant in CommonButtonVariant.values) {
     testWidgets('비활성 $variant 버튼은 배경 선을 불투명하게 가리고 탭을 막는다', (tester) async {
       await tester.pumpWidget(

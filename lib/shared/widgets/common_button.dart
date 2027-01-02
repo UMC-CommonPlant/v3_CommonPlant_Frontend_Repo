@@ -13,6 +13,7 @@ class CommonButton extends StatelessWidget {
   const CommonButton({
     super.key,
     required this.label,
+    this.labelBuilder,
     required this.onPressed,
     this.variant = CommonButtonVariant.primary,
     this.size = CommonButtonSize.large,
@@ -30,6 +31,7 @@ class CommonButton extends StatelessWidget {
   const CommonButton.secondary({
     super.key,
     required this.label,
+    this.labelBuilder,
     required this.onPressed,
     this.size = CommonButtonSize.large,
     this.fullWidth = false,
@@ -46,6 +48,7 @@ class CommonButton extends StatelessWidget {
   const CommonButton.neutral({
     super.key,
     required this.label,
+    this.labelBuilder,
     required this.onPressed,
     this.size = CommonButtonSize.large,
     this.fullWidth = false,
@@ -62,6 +65,7 @@ class CommonButton extends StatelessWidget {
   const CommonButton.dark({
     super.key,
     required this.label,
+    this.labelBuilder,
     required this.onPressed,
     this.size = CommonButtonSize.large,
     this.fullWidth = false,
@@ -78,6 +82,7 @@ class CommonButton extends StatelessWidget {
   const CommonButton.text({
     super.key,
     required this.label,
+    this.labelBuilder,
     required this.onPressed,
     this.size = CommonButtonSize.large,
     this.fullWidth = false,
@@ -92,6 +97,7 @@ class CommonButton extends StatelessWidget {
   }) : variant = CommonButtonVariant.text;
 
   final String label;
+  final Widget Function(TextStyle style)? labelBuilder;
   final VoidCallback? onPressed;
   final CommonButtonVariant variant;
   final CommonButtonSize size;
@@ -129,12 +135,18 @@ class CommonButton extends StatelessWidget {
           const SizedBox(width: AppSpacing.x8),
         ],
         Flexible(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: textStyle,
-          ),
+          child: labelBuilder == null
+              ? Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textStyle,
+                )
+              : Semantics(
+                  label: label,
+                  excludeSemantics: true,
+                  child: labelBuilder!(textStyle),
+                ),
         ),
         if (trailing != null) ...[
           const SizedBox(width: AppSpacing.x8),

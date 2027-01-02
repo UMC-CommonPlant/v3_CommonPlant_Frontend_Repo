@@ -115,6 +115,46 @@ void main() {
     expect(container.read(placeInvitationRequestCountProvider).value, 0);
   });
 
+  for (final accept in [true, false]) {
+    final action = accept ? '수락' : '삭제';
+    testWidgets('마지막 요청 $action 실패 후 재시도하면 홈의 건수를 한 번만 갱신한다', (tester) async {
+      final source = _FakeFriendRemoteDataSource(shouldFailDecision: true);
+      final container = _remoteContainer(source);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: Scaffold(body: HomeBody())),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('요청 1건'), findsOneWidget);
+      final controller = container.read(
+        placeInvitationControllerProvider.notifier,
+      );
+      final decide = accept ? controller.accept : controller.delete;
+      await decide('41', friendId: 41);
+      await tester.pumpAndSettle();
+      expect(
+        container.read(placeInvitationControllerProvider).actionErrorMessage,
+        isNotNull,
+      );
+      expect(find.text('요청 1건'), findsOneWidget);
+      expect(source.invitationReads, 1);
+      source.shouldFailDecision = false;
+      await decide('41', friendId: 41);
+      await tester.pumpAndSettle();
+      expect(source.invitationReads, 2);
+      expect(
+        container.read(placeInvitationRequestCountProvider).requireValue,
+        0,
+      );
+      expect(find.text('요청 1건'), findsNothing);
+      expect(find.text('요청 0건'), findsNothing);
+      expect(find.bySemanticsLabel('장소 요청 불러오는 중'), findsNothing);
+    });
+  }
+
   for (final switched in [false, true]) {
     final outcome = switched ? '새 계정의 목록을 유지한다' : '공유 장소와 식물을 갱신한다';
     test('초대 수락 도중 화면이 교체돼도 성공하면 $outcome', () async {
@@ -516,7 +556,7 @@ class _FakeFriendRemoteDataSource extends FriendRemoteDataSource {
     this.senderImageUrl = 'https://example.com/profile.png',
   }) : super(Dio());
 
-  final bool shouldFailDecision;
+  bool shouldFailDecision;
   final bool timeoutAfterAcceptance;
   final bool rejectAcceptance;
   final String? senderImageUrl;
