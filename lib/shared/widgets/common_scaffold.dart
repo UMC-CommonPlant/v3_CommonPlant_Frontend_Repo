@@ -17,6 +17,7 @@ class CommonScaffold extends StatelessWidget {
     this.trailingWidth,
     this.floatingActionButton,
     this.bodyPadding,
+    this.bodyKey,
     this.navigationTitleStyle,
     this.navigationTitle,
     this.showNavigationBar = true,
@@ -32,6 +33,7 @@ class CommonScaffold extends StatelessWidget {
   final double? trailingWidth;
   final Widget? floatingActionButton;
   final EdgeInsetsGeometry? bodyPadding;
+  final Key? bodyKey;
   final TextStyle? navigationTitleStyle;
   final Widget? navigationTitle;
   final bool showNavigationBar;
@@ -64,6 +66,7 @@ class CommonScaffold extends StatelessWidget {
                 ),
               Expanded(
                 child: SingleChildScrollView(
+                  key: bodyKey,
                   padding:
                       bodyPadding ??
                       const EdgeInsets.fromLTRB(
