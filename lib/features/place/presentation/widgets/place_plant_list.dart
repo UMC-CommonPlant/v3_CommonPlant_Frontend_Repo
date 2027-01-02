@@ -108,7 +108,7 @@ class _PlacePlantTile extends ConsumerWidget {
     final localDate = row.localDate;
     final wateredToday = row.lastWateredDate == today;
 
-    return CommonPlacePlantCard(
+    final card = CommonPlacePlantCard(
       width: double.infinity,
       name: plant.name,
       species: plant.species,
@@ -117,24 +117,24 @@ class _PlacePlantTile extends ConsumerWidget {
       action: watering == null || wateredToday
           ? null
           : Builder(
+              key: ValueKey((placeId, session)),
               builder: (buttonContext) => CommonWateringButton(
-                onPressed: watering.isSaving
-                    ? null
-                    : () async {
-                        if (!ref.isCurrentSession(session)) return;
-                        final message = await ref
-                            .read(provider.notifier)
-                            .recordWatering(
-                              displayedImageUrl: plant.imageUrl,
-                              onRecorded: () => _blockRepeatTap(buttonContext),
-                            );
-                        if (message != null &&
-                            context.mounted &&
-                            ModalRoute.isCurrentOf(context) != false &&
-                            ref.isCurrentSession(session)) {
-                          showCommonSnackBar(context, message);
-                        }
-                      },
+                isSaving: watering.isSaving,
+                onPressed: () async {
+                  if (!ref.isCurrentSession(session)) return;
+                  final message = await ref
+                      .read(provider.notifier)
+                      .recordWatering(
+                        displayedImageUrl: plant.imageUrl,
+                        onRecorded: () => _blockRepeatTap(buttonContext),
+                      );
+                  if (message != null &&
+                      context.mounted &&
+                      ModalRoute.isCurrentOf(context) != false &&
+                      ref.isCurrentSession(session)) {
+                    showCommonSnackBar(context, message);
+                  }
+                },
               ),
             ),
       trailing: _PlantDueInfo(
@@ -143,8 +143,9 @@ class _PlacePlantTile extends ConsumerWidget {
         isPrimary: plant.canWater,
       ),
       onTap: () {
-        // 비활성화된 물주기 버튼을 다시 누르면 부모 카드가 탭을 받는다.
-        if (watering?.isSaving == true || !ref.isCurrentSession(session)) {
+        // 저장 시작과 다음 프레임 사이에 전달된 탭도 차단한다.
+        if (!ref.isCurrentSession(session) ||
+            (watering != null && ref.read(provider).isSaving)) {
           return;
         }
         // 물주기 안내가 다음 화면의 하단 버튼을 가리지 않도록 닫는다.
@@ -154,6 +155,8 @@ class _PlacePlantTile extends ConsumerWidget {
         );
       },
     );
+    // 저장 중 시작한 탭이 응답 후 손을 뗄 때 카드 탭으로 처리되지 않게 한다.
+    return AbsorbPointer(absorbing: watering?.isSaving == true, child: card);
   }
 
   // 정렬·필터로 다음 카드가 같은 자리로 이동해도 두 번째 탭이 전달되지 않게 한다.

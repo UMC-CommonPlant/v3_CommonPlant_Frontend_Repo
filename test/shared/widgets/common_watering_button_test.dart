@@ -1,4 +1,5 @@
 import 'package:commonplant_frontend/core/theme/app_motion.dart';
+import 'package:commonplant_frontend/shared/widgets/common_svg_icon.dart';
 import 'package:commonplant_frontend/shared/widgets/common_watering_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -84,22 +85,65 @@ void main() {
       expect(taps, enabled ? 1 : 0);
     }
   });
-}
 
-Widget _app({VoidCallback? onPressed, bool reduceMotion = false}) =>
-    MaterialApp(
-      home: MediaQuery(
-        data: MediaQueryData(disableAnimations: reduceMotion),
-        child: Scaffold(
-          body: SingleChildScrollView(
-            child: Column(
-              children: [
-                const SizedBox(height: 100),
-                CommonWateringButton(onPressed: onPressed),
-                const SizedBox(height: 900),
-              ],
-            ),
-          ),
-        ),
+  testWidgets('저장은 즉시 안내하고 모션 축소 시 300ms 후 정적인 표시로 바꾼다', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      _app(onPressed: () => taps++, isSaving: true, reduceMotion: true),
+    );
+    final bounds = tester.getRect(button);
+    expect(
+      tester.getSemantics(face),
+      containsSemantics(
+        label: '물주기 기록 저장 중',
+        isButton: true,
+        isEnabled: false,
+        isLiveRegion: true,
+        hasTapAction: false,
       ),
     );
+    await tester.tapAt(bounds.center);
+    await tester.pump(const Duration(milliseconds: 299));
+    expect(find.byType(CommonSvgIcon), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(find.byIcon(Icons.hourglass_top_rounded), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.getRect(button), bounds);
+    expect(taps, 0);
+
+    await tester.pumpWidget(_app(onPressed: () => taps++, reduceMotion: true));
+    expect(find.bySemanticsLabel('물주기'), findsOneWidget);
+    expect(find.byIcon(Icons.hourglass_top_rounded), findsNothing);
+    await tester.tap(button);
+    expect(taps, 1);
+  });
+
+  testWidgets('대기 시간 안에 화면에서 제거하면 진행 표시가 남지 않는다', (tester) async {
+    await tester.pumpWidget(_app(isSaving: true));
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+  });
+}
+
+Widget _app({
+  VoidCallback? onPressed,
+  bool reduceMotion = false,
+  bool isSaving = false,
+}) => MaterialApp(
+  home: MediaQuery(
+    data: MediaQueryData(disableAnimations: reduceMotion),
+    child: Scaffold(
+      body: SingleChildScrollView(
+        child: Column(
+          children: [
+            const SizedBox(height: 100),
+            CommonWateringButton(onPressed: onPressed, isSaving: isSaving),
+            const SizedBox(height: 900),
+          ],
+        ),
+      ),
+    ),
+  ),
+);
