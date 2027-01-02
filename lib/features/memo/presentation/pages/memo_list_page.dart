@@ -159,11 +159,9 @@ class MemoListPage extends ConsumerWidget {
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           textStyle: AppTextStyles.size14Medium,
         ),
-        child: const Text(
-          '작성하기',
-          maxLines: 1,
-          overflow: TextOverflow.visible,
-          softWrap: false,
+        child: const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text('작성하기', maxLines: 1),
         ),
       ),
     );
@@ -186,8 +184,9 @@ class MemoListPage extends ConsumerWidget {
 
     final title = growth ? '성장 기록' : 'Memo';
     final page = CommonScaffold(
-      // 다른 보기를 선택하면 이전 목록의 스크롤 위치를 물려받지 않는다.
-      key: ValueKey(view),
+      key: ValueKey((plantId, session)),
+      // 보기 전환 시 메뉴는 유지하고 본문만 처음으로 돌린다.
+      bodyKey: ValueKey(view),
       title: title,
       navigationTitle: MemoViewSelector(
         title: title,

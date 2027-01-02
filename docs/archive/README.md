@@ -37,6 +37,7 @@
 - [온보딩 완료 상태 로컬 저장 #289](work-history/onboarding-local-state-289.md)
 - [앱 시작 refresh-only 토큰 갱신 #311](work-history/startup-token-refresh-311.md)
 - [회원가입 연령 확인 #339](work-history/signup-age-check-339.md)
+- [가입 약관 체크와 메모 메뉴 전환 #439](work-history/agreement-menu-motion-439.md)
 
 ## 장소·친구
 
