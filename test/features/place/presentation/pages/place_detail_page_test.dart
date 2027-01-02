@@ -10,12 +10,14 @@ import 'package:commonplant_frontend/features/place/domain/repositories/place_re
 import 'package:commonplant_frontend/features/place/place_repository_provider.dart';
 import 'package:commonplant_frontend/features/place/presentation/models/place_detail_role.dart';
 import 'package:commonplant_frontend/features/place/presentation/pages/place_detail_page.dart';
+import 'package:commonplant_frontend/features/place/presentation/providers/place_plant_options_controller.dart';
 import 'package:commonplant_frontend/features/place/presentation/widgets/place_detail_fab.dart';
 import 'package:commonplant_frontend/features/plant/domain/entities/plant_detail.dart';
 import 'package:commonplant_frontend/features/plant/domain/repositories/plant_repository.dart';
 import 'package:commonplant_frontend/features/plant/plant_repository_provider.dart';
 import 'package:commonplant_frontend/features/plant/presentation/providers/plant_list_provider.dart';
 import 'package:commonplant_frontend/shared/widgets/common_plant_card.dart';
+import 'package:commonplant_frontend/shared/widgets/common_svg_icon.dart';
 import 'package:commonplant_frontend/shared/widgets/common_watering_button.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -292,8 +294,8 @@ void main() {
     expect(find.text('장소 삭제하기'), findsNothing);
   });
 
-  testWidgets('물주기 저장이 끝나면 오늘 날짜를 표시하고 버튼을 숨긴다', (tester) async {
-    configureTestViewport(tester, TestViewports.compactWidth);
+  testWidgets('빠른 물주기는 누름 복귀를 기다리지 않고 저장하고 진행 표시 없이 버튼을 숨긴다', (tester) async {
+    await configureTextLayout(tester, scale: 2);
     final repository = _WateringPlaceRepository();
     await tester.pumpWidget(_wateringApp(repository));
     await tester.pumpAndSettle();
@@ -301,7 +303,15 @@ void main() {
     expect(find.text('2026.11.28'), findsOneWidget);
     final button = find.byType(CommonWateringButton);
     await tester.ensureVisible(button);
-    await tester.tap(button);
+    final card = find.byType(CommonPlacePlantCard);
+    final bounds = tester.getRect(card);
+    final press = await tester.startGesture(tester.getCenter(button));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.getRect(card), bounds);
+    expect(repository.editCalls, 0);
+    await press.up();
+    expect(repository.editCalls, 1);
     await tester.pump();
 
     expect(tester.widget<CommonWateringButton>(button).onPressed, isNull);
@@ -309,9 +319,13 @@ void main() {
     expect(repository.fetchCalls, 1);
 
     expect(find.text('오늘 물줌 0/1'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.getRect(card), bounds);
+    expect(_wateringProgress, findsNothing);
     repository.pendingSave.complete();
     await tester.pumpAndSettle();
 
+    expect(_wateringProgress, findsNothing);
     expect(find.text('2026.11.29'), findsOneWidget);
     expect(find.text('오늘 물주기를 기록했어요.'), findsOneWidget);
     expect(repository.fetchCalls, 2);
@@ -343,23 +357,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('물주기 저장 중 같은 위치를 다시 눌러도 상세로 이동하지 않는다', (tester) async {
+  testWidgets('물주기 300ms부터 진행 상태를 표시하고 저장 중과 직후 연속 탭을 막는다', (tester) async {
     final repository = _WateringPlaceRepository();
     await tester.pumpWidget(_wateringApp(repository));
     await tester.pumpAndSettle();
     final button = find.byType(CommonWateringButton);
     await tester.ensureVisible(button);
-    final point = tester.getCenter(button);
+    final bounds = tester.getRect(button);
+    final point = bounds.center;
+    final cardPoint = bounds.centerRight + const Offset(16, 0);
     await tester.tapAt(point);
+    await tester.tapAt(cardPoint);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.bySemanticsLabel('물주기 기록 저장 중'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 299));
+    expect(_wateringProgress, findsNothing);
+    expect(
+      find.descendant(of: button, matching: find.byType(CommonSvgIcon)),
+      findsOneWidget,
+    );
     await tester.tapAt(point);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(_wateringProgress, findsOneWidget);
+    expect(tester.getRect(button), bounds);
+    expect(tester.getCenter(_wateringProgress), point);
+    await tester.tapAt(point);
+    await tester.tapAt(cardPoint);
     await tester.pump();
     expect(tester.takeException(), isNull);
-    expect(repository.saveCalls, 1);
+    expect((repository.editCalls, repository.saveCalls), (1, 1));
+    final held = await tester.startGesture(point);
     repository.pendingSave.complete();
     await tester.pump();
     await tester.pump();
+    expect(_wateringProgress, findsNothing);
+    await held.up();
     await tester.pump(const Duration(milliseconds: 80));
     expect(button, findsNothing);
     await tester.tapAt(point);
@@ -369,7 +401,7 @@ void main() {
     expect(find.text('오늘 물줌 1/1'), findsOneWidget);
   });
 
-  testWidgets('물주기 저장 실패 시 현황을 올리지 않는다', (tester) async {
+  testWidgets('빠른 실패와 지연 실패 모두 물주기 아이콘을 복원하고 재시도를 허용한다', (tester) async {
     final repository = _WateringPlaceRepository();
     await tester.pumpWidget(_wateringApp(repository));
     await tester.pumpAndSettle();
@@ -377,13 +409,76 @@ void main() {
     await tester.ensureVisible(button);
     await tester.tap(button);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
     repository.pendingSave.completeError(StateError('저장 실패'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump();
+    expect(_wateringProgress, findsNothing);
+    expect(tester.widget<CommonWateringButton>(button).onPressed, isNotNull);
+
+    repository.pendingSave = Completer<void>();
+    await tester.tap(button);
+    await tester.pump();
+    // 첫 요청의 표시 예정 시점에도 재시도는 아직 150ms만 경과했다.
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(_wateringProgress, findsNothing);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(_wateringProgress, findsOneWidget);
+    repository.pendingSave.completeError(StateError('저장 실패'));
+    await tester.pump();
+    await tester.pump();
+    expect(_wateringProgress, findsNothing);
+    expect(find.bySemanticsLabel('물주기'), findsOneWidget);
+    expect(
+      find.descendant(of: button, matching: find.byType(CommonSvgIcon)),
+      findsOneWidget,
+    );
     expect(find.text('오늘 물줌 0/1'), findsOneWidget);
     expect(tester.widget<CommonWateringButton>(button).onPressed, isNotNull);
+
+    repository.pendingSave = Completer<void>()..complete();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(repository.saveCalls, 3);
+    expect(find.text('오늘 물줌 1/1'), findsOneWidget);
+    expect(button, findsNothing);
   });
 
-  testWidgets('물주기는 선택한 카드만 잠그고 장소를 떠난 뒤에도 홈과 장소를 갱신한다', (tester) async {
+  testWidgets('계정이 바뀌면 같은 식물의 이전 저장 표시와 늦은 응답을 무시한다', (tester) async {
+    final repository = _WateringPlaceRepository();
+    final previous = repository.pendingSave;
+    await tester.pumpWidget(_wateringApp(repository));
+    await tester.pumpAndSettle();
+    final button = find.byType(CommonWateringButton);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(_wateringProgress, findsOneWidget);
+
+    final container = ProviderScope.containerOf(tester.element(button));
+    container.read(userDataSessionProvider.notifier).start();
+    await tester.pumpAndSettle();
+    expect(_wateringProgress, findsNothing);
+    expect(find.bySemanticsLabel('물주기 기록 저장 중'), findsNothing);
+
+    repository.pendingSave = Completer<void>();
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    previous.completeError(StateError('이전 계정의 저장 실패'));
+    await tester.pump(const Duration(milliseconds: 299));
+    expect(_wateringProgress, findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(_wateringProgress, findsOneWidget);
+    repository.pendingSave.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('오늘 물줌 1/1'), findsOneWidget);
+    expect(repository.saveCalls, 2);
+  });
+
+  testWidgets('정렬 후에도 선택한 식물만 저장 중이고 장소를 떠난 뒤 홈과 장소를 갱신한다', (tester) async {
     final repository = _WateringPlaceRepository()
       ..additionalPlants.add(const PlacePlant(id: '2', nickname: '고무나무'));
     await tester.pumpWidget(_wateringApp(repository));
@@ -403,9 +498,30 @@ void main() {
       isNotNull,
     );
 
+    await tester.pump(const Duration(milliseconds: 150));
+    final container = ProviderScope.containerOf(tester.element(buttons.first));
+    container
+        .read(placePlantOptionsProvider('water-place').notifier)
+        .changeSort(PlacePlantSort.name);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(
+      tester
+          .widget<CommonPlacePlantCard>(find.byType(CommonPlacePlantCard).first)
+          .name,
+      '고무나무',
+    );
+    expect(_wateringProgress, findsOneWidget);
+    expect(tester.getCenter(_wateringProgress), tester.getCenter(buttons.last));
+    expect(
+      tester.widget<CommonWateringButton>(buttons.first).onPressed,
+      isNotNull,
+    );
+
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(PlaceDetailPage, skipOffstage: false), findsNothing);
+    expect(_wateringProgress, findsNothing);
     expect(repository.listReads, 1);
     repository.pendingSave.complete();
     await tester.pumpAndSettle();
@@ -717,6 +833,11 @@ Widget _remotePlaceDetailApp(PlaceRepository repository) {
   );
 }
 
+Finder get _wateringProgress => find.descendant(
+  of: find.byType(CommonWateringButton),
+  matching: find.byType(CircularProgressIndicator),
+);
+
 Widget _wateringApp(_WateringPlaceRepository repository) => ProviderScope(
   overrides: [
     authenticatedUserDataSession,
@@ -739,7 +860,7 @@ Widget _wateringApp(_WateringPlaceRepository repository) => ProviderScope(
 
 class _WateringPlaceRepository extends Fake
     implements PlaceRepository, PlantRepository {
-  final pendingSave = Completer<void>();
+  var pendingSave = Completer<void>();
   int editCalls = 0;
   int saveCalls = 0;
   final additionalPlants = <PlacePlant>[];
